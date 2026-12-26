@@ -36,17 +36,19 @@ TOOLS = [
          why={**S, "description": "One short reason the person will read"}, uses={"type": "array", "items": S, "optional": True}),
     tool("shell", "Run a command in a private copy of the workspace. File changes become proposals.", command=dict(S), folder={**S, "optional": True}),
     tool("recall", "Search what this person has undone or told Marley before.", text=dict(S)),
+    tool("question", "Ask the person one thing, only when a wrong guess would matter and the apps can't tell you. Ends this rehearsal.",
+         text={**S, "description": "One short question"}, options={"type": "array", "items": S, "description": "Two to four likely answers"}),
     tool("finish", "Stop and hand the rehearsal over for review.", summary={**S, "description": "One or two plain sentences"}),
 ]
 
 
-def system(world: Rehearsal, notes: list[str]) -> str:
+def system(world: Rehearsal, notes: list[str], now: dt.datetime) -> str:
     apps = "\n".join(f"- {a.name} ({a.title}): " + "; ".join(f"{k} [{', '.join(f'{o}: undo is {u}' for o, u in ops.items()) or 'read only'}]"
                                                              for k, ops in a.kinds.items()) for a in world.apps.values())
     known = "\n".join(f"- {n}" for n in notes) or "- nothing yet"
     return f"""You are Marley, a personal agent. You are in a rehearsal: reads are real, changes are only proposals that the person reviews afterwards.
 
-Today is {dt.date.today():%A %Y-%m-%d}.
+It is {now:%A %Y-%m-%d, %H:%M}.
 Apps:
 {apps}
 
@@ -59,6 +61,7 @@ Read before you change. Propose the fewest changes that do what was asked, and n
 class Toolbox:
     def __init__(self, world: Rehearsal, mind):
         self.world, self.mind, self.summary, self.steps = world, mind, None, []
+        self.question = None
 
     def use(self, name: str, a: dict) -> str:
         try:
@@ -72,6 +75,9 @@ class Toolbox:
                 got = shell(self.world, a["command"], a.get("folder", ""))
             elif name == "recall":
                 got = [{"text": r["text"], "reason": r.get("reason", "")} for k in ("regret", "note") for r in self.mind.recall(k, a["text"], 0.25)[:4]]
+            elif name == "question":
+                self.question = {"text": str(a["text"])[:300], "options": [str(o)[:80] for o in a.get("options", [])][:4]}
+                self.summary, got = "", "ok"
             elif name == "finish":
                 self.summary = a["summary"]
                 got = "ok"

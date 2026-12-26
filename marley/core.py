@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import threading
 import time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from . import errors, guard, planner, recipes
+from . import errors, guard, plain, planner, recipes, trust
 from .apps import gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -16,11 +18,11 @@ from .apps.files import Files, race, shell
 from .apps.github import GitHub
 from .apps.linear import Linear
 from .apps.mcp import Mcp
-from .journal import Journal, new_id
+from .journal import Journal, canon, new_id
 from .memory import Memory, MemoryError_
 from .mind import Mind, similar
 from .practice import Practice
-from .world import Conflict, Live, Refused, Rehearsal, closure
+from .world import Conflict, Live, Refused, Rehearsal, closure, describe
 
 MCP_PATHS = {"tavily_mcp": ("tavily", "Tavily", "/mcp")}
 
@@ -37,6 +39,7 @@ class Marley:
             cloud = Memory(self.connected["pinecone"]["gateway_base_url"])
         self.mind = Mind(self.journal, cloud, scope)
         self.live = Live(self.apps, self.journal)
+        self.trust = trust.Trust(self.journal, self.apps)
         self.model = planner.pick(self.connected)
         self.lock = threading.RLock()
 
@@ -61,6 +64,20 @@ class Marley:
         for provider, (name, title, path) in {**MCP_PATHS, **extra}.items():
             if provider in http:
                 yield Mcp(name, title, http[provider], path)
+
+    # -- your clock ------------------------------------------------------------------
+    def clock(self, at: float | None = None) -> dt.datetime:
+        """The time where you are, not where the Sprite is."""
+        zone = self.journal.get("zone")
+        return dt.datetime.fromtimestamp(time.time() if at is None else at, ZoneInfo(zone) if zone else None).replace(tzinfo=None)
+
+    def set_zone(self, name: str) -> None:
+        if name and name != self.journal.get("zone"):
+            try:
+                ZoneInfo(name)
+            except Exception:
+                return
+            self.journal.set("zone", name)
 
     # -- starting up -------------------------------------------------------------------
     def start(self) -> None:
@@ -87,6 +104,8 @@ class Marley:
     # -- rehearsing ----------------------------------------------------------------------
     def propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
                 check: str = "", folder: str = "", origin: str = "you") -> dict:
+        goal = goal.strip()
+        goal = goal[:1].upper() + goal[1:]
         world, extra, said = Rehearsal(self.apps, goal), {}, ""
         if check:
             goal = goal or f"Fix {check}"
@@ -95,24 +114,66 @@ class Marley:
             goal = goal or commands[0]
             extra = {"shell": [{"command": c, **shell(world, c, folder)} for c in commands]}
         else:
-            r = self.recipe(recipe) if recipe else self._match(goal)
-            if r:
+            # With a model connected, only the simplest requests skip it.
+            simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
+            said = plain.understand(goal, world, self.clock()) or "" if simple else ""
+            r = None if said else self.recipe(recipe) if recipe else self._match(goal)
+            if said:
+                extra = {"plain": True}
+            elif r:
                 goal = goal or r["name"]
-                recipes.run(r, world, params)
+                recipes.run(r, world, params, self.clock())
                 extra = {"recipe": r["id"]}
             elif self.model:
                 box = planner.Toolbox(world, self.mind)
                 notes = [x["text"] + (f" ({x['reason']})" if x.get("reason") else "") for k in ("regret", "note") for x in self.mind.all(k)[-12:]]
-                self.model.run(goal, box, planner.system(world, notes))
+                self.model.run(goal, box, planner.system(world, notes, self.clock()))
                 said, extra = box.summary or "", {"steps": box.steps, "model": self.model.name}
+                if box.question:
+                    extra["question"] = box.question
             else:
                 names = ", ".join(x["name"].lower() for x in self.recipes())
                 raise Refused(f"I need a model for that, and none is connected. Without one I can: {names}, or run a command.")
         guard.check(world.changes, self.mind, self.rules())
-        p = {"id": new_id("p-"), "goal": goal, "at": time.time(), "origin": origin, "said": said, "changes": world.changes,
-             "read": len(world.reads), "status": "waiting" if world.changes else "empty", **extra}
+        for c in world.changes:
+            c["trust"] = trust.key(c)
+        p = {"id": new_id("p-"), "goal": goal, "at": time.time(), "origin": origin, "said": said, "changes": world.changes, "past": {}, "results": [],
+             "read": len(world.reads), "status": "question" if extra.get("question") else "waiting" if world.changes else "empty", **extra}
+        p["seal"] = self.seal_of(p)
         self.journal.set(f"proposal/{p['id']}", p)
-        return p
+        alone = self.trust.alone(p["changes"]) if p["status"] == "waiting" and not self.stopped else []
+        return self.commit(p["id"], alone, by="marley") if alone else p
+
+    @staticmethod
+    def seal_of(p: dict) -> str:
+        """Ties an approval to exactly what was on the screen."""
+        return hashlib.sha256(canon([[c["n"], c["op"], c["target"], c["fields"]] for c in p["changes"]]).encode()).hexdigest()[:16]
+
+    def edit(self, pid: str, n: int, fields: dict) -> dict:
+        """Change the wording of a proposal before agreeing to it."""
+        with self.lock:
+            p = self.proposal(pid)
+            if p["status"] not in ("waiting", "partly") or str(n) in p["past"].get("made", {}):
+                raise Refused("That can't be edited any more")
+            c = p["changes"][n]
+            for f, v in fields.items():
+                if c["app"] == "files" or not isinstance(c["fields"].get(f), str) or not isinstance(v, str) or f in ("path", "issue", "tool", "state"):
+                    raise Refused(f"{f} can't be edited here")
+                if f in ("title", "text", "body") and not v.strip():
+                    raise Refused(f"{f} can't be empty")
+                c["fields"][f] = c["after"][f] = v[:20000]
+            c["text"], c["edited"] = describe(c), True
+            guard.check(p["changes"], self.mind, self.rules())
+            p["seal"] = self.seal_of(p)
+            self.journal.set(f"proposal/{pid}", p)
+            return p
+
+    def answer(self, pid: str, answer: str) -> dict:
+        p = self.proposal(pid)
+        if p["status"] != "question":
+            raise Refused("Nothing is being asked there")
+        self.journal.set(f"proposal/{pid}", {**p, "status": "answered"})
+        return self.propose(goal=f"{p['goal']}\n\nYou asked: {p['question']['text']}\nMy answer: {answer[:2000]}", origin=p["origin"])
 
     def _match(self, goal: str) -> dict | None:
         """Without a model, plain words can still pick a recipe."""
@@ -169,32 +230,69 @@ class Marley:
     def proposals(self) -> list[dict]:
         return sorted((self.journal.get(n) for n in self.journal.names("proposal/")), key=lambda p: -p["at"])
 
-    def commit(self, pid: str, chosen: list[int] | None = None) -> dict:
+    def commit(self, pid: str, chosen: list[int] | None = None, seal: str = "", by: str = "you") -> dict:
         with self.lock:
             p = self.proposal(pid)
-            if p["status"] != "waiting":
+            if p["status"] not in ("waiting", "partly"):
                 raise Refused("That proposal has already been dealt with")
-            pick = set(range(len(p["changes"]))) if chosen is None else set(chosen)
-            pick = closure(p["changes"], pick)
-            blocked = [p["changes"][n]["text"] for n in pick if guard.stopped(p["changes"][n])]
+            if seal and seal != p["seal"]:
+                raise Refused("This proposal changed after you saw it. Have another look.")
+            if self.stopped:
+                raise Refused("Marley is stopped. Start him again first.")
+            made = {int(n) for n in p["past"].get("made", {})}
+            todo = set(range(len(p["changes"]))) - made if chosen is None else set(chosen)
+            if not todo <= set(range(len(p["changes"]))):
+                raise Refused("That isn't part of this proposal")
+            todo = closure(p["changes"], todo) - made
+            blocked = [p["changes"][n]["text"] for n in todo if guard.stopped(p["changes"][n])]
             if blocked:
                 raise Refused(f"One of your rules forbids this: {blocked[0]}")
-            p["status"] = "working"
-            self.journal.set(f"proposal/{pid}", p)
-            p["results"] = self.live.commit([c for c in p["changes"] if c["n"] in pick], pid, p["goal"])
-            p["status"] = "done" if all(r["status"] == "done" for r in p["results"]) else "partly"
+            got = self.live.commit([c for c in p["changes"] if c["n"] in todo], pid, p["goal"], p["past"], lambda: self.stopped, by)
+            fresh = {r["n"] for r in got}
+            p["results"] = sorted([r for r in p["results"] if r["n"] not in fresh] + [{**r, "by": by} for r in got], key=lambda r: r["n"])
+            done = {r["n"] for r in p["results"] if r["status"] == "done"}
+            left = [c for c in p["changes"] if c["n"] not in done]
+            bad = [r for r in got if r["status"] != "done"]
+            # Marley doing his share leaves the rest waiting. You choosing settles it.
+            p["status"] = "done" if not left else "partly" if by == "marley" or bad else "done"
             self.journal.set(f"proposal/{pid}", p)
             return p
 
+    @property
+    def stopped(self) -> bool:
+        return bool(self.journal.get("stopped"))
+
+    def stop(self) -> None:
+        """Takes hold between two actions, and stays until you start him again."""
+        self.journal.set("stopped", time.time())
+        self.journal.append("stopped", "", {"text": "You stopped Marley"})
+
+    def go(self) -> None:
+        self.journal.drop("stopped")
+        self.journal.append("started", "", {"text": "You started Marley again"})
+
+    def do(self, op: str, target: str, fields: dict) -> dict:
+        """Something you did yourself on your own desk. Undoable like everything else."""
+        if not target.startswith("desk:"):
+            raise Refused("Only your desk can be changed directly")
+        with self.lock:
+            w = Rehearsal(self.apps)
+            w.change(op, target, fields, "You did this")
+            return self.live.commit(w.changes, "you", "On your desk")[0]
+
     def dismiss(self, pid: str) -> None:
         p = self.proposal(pid)
-        if p["status"] == "waiting":
-            self.journal.set(f"proposal/{pid}", {**p, "status": "dismissed"})
+        if p["status"] in ("waiting", "partly", "question"):
+            self.journal.set(f"proposal/{pid}", {**p, "status": "done" if p["past"].get("made") else "dismissed"})
 
     # -- taking it back ----------------------------------------------------------------------
     def undo(self, ids: list[str], reason: str = "", force: bool = False) -> list[dict]:
         with self.lock:
             out = self.live.undo(ids, force, reason)
+            links = self.journal.links()
+            slipped = self.trust.slipped([links[r["id"]] for r in out if r["id"] in ids and r["status"] == "undone"])
+            if slipped and out:
+                out[0]["slipped"] = slipped
             for r in out:
                 # Only what you pointed at is a lesson. What fell with it isn't.
                 if r["id"] in ids and r["status"] == "undone":
@@ -231,7 +329,7 @@ class Marley:
     def routines(self) -> list[dict]:
         return self.journal.get("routines", [])
 
-    def add_routine(self, name: str, when: dict, recipe: str = "", goal: str = "", params: dict | None = None, alone: bool = False) -> dict:
+    def add_routine(self, name: str, when: dict, recipe: str = "", goal: str = "", params: dict | None = None) -> dict:
         if recipe:
             self.recipe(recipe)
         elif not goal:
@@ -242,7 +340,7 @@ class Marley:
             when = {"minutes": max(5, int(when["minutes"]))}
         elif not {"app", "kind"} <= set(when.get("new", {})):
             raise Refused("Say when: at a time, every so many minutes, or when something new appears")
-        r = {"id": new_id("t-"), "name": name, "when": when, "recipe": recipe, "goal": goal, "params": params or {}, "alone": alone, "made": time.time(), "last": None}
+        r = {"id": new_id("t-"), "name": name, "when": when, "recipe": recipe, "goal": goal, "params": params or {}, "made": time.time(), "last": None}
         if "new" in when:
             r["seen"] = [x["ref"] for x in self.apps[when["new"]["app"]].list(when["new"]["kind"])]
         self.journal.set("routines", self.routines() + [r])
@@ -252,7 +350,7 @@ class Marley:
         self.journal.set("routines", [r for r in self.routines() if r["id"] != rid])
 
     def due(self, r: dict, now: dt.datetime) -> bool:
-        last = dt.datetime.fromtimestamp(r["last"] or r["made"])
+        last = self.clock(r["last"] or r["made"])
         w = r["when"]
         if "minutes" in w:
             return now - last >= dt.timedelta(minutes=w["minutes"])
@@ -267,30 +365,40 @@ class Marley:
         return bool(fresh)
 
     def tick(self, now: dt.datetime | None = None) -> list[dict]:
-        """Run whatever is due. On its own, a routine only applies changes that nothing
-        flagged and that can be undone; the rest waits for you."""
-        now, out = now or dt.datetime.now(), []
+        """Run whatever is due. What Marley is trusted with happens; the rest waits."""
+        now, out = now or self.clock(), []
+        if self.stopped:
+            return out
         with self.lock:
             rows = self.routines()
             for r in rows:
                 try:
                     if not self.due(r, now):
                         continue
-                    r["last"], r["trouble"] = now.timestamp(), None
+                    r["last"], r["trouble"] = time.time() + (now - self.clock()).total_seconds(), None
                     p = self.propose(goal=r["goal"] or r["name"], recipe=r["recipe"], params=r["params"], origin=r["name"])
-                    if r["alone"] and guard.safe_alone(p["changes"]):
-                        p = self.commit(p["id"])
                     out.append(p)
                 except Exception as e:
                     r["trouble"] = str(e)[:300]
+                r["found"] = len(out[-1]["changes"]) if out and out[-1]["origin"] == r["name"] else r.get("found")
             latest = {x["id"] for x in self.routines()}
             self.journal.set("routines", [r for r in rows if r["id"] in latest])
         return out
 
     # -- telling ----------------------------------------------------------------------------------
+    def next_time(self, r: dict, now: dt.datetime) -> str | None:
+        w, last = r["when"], self.clock(r["last"] or r["made"])
+        if "minutes" in w:
+            return max(now, last + dt.timedelta(minutes=w["minutes"])).isoformat(timespec="minutes")
+        if "at" in w:
+            slot = dt.datetime.combine(now.date(), dt.datetime.strptime(w["at"], "%H:%M").time())
+            return (slot if slot > now else slot + dt.timedelta(days=1)).isoformat(timespec="minutes")
+        return None
+
     def state(self) -> dict:
-        links = [{k: l.get(k) for k in ("id", "seq", "at", "run", "goal", "app", "kind", "op", "text", "why", "status", "undo", "needs", "kept", "error", "reason", "ref")}
-                 for l in self.journal.links().values()][-150:]
+        now, every = self.clock(), list(self.journal.links().values())
+        links = [{k: l.get(k) for k in ("id", "seq", "at", "run", "goal", "app", "kind", "op", "text", "why", "status", "undo", "needs", "kept", "error", "reason", "ref", "by", "last")}
+                 for l in every][-200:]
         for l in links:
             app = self.apps.get(l["app"])
             l["url"] = app.link(l["ref"]) if app and l["ref"] and not self.practice else None
@@ -298,5 +406,7 @@ class Marley:
                 "practice": bool(self.practice), "model": self.model.name if self.model else None,
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
-                "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes()], "routines": [{k: v for k, v in r.items() if k != "seen"} for r in self.routines()],
+                "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes()], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
+                "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table(every),
+                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note")},
                 "rules": self.rules(), "regrets": self.mind.all("regret")[-20:]}

@@ -10,11 +10,21 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol
 
 The practice page gives every visitor their own pretend GitHub, Linear and Discord. The real adapters talk to them.
 
-1. Choose **Hand off before the holiday**. It proposes eight changes across four apps. Nothing has happened yet.
-2. Make them real, then press **Have someone else edit an issue**.
-3. Undo one link. Only what depended on it comes with it, and the other person's edit stays.
-4. Run the handoff again. Marley points out what you undid last time and leaves it unticked.
-5. Choose **Fix a broken command**. Three repairs run at once, each on its own copy of the files. One of them wipes Santa's gift list, and your copy never notices.
+1. You arrive mid-morning. Marley has already tidied some issues on his own, and one bigger job is waiting for you.
+2. Do the seven changes he suggests. He left the Discord message for you to decide, because it can't be undone.
+3. Press **Have someone else edit an issue**, then undo one link. Only what depended on it goes too, and the other person's edit stays.
+4. Type `remind me to ring Mum tomorrow at 6pm`, `close #44` or `fix a broken command` in the box at the top.
+
+## The page
+
+Everything is on one page, in the order you need it.
+
+- **The brief.** One sentence: what Marley did, what needs you, what's next.
+- **One box** to ask for something, find anything, or run anything (`Ctrl K` or `⌘K`).
+- **Decisions**, with the exceptions already picked out. Edit the wording before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
+- **The chain.** Undo one link, a whole job, or everything since a point in time.
+- **What he may do alone**, set for each kind of action. Agree to something five times without taking it back and he offers to stop asking. Undo something he did alone and he goes back to asking. What can't be fully undone always needs you.
+- **Stop.** It takes hold between two actions, lasts until you start him again, and tells you what did and didn't happen.
 
 ## How it works
 
@@ -35,7 +45,7 @@ The practice page gives every visitor their own pretend GitHub, Linear and Disco
 - **Parallel repairs.** Given a failing command, Marley races several remedies in separate copies and picks the one that passes while changing the least.
 - **Learning** (`guard.py`, `mind.py`). An undo, and your reason for it, becomes a lesson. Similar actions are flagged next time.
 - **Whole-machine rewind** (`rewind.py`). For repairs that go beyond files, Marley takes a Sprite checkpoint, tries a remedy, and restores the entire Sprite if it was wrong.
-- **Routines and recipes.** Cross-app programs written as data, run on a schedule or when something new appears. They catch up after the Sprite has slept. Left alone, a routine applies only changes that are unflagged and can be undone.
+- **Routines and recipes.** Cross-app programs written as data, run on a schedule or when something new appears. They catch up after the Sprite has slept, and do only what Marley is trusted to do alone.
 
 ## Why a Sprite
 
@@ -87,7 +97,7 @@ Settings go in `~/marley-state/settings.env` on the Sprite:
 | `MARLEY_HELPER` | A command-line agent to plan with, such as `claude -p` |
 | `MARLEY_NEAR` | How alike two actions must be to count as similar (default 0.6) |
 
-Plain-language requests need a model: an Anthropic connector or `MARLEY_HELPER`. Recipes, repairs and undo don't.
+Reminders, notes, appointments and simple issue chores work without a model. Open-ended requests need one: an Anthropic connector or `MARLEY_HELPER`. Reminders appear on the page; Marley doesn't send notifications.
 
 ## Test
 

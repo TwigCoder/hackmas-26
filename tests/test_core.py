@@ -19,7 +19,7 @@ def do(m, *changes, goal="test"):
     """changes: (op, target, fields)"""
     w = Rehearsal(m.apps)
     refs = [w.change(*c)["ref"] for c in changes]
-    m.journal.set("proposal/p", {"id": "p", "goal": goal, "at": 0, "status": "waiting", "changes": [{**c, "flags": []} for c in w.changes]})
+    m.journal.set("proposal/p", {"id": "p", "goal": goal, "at": 0, "status": "waiting", "past": {}, "results": [], "seal": "", "changes": [{**c, "flags": []} for c in w.changes]})
     p = m.commit("p")
     return p["results"]
 
@@ -75,7 +75,7 @@ def test_undo_everything_restores_the_world(m):
     m.undo([r["link"] for r in p["results"]])
     after = {i["ref"]: i for i in m.apps["github"].list("issue")}
     assert {k: v["labels"] for k, v in before.items()} == {k: v["labels"] for k, v in after.items()}
-    assert len(m.apps["desk"].list("task")) == 2
+    assert not m.apps["desk"].list("task")
 
 def test_undoing_one_takes_its_dependents_and_leaves_the_rest(m):
     p = m.commit(m.propose(recipe="handoff")["id"])
@@ -222,13 +222,24 @@ def test_a_remedy_found_once_is_remembered(m):
     assert [t["command"] for t in p["race"]["timelines"]] == ["chmod +x go.sh"] and p["race"]["winner"] == 0
 
 # -- routines
-def test_routine_catches_up_after_sleep_and_only_acts_alone_when_safe(m):
+def test_routine_catches_up_after_sleep_and_does_only_what_is_trusted(m):
     m.apps["desk"].create("task", {"title": "Post cards", "due": "2020-01-01"}, "k")
-    m.add_routine("Morning", {"at": "08:00"}, recipe="day", alone=True); m.add_routine("Handoff", {"minutes": 5}, recipe="handoff", alone=True)
+    m.trust.set("desk/event/create", "do"); m.add_routine("Morning", {"at": "08:00"}, recipe="day"); m.add_routine("Handoff", {"minutes": 5}, recipe="handoff")
     assert m.tick(dt.datetime.now()) == []
     out = m.tick(dt.datetime.now() + dt.timedelta(days=1, minutes=1))
     assert [(p["origin"], p["status"]) for p in out] == [("Morning", "done"), ("Handoff", "waiting")]
     assert m.tick(dt.datetime.now() + dt.timedelta(days=1, minutes=2)) == []
+
+@pytest.mark.parametrize("zone", ["Pacific/Kiritimati", "Pacific/Honolulu", "Europe/London"])
+def test_times_are_where_you_are(m, zone):
+    from zoneinfo import ZoneInfo
+    m.set_zone(zone); m.set_zone("Not/AZone"); m.set_zone("../../etc/passwd")
+    there = dt.datetime.now(ZoneInfo(zone)).replace(tzinfo=None)
+    assert m.propose(goal="remind me to stretch today")["changes"][0]["fields"]["due"] == there.date().isoformat()
+    at = there - dt.timedelta(minutes=5)
+    m.add_routine("R", {"at": f"{at:%H:%M}"}, recipe="day")
+    assert m.tick() == []
+    assert len(m.tick(there + dt.timedelta(days=1))) == 1 and m.tick(there + dt.timedelta(days=1, minutes=1)) == []
 
 def test_routine_on_something_new(m):
     m.add_routine("New", {"new": {"app": "github", "kind": "issue"}}, recipe="tidy")
@@ -241,6 +252,108 @@ def test_recipes_as_data(m):
         "do": [{"op": "update", "target": "{x.ref}", "fields": {"assignees": ["dasher"]}, "why": "{x.title}"}]}]})
     assert [c["fields"] for c in m.propose(recipe=r["id"])["changes"]] == [{"assignees": ["dasher"]}]
     with pytest.raises(Refused): m.add_recipe({"name": "x", "steps": [{"do": []}]})
+
+# -- trust
+def test_trust_is_offered_earned_and_lost(m):
+    k = "desk/note/create"
+    def offers(): return [t["key"] for t in m.state()["trust"] if t["offer"]]
+    for n in range(5):
+        assert not offers()
+        m.commit(m.propose(goal=f"note: number {n}")["id"])
+    assert offers() == [k]
+    m.trust.set(k, "do")
+    p = m.propose(goal="note: on his own")
+    assert p["status"] == "done" and p["results"][0]["by"] == "marley"
+    out = m.undo([p["results"][0]["link"]])
+    assert out[0]["slipped"] == [k] and m.trust.modes()[k] == "ask"
+    assert m.propose(goal="note: asks again")["status"] == "waiting" and not offers()
+
+def test_permanent_actions_can_never_be_trusted(m):
+    for k in ("discord/message/create", "github/issue/create"):
+        with pytest.raises(ValueError): m.trust.set(k, "do")
+
+def test_marley_does_his_share_and_the_rest_waits(m):
+    m.trust.set("linear/issue/create", "do")
+    p = m.propose(recipe="handoff")
+    assert p["status"] == "partly" and [r["n"] for r in p["results"]] == [0, 3]
+    p = m.commit(p["id"], seal=p["seal"])
+    assert p["status"] == "done" and len(p["results"]) == 8 and all(r["status"] == "done" for r in p["results"])
+    assert all("Linear: ELF-" in c["body"] for c in m.practice.data["comments"].values())
+    first = list(m.journal.links().values())
+    assert first[2]["needs"] == [first[0]["id"]]
+
+def test_trusted_work_never_rests_on_something_unseen(m):
+    m.trust.set("github/comment/create", "do")
+    assert m.propose(recipe="handoff")["status"] == "waiting"
+
+def test_flagged_work_waits_even_when_trusted(m):
+    m.trust.set("desk/note/create", "do"); m.add_rule("cookie", "not cookies")
+    assert m.propose(goal="note: cookie dough")["status"] == "waiting"
+
+# -- stopping
+def test_stop_lands_between_actions_and_lasts(m, tmp_path):
+    p = m.propose(recipe="handoff"); app = m.apps["github"]; real = app.create
+    def create(*a): m.stop(); return real(*a)
+    app.create = create
+    got = m.commit(p["id"])
+    assert [r["status"] for r in got["results"]] == ["done", "done"] + ["stopped"] * 6 and got["status"] == "partly"
+    with pytest.raises(Refused, match="stopped"): m.commit(p["id"])
+    again = Marley(tmp_path / "s", practice=True, connected={})
+    assert again.stopped and again.tick(dt.datetime.now() + dt.timedelta(days=9)) == []
+    again.go()
+    assert again.commit(p["id"])["status"] == "done" and len(again.practice.data["comments"]) == 2
+
+# -- editing and approving
+def test_approval_is_for_what_was_shown(m):
+    p = m.propose(goal="note: hello"); old = p["seal"]
+    q = m.edit(p["id"], 0, {"text": "goodbye"})
+    with pytest.raises(Refused, match="changed after"): m.commit(p["id"], seal=old)
+    m.commit(p["id"], seal=q["seal"])
+    assert m.apps["desk"].list("note")[0]["text"] == "goodbye"
+
+@pytest.mark.parametrize("fields", [{"title": ""}, {"labels": ["x"]}, {"nope": "x"}, {"title": 5}])
+def test_bad_edits(m, fields):
+    p = m.propose(goal="note: hello")
+    with pytest.raises(Refused): m.edit(p["id"], 0, fields)
+
+def test_an_edit_cannot_slip_past_a_rule(m):
+    m.add_rule("secret plan", "no", stop=True)
+    p = m.propose(goal="note: hello"); m.edit(p["id"], 0, {"title": "the secret plan"})
+    with pytest.raises(Refused, match="rules"): m.commit(p["id"])
+
+# -- plain words
+NOW = dt.datetime(2026, 12, 26, 14, 0)  # a Saturday
+@pytest.mark.parametrize("goal,kind,want", [
+    ("remind me to call Mum tomorrow at 6pm", "task", {"title": "Call Mum", "due": "2026-12-27", "notes": "At 18:00"}),
+    ("Remind me to post the parcel on Monday.", "task", {"title": "Post the parcel", "due": "2026-12-28"}),
+    ("todo: water plants in 2 weeks", "task", {"title": "Water plants", "due": "2027-01-09"}),
+    ("lunch with Priya on Saturday at noon", "event", {"title": "Lunch with Priya", "start": "2027-01-02 12:00", "end": "2027-01-02 13:00"}),
+    ("meet Sam at 3", "event", {"title": "Meet Sam", "start": "2026-12-26 15:00"}), ("schedule dentist 9:30", "event", {"title": "Dentist", "start": "2026-12-27 09:30"}),
+    ("note: the blue one is broken", "note", {"title": "The blue one is broken"})])
+def test_plain_words(m, goal, kind, want):
+    from marley.plain import understand
+    w = Rehearsal(m.apps)
+    assert understand(goal, w, NOW) and w.changes[0]["kind"] == kind
+    assert {k: w.changes[0]["fields"].get(k) for k in want} == want
+
+@pytest.mark.parametrize("goal", ["what is the meaning of life", "meet the deadline", "schedule everything", "remind me to", "mark my words", "label 41", "book a flight to Rome"])
+def test_plain_words_does_not_guess(m, goal):
+    from marley.plain import understand
+    w = Rehearsal(m.apps)
+    assert understand(goal, w, NOW) is None and not w.changes
+
+def test_plain_words_on_issues(m):
+    p = m.propose(goal="label 44 fragile and paper")
+    assert p["changes"][0]["fields"] == {"labels": ["fragile", "paper"]}
+    assert m.propose(goal="close #44")["changes"][0]["fields"] == {"state": "closed"}
+    with pytest.raises(Refused, match="no GitHub"): m.propose(goal="close 999")
+
+def test_your_own_desk_changes_are_links_too(m):
+    ref = m.apps["desk"].create("task", {"title": "T"}, "k")
+    r = m.do("update", ref, {"done": True})
+    m.undo([r["link"]])
+    assert not m.apps["desk"].read(ref)["done"]
+    with pytest.raises(Refused): m.do("update", ISSUE + "41", {"title": "x"})
 
 # -- the planner
 def test_model_can_only_propose(m, tmp_path):
@@ -261,9 +374,19 @@ def test_claude_loop(m):
     sent = []
     def http(method, path, body, headers): sent.append(json.loads(json.dumps(body))); return {"content": script[len(sent) - 1]}
     m.model = Claude(http)
-    p = m.propose(goal="remind me to ring")
+    p = m.propose(goal="sort out the ringing")
     assert p["said"] == "Added it." and p["changes"][0]["after"]["title"] == "Ring"
     assert sent[1]["messages"][2]["content"][0]["tool_use_id"] == "a"
+
+def test_a_question_gets_answered(m, tmp_path):
+    from marley.planner import Helper
+    (tmp_path / "t").write_text(json.dumps({"tool": "question", "input": {"text": "Which one?", "options": ["A", "B"]}}) + "\n"
+                                + json.dumps({"tool": "finish", "input": {"summary": "Right."}}) + "\n")
+    m.model = Helper(f"cat > {tmp_path}/in; head -1 {tmp_path}/t; sed -i 1d {tmp_path}/t")
+    p = m.propose(goal="sort it out")
+    assert p["status"] == "question" and p["question"]["options"] == ["A", "B"]
+    assert m.answer(p["id"], "B")["said"] == "Right." and "My answer: B" in (tmp_path / "in").read_text()
+    with pytest.raises(Refused): m.answer(p["id"], "A")
 
 def test_without_a_model_it_says_what_it_can_do(m):
     with pytest.raises(Refused, match="none is connected"): m.propose(goal="compose a symphony")

@@ -2,114 +2,42 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e3ebdd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#192a26" media="(prefers-color-scheme: dark)">
 <title>Marley</title>
-<link rel="icon" href="data:,">
-<style>
-@font-face{font-family:Fell;src:url(fell.woff2);font-display:swap}
-@font-face{font-family:Fell;font-style:italic;src:url(fell-italic.woff2);font-display:swap}
-@font-face{font-family:Courier Prime;src:url(courier.woff2);font-display:swap}
-:root{--desk:#243a35;--deep:#1b2d29;--line:#5f7a70;--pale:#e6eee2;--soft:#b8cabf;--paper:#e2eadb;--ink:#1c2945;--faint:#56627a;--rule:#b9cbbf;--red:#a22d45;--iron:#5b6670;--brass:#865c0a;--gold:#d9a93f}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{margin:0;background:var(--desk);color:var(--pale);font:19px/1.45 Fell,Georgia,serif}
-.wrap{max-width:1320px;margin:0 auto;padding:32px 28px 80px}
-h1{font-size:84px;line-height:.85;font-weight:400;margin:0;letter-spacing:-.02em}
-h2{font-size:32px;line-height:1.1;font-weight:400;margin:0}
-h3{font-size:22px;line-height:1.2;font-weight:400;margin:0 0 6px}
-p{margin:0}
-header{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 36px;align-items:end;margin-bottom:30px}
-header p{max-width:52ch;font-size:22px;line-height:1.35;text-wrap:pretty}
-code,.mono{font-family:"Courier Prime",Courier,monospace;font-size:15.5px;overflow-wrap:anywhere}
-button,input,textarea,select{font:inherit;color:inherit}
-button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
-button:disabled{cursor:default;opacity:.5}
-:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.btn{padding:9px 18px;min-height:44px;border:1px solid currentColor}
-.btn.main{background:var(--ink);color:var(--paper);border-color:var(--ink)}
-.desk .btn.main{background:var(--pale);color:var(--ink);border-color:var(--pale)}
-.btn.bad{color:var(--red)}
-.link{text-decoration:underline;text-underline-offset:3px;min-height:32px}
-.cols{display:grid;grid-template-columns:330px minmax(0,1fr);gap:36px;align-items:start}
-.desk>section{margin-bottom:34px}
-textarea,input[type=text],input[type=time],select{width:100%;background:var(--deep);border:1px solid var(--line);padding:10px 12px;min-height:44px}
-.book textarea,.book input[type=text]{background:#edf3e8;border-color:var(--iron)}
-textarea{resize:vertical;display:block}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px}
-.menu{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)}
-.menu li{border-bottom:1px solid var(--line)}
-.menu button.pick{display:block;width:100%;padding:10px 8px;min-height:44px}
-.menu button.pick:not(:disabled):hover{background:#2f4a43}
-.menu small,.soft{color:var(--soft);font-size:16.5px;line-height:1.3;display:block}
-.menu .item{padding:8px;display:flex;gap:10px;justify-content:space-between}
-.book{background:var(--paper);color:var(--ink);box-shadow:0 18px 40px #10201c;margin-bottom:34px}
-.head{padding:22px 30px 16px;border-bottom:3px double var(--red)}
-.head p{margin-top:6px;max-width:70ch}
-.faint{color:var(--faint);font-size:17px}
-.changes{list-style:none;margin:0;padding:0}
-.changes>li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 14px;padding:12px 30px;border-bottom:1px solid var(--rule)}
-.changes input{width:21px;height:21px;margin:3px 0 0;accent-color:var(--ink)}
-.changes label{cursor:pointer;line-height:1.35}
-.diff{grid-column:2;margin:2px 0 0;font-size:15px;line-height:1.4}
-.diff del{color:var(--red);text-decoration-thickness:1px}
-.diff ins{color:#1d5a3c;text-decoration:none}
-.flag{grid-column:2;color:var(--red);font-size:17.5px;line-height:1.3}
-.why{color:var(--faint);font-size:17px;line-height:1.3}
-.foot{padding:16px 30px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.race{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));border-bottom:1px solid var(--rule)}
-.race>div{padding:14px 18px 14px 30px;border-right:1px solid var(--rule)}
-.race .worked b{color:var(--brass)}.race .failed b,.race .refused b{color:var(--red)}
-.race b{font-weight:400;font-size:22px;display:block}
-.race .won{background:#d3dfca}
-.chain{list-style:none;margin:0;padding:0 0 10px}
-.chain>li{display:grid;grid-auto-rows:minmax(0,auto);grid-template-columns:52px minmax(0,1fr) auto;gap:0 14px;padding:0 30px 0 18px;align-items:stretch}
-.chain .run{padding:18px 30px 4px;display:block;font-size:22px}
-.ring{width:28px;margin:0 auto;height:calc(100% + 15px);min-height:62px;border:7px solid var(--iron);border-radius:14px;position:relative;top:-4px}.ring.fall{border-color:var(--red);z-index:1}.ring.fixed{border-color:var(--ink)}.ring.cut{border-color:#a9b8ae;border-right-color:transparent;transform:rotate(9deg);height:calc(100% + 4px)}
-.chain .what{padding:11px 0 10px;border-bottom:1px solid var(--rule);line-height:1.35;min-height:54px}
-.chain .act{padding:9px 0;border-bottom:1px solid var(--rule);align-self:stretch}
-.chain .undone .txt,.chain .rewound .txt{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--red)}
-.chain .falls .what,.chain .falls .act{background:#ecd9d3}
-.ask{margin:0 30px 14px 84px;padding:14px 16px 16px;border:2px solid var(--red)}
-.ask label{display:block;margin:10px 0 4px}
-.now{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:26px 32px;padding:20px 30px 26px}
-.now ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
-.now li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:17px;line-height:1.3}
-.now small{color:var(--faint);font-size:15.5px;display:block}
-.now li.new{animation:ink 2.4s ease-out}
-@keyframes ink{from{background:#efd998}}
-.say{min-height:28px;padding:0;margin:0 0 14px;font-size:21px}
-.say.bad{color:#f3b9b0}
-.empty{padding:20px 30px 26px;max-width:66ch}
-@media(max-width:940px){.cols,header{grid-template-columns:minmax(0,1fr)}.desk{order:0}}
-@media(max-width:560px){.wrap{padding:22px 14px 60px}h1{font-size:68px}.head,.empty,.foot,.now{padding-left:16px;padding-right:16px}.changes>li{padding-left:16px;padding-right:16px}
-.chain>li{grid-template-columns:34px minmax(0,1fr);padding:0 16px 0 8px}.chain .act{grid-column:2}.ring{grid-row:1/3}.chain .what{border:0;padding-bottom:0}.ask{margin-left:16px;margin-right:16px}.race>div{padding-left:16px}}
-@media(prefers-reduced-motion:reduce){.now li.new{animation:none}}
-</style>
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fell.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
-<header><h1>Marley</h1><p>Ask for something. Marley rehearses it across your apps, you decide what becomes real, and you can take back any single link of it later.</p></header>
-<div class="cols">
-<div class="desk">
-  <section id="askBox"><h2><label for="goal">What needs doing?</label></h2>
-    <form id="askForm"><div style="margin-top:10px"><textarea id="goal" rows="3"></textarea></div><div class="row"><button class="btn main">Rehearse it</button></div></form>
-    <p class="soft" id="modelNote" style="margin-top:8px"></p></section>
-  <section><h2>Ready-made</h2><ul class="menu" id="recipes"></ul></section>
-  <section id="routineBox"><h2>On a schedule</h2><ul class="menu" id="routines"></ul>
-    <form id="routineForm"><div class="row"><select id="rRecipe" aria-label="What to rehearse"></select><input type="time" id="rAt" value="08:00" aria-label="Time each day"></div>
-    <div class="row"><label><input type="checkbox" id="rAlone"> Apply safe changes without asking</label></div><div class="row"><button class="btn">Add</button></div></form></section>
-  <section><h2>What he's learned</h2><ul class="menu" id="lessons"></ul>
-    <form id="ruleForm"><div class="row"><input type="text" id="rule" placeholder="Never touch…" aria-label="A word or phrase he must never act on"><button class="btn">Add rule</button></div></form></section>
-  <section><h2>Connected</h2><p class="soft" id="apps" style="margin-top:8px"></p><p class="soft" id="copy" style="margin-top:8px"></p></section>
+<header class="bar" id="bar">
+  <a class="mark" href="/">Marley</a>
+  <form class="ask" id="ask" role="search">
+    <input id="q" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="menu" aria-autocomplete="list" aria-label="Ask Marley, or find anything" placeholder="Ask for something, or find anything">
+    <kbd id="hint" aria-hidden="true"></kbd>
+    <div class="menu" id="menu" role="listbox" aria-label="Suggestions" hidden></div>
+  </form>
+  <button class="stop" id="stop" type="button">Stop</button>
+</header>
+<div class="sheet">
+  <section class="brief" id="brief" aria-label="Your brief"><h1 id="line">&nbsp;</h1><p id="practice" hidden>You’re in a practice copy with pretend apps, so you can’t break anything real. Try doing the changes below, then undo just one.</p></section>
+  <main>
+    <p class="say" id="say" role="status" hidden></p>
+    <section id="needs" aria-label="Needs you"></section>
+    <section id="done"><div class="title"><h2>What Marley has done</h2><p id="doneNote"></p></div><div id="chain"></div></section>
+  </main>
+  <aside>
+    <section id="day"><h2>Coming up</h2><ul class="list" id="coming"></ul></section>
+    <section id="trust"><h2>What he may do alone</h2><p class="lead">He asks until you say otherwise. Undo something he did alone and he goes back to asking.</p><div id="trustRows"></div></section>
+    <section id="learned"><h2>What he’s learned</h2><ul class="list" id="lessons"></ul>
+      <form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something Marley must never touch" placeholder="Never touch anything about…"><button class="btn small">Add</button></form></section>
+    <footer id="foot"></footer>
+  </aside>
+  <section id="apps" aria-label="Your apps right now"><div class="title"><h2>Your apps right now</h2><button class="btn small" id="meddle" type="button" hidden>Have someone else edit an issue</button></div><div class="now" id="now"></div></section>
 </div>
-<main>
-  <p class="say" id="say" role="status"></p>
-  <section class="book" id="proposal" aria-label="Rehearsal"></section>
-  <section class="book" id="chainBox"><div class="head"><h2>The chain</h2><p class="faint" id="chainNote"></p></div><ul class="chain" id="chain"></ul></section>
-  <section class="book" id="nowBox"><div class="head"><div class="row" style="margin:0;justify-content:space-between"><h2>Your apps right now</h2><button class="btn" id="meddle" hidden>Have someone else edit an issue</button></div><p class="faint" id="nowNote"></p></div><div class="now" id="now"></div></section>
-</main>
-</div>
-</div>
+<div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>

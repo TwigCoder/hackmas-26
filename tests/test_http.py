@@ -58,10 +58,21 @@ def test_visitors_cannot_run_commands(practice, tmp_path):
 
 def test_visitors_are_separate(practice):
     port, _ = practice
-    p = json.loads(call(port, "/api/propose", {"recipe": "tidy"}, **A)[1])
+    p = json.loads(call(port, "/api/propose", {"goal": "note: only mine"}, **A)[1])
     assert call(port, "/api/commit", {"id": p["id"]}, **B)[0] == 409
     call(port, "/api/commit", {"id": p["id"]}, **A)
-    assert json.loads(call(port, "/api/state", **A)[1])["links"] and not json.loads(call(port, "/api/state", **B)[1])["links"]
+    texts = [[l["text"] for l in json.loads(call(port, "/api/state", **v)[1])["links"]] for v in (A, B)]
+    assert "Create Desk note: Only mine" in texts[0] and "Create Desk note: Only mine" not in texts[1]
+
+def test_a_new_visitor_arrives_mid_morning(practice):
+    s = json.loads(call(practice[0], "/api/state", X_Marley_Visitor="c" * 32)[1])
+    assert {l["status"] for l in s["links"]} == {"done"} and {l["by"] for l in s["links"]} == {"marley"} and len(s["links"]) == 6
+    assert [p["goal"] for p in s["proposals"] if p["status"] == "waiting"] == ["Hand off before the holiday"]
+
+def test_visitors_cannot_reach_outside_their_desk(practice):
+    assert call(practice[0], "/api/do", {"op": "create", "target": "files:file", "fields": {"path": "x", "content": "y"}}, **A)[0] == 409
+    assert call(practice[0], "/api/trust", {"key": "files/file/create", "mode": "do"}, **A)[0] == 200
+    assert call(practice[0], "/api/trust", {"key": "discord/message/create", "mode": "do"}, **A)[0] == 400
 
 @pytest.mark.parametrize("path", ["/../marley/server.py", "/%2e%2e/key", "/key", "/app.js/../../key", "/.git/config"])
 def test_no_stray_files(practice, path):
@@ -69,7 +80,7 @@ def test_no_stray_files(practice, path):
 
 @pytest.mark.parametrize("raw", [b"[]", b"{", b"null", b'{"id": 5}', b'{"id": {}}', b"\xff"])
 def test_nonsense_is_refused_politely(practice, raw):
-    for path in ("/api/commit", "/api/propose", "/api/undo", "/api/routines", "/api/recipes", "/api/rules"):
+    for path in ("/api/commit", "/api/propose", "/api/undo", "/api/routines", "/api/recipes", "/api/rules", "/api/edit", "/api/answer", "/api/do", "/api/trust"):
         assert call(practice[0], path, raw=raw, **A)[0] in (400, 409)
 
 def test_bad_visitor_ids(practice):

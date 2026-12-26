@@ -213,15 +213,20 @@ class Live:
         self.lock = threading.RLock()
 
     # -- doing --------------------------------------------------------------------
-    def commit(self, changes: list[dict], run: str, goal: str = "") -> list[dict]:
-        """Apply reviewed changes in order. Stops at the first problem; whatever was
-        already done stays in the chain and can be undone."""
-        real: dict[str, str] = {}
-        made: dict[int, str] = {}
+    def commit(self, changes: list[dict], run: str, goal: str = "", past: dict | None = None, stop=lambda: False, by: str = "you") -> list[dict]:
+        """Apply reviewed changes in order. A change whose groundwork failed is skipped.
+        `past` carries what earlier commits of the same proposal made, and is updated.
+        `stop` is asked before every change, so stopping never lands mid-action."""
+        past = {} if past is None else past
+        real: dict[str, str] = past.setdefault("real", {})
+        made: dict[str, str] = past.setdefault("made", {})
         results = []
         with self.lock:
             for c in changes:
-                missing = [n for n in c["needs"] if n not in made and n in {x["n"] for x in changes}]
+                if stop():
+                    results.append({"n": c["n"], "status": "stopped", "error": "You stopped Marley before this one"})
+                    continue
+                missing = [n for n in c["needs"] if str(n) not in made]
                 if missing:
                     results.append({"n": c["n"], "status": "skipped", "error": "Something it needs did not happen"})
                     continue
@@ -238,10 +243,10 @@ class Live:
                     self.journal.append("intended", link, {
                         "run": run, "goal": goal, "op": c["op"], "app": c["app"], "kind": c["kind"], "target": target,
                         "ref": None if c["op"] == "create" else ref, "fields": app.pack(fields), "pre": app.pack(pre), "why": c["why"],
-                        "text": self._swap(c["text"], real), "undo": c["undo"], "needs": [made[n] for n in c["needs"] if n in made]})
+                        "text": self._swap(c["text"], real), "undo": c["undo"], "needs": [made[str(n)] for n in c["needs"] if str(n) in made], "by": by})
                     ref, post = self._do(link, c["op"], app, c["kind"], target, ref, fields)
                     self.journal.append("done", link, {"ref": ref, "post": app.pack(post)})
-                    real[c["ref"]], made[c["n"]] = ref, link
+                    real[c["ref"]], made[str(c["n"])] = ref, link
                     results.append({"n": c["n"], "status": "done", "link": link, "ref": ref})
                 except Exception as e:
                     if self.journal.events(link=link):

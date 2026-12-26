@@ -37,7 +37,7 @@ def random_run(m, rnd):
         except (Refused, IndexError):
             pass
     p = f"p{rnd.random()}"
-    m.journal.set("proposal/" + p, {"id": p, "goal": "storm", "at": 0, "status": "waiting", "changes": [{**c, "flags": []} for c in w.changes]})
+    m.journal.set("proposal/" + p, {"id": p, "goal": "storm", "at": 0, "status": "waiting", "past": {}, "results": [], "seal": "", "changes": [{**c, "flags": []} for c in w.changes]})
     m.commit(p)
 
 

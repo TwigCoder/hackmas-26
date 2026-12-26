@@ -116,7 +116,7 @@ def ask(args) -> int:
     if reply.lower() != "y":
         print("Left waiting on the page.")
         return 0
-    for r in m.commit(p["id"], safe)["results"]:
+    for r in m.commit(p["id"], safe, p["seal"])["results"]:
         print(f"  {r['status']}: {p['changes'][r['n']]['text']}" + (f" ({r['error']})" if r.get("error") else ""))
     m.mind.online and m.mind.push()
     return 0

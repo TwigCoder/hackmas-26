@@ -32,7 +32,7 @@ from .world import Refused
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
-TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript"}
+TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 EXAMPLE = {"check": "python3 manage.py report", "commands": [
     "rm -f db.sqlite3 && python3 manage.py migrate", "python3 manage.py migrate", "python3 manage.py break"]}
 VISITORS = 60
@@ -131,7 +131,9 @@ class PracticeRoom:
             ws = m.root / "workspace"
             shutil.copy(HOME / "demos/gifts/manage.py", ws / "manage.py")
             subprocess.run(["python3", "manage.py", "break"], cwd=ws, check=True)
+            m.set_zone(headers.get("X-Marley-Zone", ""))
             m.start()
+            m.practice.furnish(m)
             self.rooms[who] = m
             return m
 
@@ -141,10 +143,17 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if method == "GET" and path == "/api/state":
         return 200, {**m.state(), "example": EXAMPLE if room.practice else None}
     if method == "GET" and path == "/api/world":
+        fresh = getattr(m, "seen_world", (0, None))
+        if not room.practice and time.time() - fresh[0] < 60:
+            return 200, fresh[1]
         out = {}
         for app, kind in (("github", "issue"), ("linear", "issue"), ("discord", "message"), ("desk", "task"), ("desk", "event"), ("desk", "note")):
-            if app in m.apps and (room.practice or app == "desk"):
-                out.setdefault(app, []).extend({**r, "kind": kind} for r in m.apps[app].list(kind))
+            if app in m.apps:
+                try:
+                    out.setdefault(app, []).extend({**r, "kind": kind} for r in m.apps[app].list(kind)[:60])
+                except Exception as e:
+                    out.setdefault("trouble", {})[app] = str(e)[:200]
+        m.seen_world = (time.time(), out)
         return 200, out
     if method != "POST":
         return 404, {"error": "Not found"}
@@ -154,13 +163,30 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
             allowed = EXAMPLE  # visitors choose to run the example, never what it runs
         return 200, m.propose(**allowed)
     if path == "/api/commit":
-        return 200, m.commit(b["id"], b.get("chosen"))
+        m.seen_world = (0, None)
+        return 200, m.commit(b["id"], b.get("chosen"), str(b.get("seal", "")))
+    if path == "/api/edit":
+        return 200, m.edit(b["id"], int(b["n"]), dict(b["fields"]))
+    if path == "/api/answer":
+        return 200, m.answer(b["id"], str(b["answer"]))
+    if path == "/api/stop":
+        m.stop()
+        return 200, {}
+    if path == "/api/go":
+        m.go()
+        return 200, {}
+    if path == "/api/do":
+        return 200, m.do(b["op"], b["target"], dict(b.get("fields") or {}))
+    if path == "/api/trust":
+        m.trust.decline(b["key"]) if b["mode"] == "later" else m.trust.set(b["key"], b["mode"])
+        return 200, {}
     if path == "/api/dismiss":
         m.dismiss(b["id"])
         return 200, {}
     if path == "/api/undo/plan":
         return 200, m.live.undo_plan(b["ids"])
     if path == "/api/undo":
+        m.seen_world = (0, None)
         return 200, {"results": m.undo(b["ids"], str(b.get("reason", ""))[:300], bool(b.get("force")))}
     if path == "/api/rules":
         return 200, {"rules": m.add_rule(b["match"], b.get("say", ""), b.get("app", ""), bool(b.get("stop")))}
@@ -171,7 +197,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         m.mind.forget("regret", b["id"])
         return 200, {}
     if path == "/api/routines":
-        return 200, m.add_routine(b["name"], b["when"], b.get("recipe", ""), b.get("goal", ""), b.get("params"), bool(b.get("alone")))
+        return 200, m.add_routine(b["name"], b["when"], b.get("recipe", ""), b.get("goal", ""), b.get("params"))
     if path == "/api/routines/drop":
         m.drop_routine(b["id"])
         return 200, {}
@@ -212,6 +238,7 @@ def handler(room):
                 m = room.get(self.headers)
                 if m is None:
                     return self.json(401, {"error": "Open the link that marley key prints."})
+                m.set_zone(self.headers.get("X-Marley-Zone", ""))
                 body = json.loads(raw)
                 if not isinstance(body, dict):
                     raise Refused("Send an object")
@@ -231,7 +258,7 @@ def handler(room):
             if path.startswith("/api/"):
                 return self.api("GET", path)
             name = "index.html" if path == "/" else path.lstrip("/")
-            if not re.fullmatch(r"[\w-]+\.(html|woff2|js)", name) or not (HOME / "web" / name).is_file():
+            if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg)", name) or not (HOME / "web" / name).is_file():
                 return self.json(404, {"error": "Not found"})
             f = HOME / "web" / name
             self.send(200, f.read_bytes(), TYPES[f.suffix], "max-age=86400" if f.suffix == ".woff2" else "no-store")

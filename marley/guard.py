@@ -34,6 +34,3 @@ def check(changes: list[dict], mind: Mind, rules: list[dict]) -> None:
 def stopped(c: dict) -> bool:
     return any(f.get("stop") for f in c["flags"])
 
-
-def safe_alone(changes: list[dict]) -> bool:
-    return bool(changes) and all(not c["flags"] for c in changes)
