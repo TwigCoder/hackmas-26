@@ -31,7 +31,7 @@ code,.mono{font-family:"Courier Prime",Courier,monospace;font-size:.9em;overflow
 kbd{font:500 15px Sans,sans-serif;color:var(--soft)}
 
 /* the bar: one input for everything, and a stop that is always in reach */
-.bar{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:28px;align-items:center;padding:14px max(28px,calc((100vw - 1240px)/2));background:var(--paper);border-bottom:1px solid var(--rule)}
+.bar{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:18px;align-items:center;padding:14px max(28px,calc((100vw - 1240px)/2));background:var(--paper);border-bottom:1px solid var(--rule)}
 .mark{font-size:36px;line-height:1;color:inherit;text-decoration:none}
 .ask{position:relative}
 .ask>input{width:100%;height:50px;padding:0 64px 0 18px;font-size:19px;background:var(--raised);border:1px solid var(--strong);border-radius:3px}
@@ -44,6 +44,10 @@ kbd{font:500 15px Sans,sans-serif;color:var(--soft)}
 .opt small{font-size:16px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .opt[aria-selected=true]{background:var(--btn);color:var(--btnink)}.opt[aria-selected=true] small{color:inherit;opacity:.8}
 .stop{height:50px;padding:0 22px;border:1px solid var(--red);color:var(--red);border-radius:3px;font-weight:500}
+.give{height:50px;padding:0 20px;border:1px solid var(--strong);border-radius:3px;font-weight:500;white-space:nowrap}
+.drop{position:fixed;inset:14px;z-index:40;border:3px dashed var(--brass);background:color-mix(in srgb,var(--paper) 94%,transparent);display:grid;place-content:center;text-align:center;gap:6px;pointer-events:none}
+.drop p{font:400 52px/1.1 Fell,Georgia,serif}.drop span{color:var(--soft);font-size:20px}
+.why{color:var(--soft)}
 .stopped .bar{background:var(--redwash)}
 .stopped .stop{background:var(--red);color:var(--paper)}
 
@@ -167,7 +171,7 @@ footer{color:var(--soft);font-size:16.5px;line-height:1.4;display:grid;gap:8px;j
 
 @media(max-width:980px){.sheet{grid-template-columns:minmax(0,1fr)}aside{grid-row:auto;grid-column:auto;padding-left:var(--spine)}}
 @media(max-width:620px){:root{--spine:40px}body{font-size:17.5px}
-  .bar{grid-template-columns:auto auto;justify-content:space-between;gap:10px 14px;padding:10px 16px 12px}.ask{grid-column:1/-1;grid-row:2}.mark{font-size:31px}.stop{height:42px;padding:0 16px}.ask kbd{display:none}.ask>input{padding-right:18px}
+  .bar{grid-template-columns:1fr auto auto;gap:10px 14px;padding:10px 16px 12px}.ask{grid-column:1/-1;grid-row:2}.mark{font-size:31px}.stop,.give{height:42px;padding:0 14px}.ask kbd{display:none}.ask>input{padding-right:18px}
   html{scroll-padding-top:134px}.sheet{padding:0 16px 80px}.brief{padding:30px 0 32px}aside,#apps{padding-left:0}
   main::before{left:13px}.ring{left:calc(3px - var(--spine));width:25px;border-width:5px}.card>.ring{left:calc(2px - var(--spine))}
   .top,.feet{padding-left:16px;padding-right:16px}.row{grid-template-columns:24px minmax(0,1fr) auto;padding:11px 16px;gap:0 12px}.row .app,.link .app{grid-column:2;grid-row:1;font-size:16px}.row .body{grid-column:2;grid-row:2}

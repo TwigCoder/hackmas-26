@@ -62,12 +62,18 @@ def test_visitors_are_separate(practice):
     assert call(port, "/api/commit", {"id": p["id"]}, **B)[0] == 409
     call(port, "/api/commit", {"id": p["id"]}, **A)
     texts = [[l["text"] for l in json.loads(call(port, "/api/state", **v)[1])["links"]] for v in (A, B)]
-    assert "Create Desk note: Only mine" in texts[0] and "Create Desk note: Only mine" not in texts[1]
+    assert "Create Home note: Only mine" in texts[0] and "Create Home note: Only mine" not in texts[1]
 
 def test_a_new_visitor_arrives_mid_morning(practice):
     s = json.loads(call(practice[0], "/api/state", X_Marley_Visitor="c" * 32)[1])
-    assert {l["status"] for l in s["links"]} == {"done"} and {l["by"] for l in s["links"]} == {"marley"} and len(s["links"]) == 6
-    assert [p["goal"] for p in s["proposals"] if p["status"] == "waiting"] == ["Hand off before the holiday"]
+    assert {l["status"] for l in s["links"]} == {"done"} and {l["by"] for l in s["links"]} == {"marley"} and len(s["links"]) == 3
+    assert [p["goal"] for p in s["proposals"] if p["status"] == "partly"] == ["Morning post"]
+
+def test_giving_him_a_letter(practice):
+    code, out = call(practice[0], "/api/give", {"name": "Pasted", "text": "Vet\nRex is booked in on 2027-03-04 at 10am."}, **B)
+    assert code == 200 and json.loads(out)["goal"] == "Vet"
+    assert call(practice[0], "/api/give", {"name": "a.png", "data": "aGk=", "kind": "image/png"}, **B)[0] == 409
+    assert call(practice[0], "/api/give", {"name": "x", "text": "y"})[0] == 401
 
 def test_visitors_cannot_reach_outside_their_desk(practice):
     assert call(practice[0], "/api/do", {"op": "create", "target": "files:file", "fields": {"path": "x", "content": "y"}}, **A)[0] == 409

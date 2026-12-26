@@ -85,12 +85,20 @@ def describe(change: dict) -> str:
     """One plain sentence. Shown to people, and embedded to find similar past actions."""
     app, op = change.get("title", change["app"]), change["op"]
     before, after = change.get("before") or {}, change.get("after") or {}
-    kind = change["kind"]
+    kind = {"item": "shopping item"}.get(change["kind"], change["kind"])
     if change["app"] == "files":
         return dict(create="Create", remove="Delete", update="Edit")[op] + f" the file {(before or after).get('path')}"
     what = summary(before) or summary(after) or change.get("ref", "")
+    if change["kind"] == "person" and op == "create":
+        return f"Remember {what}'s birthday"
+    if change["app"] == "mail" and change["kind"] == "thread":
+        f = change["fields"]
+        verb = "Archive" if f.get("inbox") is False else "Bring back" if f.get("inbox") else "Star" if f.get("starred") else "Unstar" if "starred" in f else "Mark as read:" if f.get("unread") is False else "Mark as unread:"
+        return f"{verb} the email “{what}” from {re.sub(r'<.*?>', '', before.get('from', '')).strip()}"
     if op == "create":
         extra = f" to {after['channel']}" if after.get("channel") else ""
+        if change["kind"] == "bill":
+            what += f", {after.get('currency', '')}{float(after.get('amount') or 0):.2f}"
         return f"Create {app} {kind}{extra}: {what}"
     if op == "remove":
         return f"Remove {app} {kind}: {what}"

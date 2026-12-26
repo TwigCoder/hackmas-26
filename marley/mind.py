@@ -31,6 +31,13 @@ def words(text: str) -> list[str]:
     return out
 
 
+def gist(text: str) -> str:
+    """What an action is about, without the words every action of its kind shares.
+
+    "Create Home shopping item: Eggs" and "Create Home shopping item: Coat" are not alike."""
+    return re.sub(r"^(?:[A-Z][^:“”]{0,60}: |[A-Z][^:“”]{0,60}“)", "", text) or text
+
+
 def similar(a: str, corpus: list[str]) -> list[float]:
     """TF-IDF cosine against each text."""
     docs = [Counter(words(t)) for t in corpus]
@@ -71,8 +78,9 @@ class Mind:
 
     def recall(self, kind: str, text: str, least: float = 0.5) -> list[dict]:
         """Closest first. Merges both searches, so losing Pinecone loses nuance, not memory."""
-        rows = self.all(kind)
-        found = {r["id"]: {**r, "score": round(s, 3), "how": "words"} for r, s in zip(rows, similar(text, [r["text"] for r in rows]))}
+        rows, about = self.all(kind), gist if kind == "regret" else str
+        text = about(text)
+        found = {r["id"]: {**r, "score": round(s, 3), "how": "words"} for r, s in zip(rows, similar(text, [about(r["text"]) for r in rows]))}
         if self.online and rows:  # nothing learned yet means nothing to look up
             try:
                 for d in self.cloud.near(self.scope + kind, text):
@@ -98,7 +106,8 @@ class Mind:
             for name in self.journal.names("sync/"):
                 row = self.journal.get(name)
                 if row:
-                    self.cloud.put({"_id": row["id"], "kind": self.scope + row["kind"], "error": row["text"], "signature": row["text"],
+                    about = gist(row["text"]) if row["kind"] == "regret" else row["text"]
+                    self.cloud.put({"_id": row["id"], "kind": self.scope + row["kind"], "error": about, "signature": about,
                                     "row": canon(row), "at": int(row["at"])})
                     self.journal.drop(name)
                     sent += 1

@@ -2,32 +2,53 @@
 
 **A personal agent you can undo.**
 
-Marley works across your apps: GitHub, Linear, Discord, tasks, files, shell commands and any MCP server. Ask for something and he rehearses it first, in a private overlay of your real apps. You see every change before it happens. Once it's real, every action is a link in a chain, and you can take back any single one.
+Marley handles the small jobs that pile up at home. Give him a school letter and he finds the date, the form that's due back and what to pack. Give him a bank statement and he finds the regular payments and what went up. He shows you each change before he makes it, and you can take back any single one.
 
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol*, Marley's ghost drags the chain he forged in life, link by link. This Marley lets you break a link.
 
 ## Try it in a minute
 
-To run it on your own computer with pretend apps, you only need Python 3.10 or later:
+You only need Python 3.10 or later:
 
 ```sh
-./scripts/try.sh
+./scripts/try.sh          # a pretend household, fresh every time
+./scripts/try.sh mine     # your own, kept between runs
 ```
 
-The practice page gives every visitor their own pretend GitHub, Linear and Discord. The real adapters talk to them.
+In the pretend household:
 
-1. You arrive mid-morning. Marley has already tidied some issues on his own, and one bigger job is waiting for you.
-2. Do the seven changes he suggests. He left the Discord message for you to decide, because it can't be undone.
-3. Press **Have someone else edit an issue**, then undo one link. Only what depended on it goes too, and the other person's edit stays.
-4. Type `remind me to ring Mum tomorrow at 6pm`, `close #44` or `fix a broken command` in the box at the top.
+1. The morning post is in. Marley has already noted a bill and filed two adverts. A school trip and a dental appointment need you.
+2. Agree to them, press **Have your partner change an event**, then undo a link. Only what depended on it goes too, and he won't undo something another person has changed without checking with you.
+3. Paste any letter onto the page, or drop a file on it.
+4. Type `remind me to ring Mum tomorrow at 6pm` or `buy eggs, bread and bin bags` in the box at the top.
+
+## What he does
+
+| You give him | He finds or does | Needs |
+|---|---|---|
+| A letter or email, pasted or as text | Dates, deadlines, bills, things to bring | Nothing |
+| A bank statement (CSV) | Regular payments, the monthly total, price rises | Nothing |
+| A calendar file (.ics) | Its events | Nothing |
+| A few words | Reminders, shopping, appointments, birthdays, notes | Nothing |
+| "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
+| A photo or PDF | The same as a letter | Gemini or Anthropic |
+| Anything else in your own words | A plan to look over | Gemini or Anthropic |
+| Your Gmail and Google Calendar | Goes through the morning post, files adverts, adds events | Google Workspace |
+| A forwarded email, from any phone | Reads it like a letter | AgentMail |
+
+Each suggestion quotes the words it came from, so you can check it. Without a model he reads by rules, which suit clearly written letters and will miss some things in untidy ones.
+
+Marley never pays a bill or moves money. Reminders appear on the page, with a notification if it's open; he doesn't text or ring.
+
+He can also work with GitHub, Linear, Discord, files and shell commands. Those stay out of sight unless you connect them.
 
 ## The page
 
 Everything is on one page, in the order you need it.
 
 - **The brief.** One sentence: what Marley did, what needs you, what's next.
-- **One box** to ask for something, find anything, or run anything (`Ctrl K` or `⌘K`).
-- **Decisions**, with the exceptions already picked out. Edit the wording before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
+- **One box** to ask for something or find anything (`Ctrl K` or `⌘K`), and **Give him something** for files.
+- **Decisions.** Edit the wording before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
 - **The chain.** Undo one link, a whole job, or everything since a point in time.
 - **What he may do alone**, set for each kind of action. Agree to something five times without taking it back and he offers to stop asking. Undo something he did alone and he goes back to asking. What can't be fully undone always needs you.
 - **Stop.** It takes hold between two actions, lasts until you start him again, and tells you what did and didn't happen.
@@ -57,7 +78,7 @@ Everything is on one page, in the order you need it.
 
 Marley needs a computer that keeps its disk, can be checkpointed and restored from the inside, and never holds a key. Each connected service is reached through a Sprites connector.
 
-A whole-machine rewind creates an odd problem: it erases Marley's record of what he did elsewhere, and GitHub doesn't rewind. So before restoring, he seals the chain in Pinecone and waits until he can read it back. When he wakes, he recovers the missing events, checks every hash, and sorts out what went back with the disk from what is still out there. If that can't be guaranteed, he refuses to rewind.
+A whole-machine rewind creates an odd problem: it erases Marley's record of what he did elsewhere, and your calendar doesn't rewind. So before restoring, he seals the chain in Pinecone and waits until he can read it back. When he wakes, he recovers the missing events, checks every hash, and sorts out what went back with the disk from what is still out there. If that can't be guaranteed, he refuses to rewind.
 
 ## What Pinecone does
 
@@ -72,18 +93,22 @@ Without Pinecone everything else still works, using a local word search. The exc
 
 ## Safety
 
-- The model only ever gets the rehearsal. Text hidden in an issue can waste its time but can't act through it, because nothing happens until you commit.
+- The model only ever gets the rehearsal. Text hidden in an email or letter can waste its time but can't act through it, because nothing happens until you commit.
 - Your page needs a key, whatever the Sprite's URL setting is.
 - Practice visitors can't choose commands. They can only run the bundled example.
 - File contents never leave the machine. The copied chain has only their hashes.
-- The chain does include text from your apps, such as issue titles and bodies, and it's copied to your own Pinecone project. Don't connect Pinecone if you don't want that.
+- The chain does include text from your apps, such as email subjects and event names, and it's copied to your own Pinecone project. Don't connect Pinecone if you don't want that.
 - Commands get a minimal environment and are refused if they look like something undo can't reach, such as `git push`. This is a pattern list and not a sandbox. Use the Sprite's network policy for a hard limit.
 
-**What can't be undone:** Discord messages and MCP tool calls. They are marked, and never ticked for you. GitHub issues can't be deleted through this API, so undoing one closes it.
+**What can't be undone:** sent emails, Discord messages and MCP tool calls. They are marked, and never ticked for you. GitHub issues can't be deleted through this API, so undoing one closes it.
 
 ## Deploy
 
-Add the **Pinecone** connector in the Fly dashboard, limited to Sprites named `hackmas...` with the label `env:production`. GitHub, Linear, Discord and Anthropic are optional and work the same way.
+Add the **Pinecone** connector in the Fly dashboard, limited to Sprites named `hackmas...` with the label `env:production`. The rest are optional and work the same way: Google Gemini, Google Workspace, AgentMail, Anthropic, GitHub, Linear and Discord.
+
+Fly is still rolling out Google Workspace, so your organization may not list it yet. Marley finds Gmail and Calendar from the gateway's own usage example. If `python3 -m marley doctor` says they aren't working, set `MARLEY_GOOGLE`.
+
+On Gemini's free tier, Google may use what you send to improve its products. Use a paid key or Anthropic for letters you'd rather keep private.
 
 ```sh
 fly auth login
@@ -97,13 +122,17 @@ Settings go in `~/marley-state/settings.env` on the Sprite:
 
 | Setting | Meaning |
 |---|---|
+| `MARLEY_GOOGLE` | Paths, such as `calendar=/calendar/mcp/v1,mail=/gmail/mcp/v1` |
+| `MARLEY_GEMINI` | Which Gemini model to use |
 | `MARLEY_REPOS` | GitHub repositories to use, separated by commas |
 | `MARLEY_DISCORD` | Channels, such as `team=1234567890` |
 | `MARLEY_MCP` | More MCP connectors, as `provider:name:/path` |
 | `MARLEY_HELPER` | A command-line agent to plan with, such as `claude -p` |
 | `MARLEY_NEAR` | How alike two actions must be to count as similar (default 0.6) |
 
-Reminders, notes, appointments and simple issue chores work without a model. Open-ended requests need one: an Anthropic connector or `MARLEY_HELPER`. Reminders appear on the page; Marley doesn't send notifications.
+## What has been tested
+
+The tests run against stand-ins for every outside service. The Gmail, Calendar, Gemini and AgentMail code follows their public documentation and hasn't yet been run against the live services. `doctor` checks each one with a real call.
 
 ## Test
 

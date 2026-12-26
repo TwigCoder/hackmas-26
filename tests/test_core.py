@@ -389,7 +389,7 @@ def test_a_question_gets_answered(m, tmp_path):
     with pytest.raises(Refused): m.answer(p["id"], "A")
 
 def test_without_a_model_it_says_what_it_can_do(m):
-    with pytest.raises(Refused, match="none is connected"): m.propose(goal="compose a symphony")
+    with pytest.raises(Refused, match="no brain is connected"): m.propose(goal="compose a symphony")
     assert m.propose(goal="tidy up my stale github issues")["recipe"] == "tidy"
 
 # -- MCP

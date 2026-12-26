@@ -5,10 +5,11 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from . import home
 from .world import Refused, Rehearsal
 
-BUILT_IN = [
-    {"id": "tidy", "name": "Tidy stale issues", "say": "Label GitHub issues nobody has touched, and put a decision on my desk for each",
+BUILT_IN = home.RECIPES + [
+    {"id": "tidy", "needs": ["github"], "name": "Tidy stale issues", "say": "Label GitHub issues nobody has touched, and put a decision on my desk for each",
      "ask": {"days": 60}, "steps": [
         {"for": "x", "in": {"app": "github", "kind": "issue"}, "where": {"updated": {"older_than": "{days}"}, "labels": {"lacks": "keep"}}, "do": [
             {"op": "update", "target": "{x.ref}", "fields": {"labels": {"add": ["stale"]}}, "why": "No activity since {x.updated}", "as": "marked"},
@@ -19,7 +20,7 @@ BUILT_IN = [
         {"for": "x", "in": {"app": "desk", "kind": "task"}, "where": {"done": False, "due": {"by": "{today}"}}, "do": [
             {"op": "create", "target": "desk:event", "fields": {"title": "{x.title}", "start": "{today} {start+i*minutes}", "end": "{today} {start+i1*minutes}"},
              "why": "Due {x.due}"}]}]},
-    {"id": "handoff", "name": "Hand off before the holiday", "say": "Move urgent issues to Linear, leave a pointer on GitHub, write a note and tell the team",
+    {"id": "handoff", "needs": ["linear"], "name": "Hand off before the holiday", "say": "Move urgent issues to Linear, leave a pointer on GitHub, write a note and tell the team",
      "ask": {"label": "urgent", "channel": "team"}, "steps": [
         {"for": "x", "in": {"app": "github", "kind": "issue"}, "where": {"labels": {"has": "{label}"}}, "do": [
             {"op": "create", "target": "linear:issue", "fields": {"title": "{x.title}", "description": "From {x.url}\n\n{x.body}", "priority": 1}, "why": "Urgent before the break", "as": "moved"},
@@ -81,7 +82,9 @@ def passes(value, test, env: Env) -> bool:
     return True
 
 
-def run(recipe: dict, world: Rehearsal, params: dict | None = None, now: dt.datetime | None = None) -> None:
+def run(recipe: dict, world: Rehearsal, params: dict | None = None, now: dt.datetime | None = None, us: bool = False) -> str:
+    if recipe.get("job"):
+        return home.JOBS[recipe["job"]](world, now or dt.datetime.now(), us=us, **{**recipe.get("ask", {}), **(params or {})})
     env = Env({**recipe.get("ask", {}), **(params or {}), "_now": now or dt.datetime.now(), "i": 0})
 
     def pick(step):
@@ -117,6 +120,7 @@ def run(recipe: dict, world: Rehearsal, params: dict | None = None, now: dt.date
                 act(step["do"])
         else:
             raise Refused("A recipe step needs for, gather or if")
+    return ""
 
 
 def check(recipe: dict) -> dict:

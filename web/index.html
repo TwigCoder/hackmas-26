@@ -19,10 +19,12 @@
     <kbd id="hint" aria-hidden="true"></kbd>
     <div class="menu" id="menu" role="listbox" aria-label="Suggestions" hidden></div>
   </form>
+  <button class="give" id="give" type="button">Give him something</button>
+  <input type="file" id="file" multiple hidden accept="image/*,.pdf,.csv,.tsv,.ics,.eml,.txt,.md,text/*">
   <button class="stop" id="stop" type="button">Stop</button>
 </header>
 <div class="sheet">
-  <section class="brief" id="brief" aria-label="Your brief"><h1 id="line">&nbsp;</h1><p id="practice" hidden>You’re in a practice copy with pretend apps, so you can’t break anything real. Try doing the changes below, then undo just one.</p></section>
+  <section class="brief" id="brief" aria-label="Your brief"><h1 id="line">&nbsp;</h1><p id="practice" hidden>This is a pretend household, so you can’t break anything real. Agree to the suggestions below, then undo just one.</p></section>
   <main>
     <p class="say" id="say" role="status" hidden></p>
     <section id="needs" aria-label="Needs you"></section>
@@ -30,13 +32,17 @@
   </main>
   <aside>
     <section id="day"><h2>Coming up</h2><ul class="list" id="coming"></ul></section>
+    <section id="shop"><h2>Shopping</h2><ul class="list" id="items"></ul></section>
+    <section id="money"><h2>Bills</h2><ul class="list" id="bills"></ul></section>
     <section id="trust"><h2>What he may do alone</h2><p class="lead">He asks until you say otherwise. Undo something he did alone and he goes back to asking.</p><div id="trustRows"></div></section>
     <section id="learned"><h2>What he’s learned</h2><ul class="list" id="lessons"></ul>
       <form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something Marley must never touch" placeholder="Never touch anything about…"><button class="btn small">Add</button></form></section>
+    <section id="plugs"><h2>Connected</h2><ul class="list" id="connections"></ul></section>
     <footer id="foot"></footer>
   </aside>
-  <section id="apps" aria-label="Your apps right now"><div class="title"><h2>Your apps right now</h2><button class="btn small" id="meddle" type="button" hidden>Have someone else edit an issue</button></div><div class="now" id="now"></div></section>
+  <section id="apps" aria-label="Your apps right now"><div class="title"><h2>Your apps right now</h2><button class="btn small" id="meddle" type="button" hidden>Have your partner change an event</button></div><div class="now" id="now"></div></section>
 </div>
+<div class="drop" id="drop" hidden><p>Drop it anywhere</p><span>A letter, a bank statement, a calendar file, a photo</span></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
 </body>

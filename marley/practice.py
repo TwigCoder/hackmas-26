@@ -3,6 +3,7 @@ in practice is the same code that runs against the real services."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 
 from .apps.gateway import Unreachable
@@ -21,8 +22,8 @@ SEED = [
 
 
 class Practice:
-    def __init__(self, journal: Journal):
-        self.journal = journal
+    def __init__(self, journal: Journal, home: bool = False):
+        self.journal, self.home = journal, home
         if journal.get("practice") is None:
             self.reset()
 
@@ -54,9 +55,96 @@ class Practice:
         m.propose(recipe="tidy", goal="Morning tidy", origin="Morning tidy")
         m.propose(recipe="handoff", goal="Hand off before the holiday", origin="Holiday reminder")
 
+    # -- an ordinary household -----------------------------------------------------------
+    def furnish_home(self, m) -> None:
+        now, today = m.clock(), m.clock().date()
+        def on(n, clock=""): return (today + dt.timedelta(days=n)).isoformat() + (f" {clock}" if clock else "")
+        def say(n): d = today + dt.timedelta(days=n); return f"{d:%A} {d.day} {d:%B}"
+        weekday = next(n for n in range(18, 26) if (today + dt.timedelta(days=n)).weekday() == 2)
+        mail = [
+            ("Oakfield Primary <office@oakfield.example>", "Year 3 trip to the aquarium", f"Dear parents,\n\nYear 3 will visit the aquarium on {say(weekday)}, leaving at 9:15am and returning at 3:30pm.\n\nPlease return the permission slip by {say(weekday - 9)}. Children should bring a packed lunch, a waterproof coat and a water bottle.\n\nThank you,\nMrs Bell"),
+            ("Northern Gas <bills@northerngas.example>", "Your gas bill is ready", f"Your latest bill is ready to view. £84.20 is payable by {say(11)}.\n\nYour usage went up 12% compared with last month."),
+            ("Bright Smiles <hello@brightsmiles.example>", "Dental check-up", f"This is a reminder of your check-up on {say(4)} at 4:40pm. Please call us if you need to change it."),
+            ("MegaShop <offers@megashop.example>", "Last chance: 40% off everything", "Our biggest sale ends tonight. Shop now.\n\nUnsubscribe | View in browser"),
+            ("Cosy Sofas <news@cosysofas.example>", "The January newsletter", "Don't miss these deals on corner sofas.\n\nManage your preferences or unsubscribe"),
+            ("Aunt Bea <bea@family.example>", "Lovely to see you all", "Thank you for a wonderful day. The children have grown so much! Speak soon, love Bea x")]
+        events = [("Swimming club", on(1, "17:00"), on(1, "18:00")), ("Parents' evening", on(3, "17:30"), on(3, "19:00")), ("Weekend in the Lakes, cottage booked", on(12, "10:00"), on(14, "16:00"))]
+        self.save({**self.data, "mail": {f"t{i}": {"id": f"t{i}", "messages": [{"id": f"m{i}", "sender": a, "subject": s, "plaintextBody": b, "snippet": b[:80], "date": f"{now:%Y-%m-%dT%H:%M:%S}", "labelIds": ["INBOX", "UNREAD"]}]} for i, (a, s, b) in enumerate(mail)},
+                   "events": {f"e{i}": {"id": f"e{i}", "summary": t, "start": {"dateTime": a.replace(" ", "T") + ":00"}, "end": {"dateTime": b.replace(" ", "T") + ":00"}} for i, (t, a, b) in enumerate(events)}, "drafts": {}})
+        desk = m.apps["desk"]
+        birthday = today + dt.timedelta(days=9)
+        desk.create("person", {"name": "Gran", "birthday": f"{birthday.year - 80}-{birthday:%m-%d}" if birthday.day != 29 else f"{birthday:%m-%d}", "notes": "likes crosswords and good tea"}, new_id("k"))
+        desk.create("task", {"title": "Ring the plumber about the tap", "due": on(0)}, new_id("k"))
+        for t in ("Milk", "Washing-up liquid"): desk.create("item", {"title": t}, new_id("k"))
+        for k in ("mail/thread/update", "desk/bill/create"): m.trust.set(k, "do")
+        m.add_routine("Morning post", {"at": "07:30"}, recipe="post")
+        m.propose(recipe="post", goal="Morning post", origin="Morning post")
+
+    def _mcp(self, tools):
+        def http(method, path, body=None, headers=None, raw=False):
+            if body["method"] != "tools/call":
+                result = {}
+            else:
+                try: result = {"structuredContent": tools(body["params"]["name"], body["params"]["arguments"])}
+                except KeyError as e: result = {"isError": True, "content": [{"type": "text", "text": f"Not found: {e}"}]}
+            return json.dumps({"jsonrpc": "2.0", "id": body.get("id"), "result": result}), {}
+        return http
+
+    @property
+    def calendar(self):
+        def tools(name, a):
+            d = self.data
+            ev = d["events"]
+            zone = lambda t: {"dateTime": t}
+            if name == "list_events":
+                rows = [e for e in ev.values() if e["end"]["dateTime"] > a["startTime"] and e["start"]["dateTime"] < a["endTime"]]
+                return {"events": sorted(rows, key=lambda e: e["start"]["dateTime"])}
+            if name == "get_event": return ev[a["eventId"]]
+            if name == "delete_event":
+                gone = ev.pop(a["eventId"]); self.save(d); return {**gone, "status": "cancelled"}
+            if name == "create_event":
+                d["n"] += 1
+                e = ev[f"e{d['n']}"] = {"id": f"e{d['n']}", "summary": a["summary"], "start": zone(a["startTime"]), "end": zone(a["endTime"]), "location": a.get("location", ""), "description": a.get("description", "")}
+            elif name == "update_event":
+                e = ev[a["eventId"]]
+                for theirs, ours in (("summary", "summary"), ("location", "location"), ("description", "description")):
+                    if ours in a: e[theirs] = a[ours]
+                for k, f in (("start", "startTime"), ("end", "endTime")):
+                    if f in a: e[k] = zone(a[f])
+            else: raise KeyError(name)
+            assert a["notificationLevel"] == "NONE", "someone would have been emailed"
+            self.save(d)
+            return e
+        return self._mcp(tools)
+
+    @property
+    def gmail(self):
+        def tools(name, a):
+            d = self.data
+            if name == "search_threads": return {"threads": [t for t in d["mail"].values() if "INBOX" in t["messages"][0]["labelIds"]]}
+            if name == "get_thread": return d["mail"][a["threadId"]]
+            if name in ("label_thread", "unlabel_thread"):
+                m = d["mail"][a["threadId"]]["messages"][0]
+                m["labelIds"] = sorted(set(m["labelIds"]) | set(a["labelIds"]) if name == "label_thread" else set(m["labelIds"]) - set(a["labelIds"]))
+                self.save(d); return {}
+            if name == "create_draft":
+                d["n"] += 1
+                r = d["drafts"][f"d{d['n']}"] = {"id": f"d{d['n']}", "messageId": f"x{d['n']}", "subject": a["subject"], "toRecipients": a["to"], "plaintextBody": a["body"]}
+                self.save(d); return r
+            if name == "get_draft": return d["drafts"][a["draftId"]]
+            if name == "trash_message":
+                hit = next(k for k, v in d["drafts"].items() if v["messageId"] == a["messageId"]); del d["drafts"][hit]; self.save(d); return {}
+            raise KeyError(name)
+        return self._mcp(tools)
+
     def meddle(self) -> str:
-        """Someone else edits the most recently touched issue."""
+        """Someone else edits the most recently touched issue, or calendar event."""
         d = self.data
+        if self.home:
+            e = max(d["events"].values(), key=lambda x: int(x["id"][1:]))
+            e["location"] = "Meet at the main gate"
+            self.save(d)
+            return e["summary"]
         i = max((x for x in d["issues"].values() if x["state"] == "open"), key=lambda x: x["updated_at"])
         i["title"] = i["title"].removesuffix(" (checked by Holly)") + " (checked by Holly)"
         if not any(l["name"] == "seen" for l in i["labels"]):

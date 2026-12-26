@@ -142,6 +142,24 @@ def doctor(args) -> int:
     from .mind import NEAR
     got = connectors()
     print("Connectors this Sprite may use:", ", ".join(sorted(got)) or "none")
+    google = next((p for p in got if "google" in p and "gemini" not in p), None)
+    tries = []
+    if google:
+        from .apps.gateway import Http, google_paths
+        from .apps.google import Calendar, Mail
+        where, http = google_paths(got[google]), Http(got[google]["gateway_base_url"])
+        tries += [("Google Calendar", lambda: Calendar(http, where["calendar"]).list("event")), ("Gmail", lambda: Mail(http, where["mail"]).list("thread"))]
+        if got[google].get("usage_snippet"):
+            print("The gateway's example for Google:\n" + got[google]["usage_snippet"])
+    if "agentmail" in got:
+        from .apps.gateway import Http
+        from .apps.letterbox import Letterbox
+        tries.append(("AgentMail", lambda: Letterbox(Http(got["agentmail"]["gateway_base_url"])).list("email")))
+    for name, look in tries:
+        try:
+            print(f"{name}: working, {len(look())} found")
+        except Exception as e:  # say what is wrong and check the rest
+            print(f"{name}: not working. {str(e)[:300]}")
     if "pinecone" not in got:
         print("Pinecone: not connected. Marley works without it, but can't survive a machine rewind.")
         return 1

@@ -126,14 +126,15 @@ class PracticeRoom:
                 old.mind.wake.set()
                 shutil.rmtree(old.root, ignore_errors=True)
             cloud = Memory(self.url, "practice") if self.url else None
-            m = Marley(self.root / who, practice=True, connected={}, cloud=cloud, scope=f"{who[:12]}/")
+            m = Marley(self.root / who, practice="home", connected={}, cloud=cloud, scope=f"{who[:12]}/")
             m.model = None
             ws = m.root / "workspace"
             shutil.copy(HOME / "demos/gifts/manage.py", ws / "manage.py")
             subprocess.run(["python3", "manage.py", "break"], cwd=ws, check=True)
             m.set_zone(headers.get("X-Marley-Zone", ""))
+            m.journal.set("lang", headers.get("X-Marley-Lang", "")[:12])
             m.start()
-            m.practice.furnish(m)
+            m.practice.furnish_home(m)
             self.rooms[who] = m
             return m
 
@@ -147,7 +148,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         if not room.practice and time.time() - fresh[0] < 60:
             return 200, fresh[1]
         out = {}
-        for app, kind in (("github", "issue"), ("linear", "issue"), ("discord", "message"), ("desk", "task"), ("desk", "event"), ("desk", "note")):
+        for app, kind in (("calendar", "event"), ("mail", "thread"), ("letterbox", "letter"), ("github", "issue"), ("linear", "issue"), ("discord", "message"), ("desk", "task"), ("desk", "event"), ("desk", "note")):
             if app in m.apps:
                 try:
                     out.setdefault(app, []).extend({**r, "kind": kind} for r in m.apps[app].list(kind)[:60])
@@ -162,6 +163,8 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         if room.practice and ("commands" in allowed or "check" in allowed or "folder" in allowed):
             allowed = EXAMPLE  # visitors choose to run the example, never what it runs
         return 200, m.propose(**allowed)
+    if path == "/api/give":
+        return 200, m.give(str(b.get("name", ""))[:200], str(b.get("text", ""))[:400_000], str(b.get("data", "")), str(b.get("kind", ""))[:80])
     if path == "/api/commit":
         m.seen_world = (0, None)
         return 200, m.commit(b["id"], b.get("chosen"), str(b.get("seal", "")))
@@ -231,7 +234,7 @@ def handler(room):
         def api(self, method: str, path: str):
             try:
                 size = int(self.headers.get("Content-Length") or 0)
-                if size > 200_000:
+                if size > (9_000_000 if path == "/api/give" else 200_000):
                     self.close_connection = True
                     return self.json(413, {"error": "That's too long."})
                 raw = self.rfile.read(size) if size else b"{}"
@@ -239,6 +242,9 @@ def handler(room):
                 if m is None:
                     return self.json(401, {"error": "Open the link that marley key prints."})
                 m.set_zone(self.headers.get("X-Marley-Zone", ""))
+                lang = self.headers.get("X-Marley-Lang", "")[:12]
+                if lang and lang != m.journal.get("lang"):
+                    m.journal.set("lang", lang)
                 body = json.loads(raw)
                 if not isinstance(body, dict):
                     raise Refused("Send an object")

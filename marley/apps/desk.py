@@ -1,4 +1,4 @@
-"""Marley's own desk: tasks, events and notes. Works with nothing connected."""
+"""Marley's own desk: tasks, events, notes, shopping, bills and birthdays. Works with nothing connected."""
 from __future__ import annotations
 
 from ..journal import Journal
@@ -7,13 +7,16 @@ from ..world import CLEAN, App, Refused
 ALL = {"create": CLEAN, "update": CLEAN, "remove": CLEAN}
 SHAPE = {"task": {"title": "", "done": False, "due": "", "notes": ""},
          "event": {"title": "", "start": "", "end": "", "with": []},
-         "note": {"title": "", "text": ""}}
+         "note": {"title": "", "text": ""},
+         "item": {"title": "", "got": False, "for": ""},
+         "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False},
+         "person": {"name": "", "birthday": "", "notes": ""}}
 
 
 class Desk(App):
-    name, title = "desk", "Desk"
+    name, title = "desk", "Home"
     local = True
-    kinds = {"task": ALL, "event": ALL, "note": ALL}
+    kinds = {"task": ALL, "event": ALL, "note": ALL, "item": ALL, "bill": ALL, "person": ALL}
 
     def __init__(self, journal: Journal):
         self.db = journal

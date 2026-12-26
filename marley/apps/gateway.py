@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.error
@@ -28,6 +29,24 @@ def connectors() -> dict[str, dict]:
         return {c["provider"]: c for c in json.loads(out).get("connections", []) if c.get("gateway_base_url")}
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return {}
+
+
+def google_paths(connector: dict) -> dict[str, str]:
+    """Where Gmail and Calendar are behind the Google connector.
+
+    A setting wins. Then what the gateway's own usage example says. Then a guess
+    from the names of Google's servers."""
+    found = {"calendar": "/calendar/mcp/v1", "mail": "/gmail/mcp/v1"}
+    said = json.dumps(connector).replace("\\/", "/")
+    base = connector.get("gateway_base_url", "").rstrip("/")
+    for path in re.findall(re.escape(base) + r"(/[\w./-]*mcp[\w./-]*)", said) if base else []:
+        if "gmail" in path or "calendar" in path:
+            found["mail" if "gmail" in path else "calendar"] = path.rstrip("/.")
+            other, swap = ("calendar", ("gmail", "calendar")) if "gmail" in path else ("mail", ("calendar", "gmail"))
+            if not re.search(re.escape(base) + r"/[\w./-]*" + swap[1], said):
+                found[other] = path.rstrip("/.").replace(*swap)
+    found.update(x.split("=", 1) for x in os.environ.get("MARLEY_GOOGLE", "").split(",") if "=" in x)
+    return found
 
 
 class Http:
