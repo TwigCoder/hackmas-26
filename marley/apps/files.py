@@ -139,7 +139,7 @@ class Timeline:
         self.files: Files = world.apps["files"]
         self.dir = Path(tempfile.mkdtemp(prefix="marley-"))
         self.root = self.dir / "workspace"
-        subprocess.run(["cp", "-a", "--reflink=auto", str(self.files.root), str(self.root)], check=True)
+        shutil.copytree(self.files.root, self.root, symlinks=True)
         for ref, fields in world.overlay.items():
             if not ref.startswith("files:"):
                 continue

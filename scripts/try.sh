@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs Marley on this computer and opens him in your browser. Ctrl-C stops him.
+#   ./scripts/try.sh         pretend apps, fresh every time
+#   ./scripts/try.sh mine    your own desk and files, kept between runs
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PY=${PY:-python3}
+"$PY" -c 'import sys; sys.exit(sys.version_info < (3, 10))' || { echo "Marley needs Python 3.10 or later. Try: PY=python3.14 $0"; exit 1; }
+export PORT=${PORT:-8090} MARLEY_HOST=127.0.0.1 MARLEY_MACHINE=laptop MARLEY_CHILD=1
+URL="http://localhost:$PORT/"
+if [ "${1:-}" = mine ]; then
+  export MARLEY_ROOT="$PWD/.marley/mine" MARLEY_PRACTICE=0
+  URL="$URL$("$PY" -m marley key | grep -o '#key=.*')"
+else
+  export MARLEY_ROOT="$PWD/.marley/practice" MARLEY_PRACTICE=1
+fi
+( for _ in $(seq 50); do curl -fs "http://localhost:$PORT/healthz" >/dev/null 2>&1 && break; sleep 0.2; done
+  echo "Open $URL"
+  if command -v open >/dev/null; then open "$URL"; fi ) &
+exec "$PY" -m marley serve

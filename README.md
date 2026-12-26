@@ -8,6 +8,12 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol
 
 ## Try it in a minute
 
+To run it on your own computer with pretend apps, you only need Python 3.10 or later:
+
+```sh
+./scripts/try.sh
+```
+
 The practice page gives every visitor their own pretend GitHub, Linear and Discord. The real adapters talk to them.
 
 1. You arrive mid-morning. Marley has already tidied some issues on his own, and one bigger job is waiting for you.
