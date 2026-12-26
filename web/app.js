@@ -38,10 +38,12 @@ const mac = /Mac|iP/.test(navigator.platform);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 if (location.hash.startsWith('#key=')) { store.set('key', location.hash.slice(5)); history.replaceState(null, '', location.pathname); }
+const world = location.hash === '#pretend' ? 'pretend' : '', invited = /^#home=([0-9a-f]{32})$/.exec(location.hash);
+addEventListener('hashchange', () => location.reload());
 let me = store.get('visitor');
 if (!me) { me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('visitor', me); }
 async function api(path, body) {
-  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Marley-Key': store.get('key') || '', 'X-Marley-Visitor': me, 'X-Marley-Lang': navigator.language || '', 'X-Marley-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || '' } })
+  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Marley-Key': store.get('key') || '', 'X-Marley-Visitor': me, 'X-Marley-World': world, 'X-Marley-Lang': navigator.language || '', 'X-Marley-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || '' } })
     .catch(() => { throw Error('Marley isn’t answering. He may be restarting; this page will catch up by itself.'); });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(d.error || 'That didn’t work.');
@@ -281,7 +283,7 @@ function drawDay() {
   for (const r of S.routines) rows.push({ k: r.id, when: r.next ? r.next.replace('T', ' ') : '9998', sig: r, make: () => el('li', {}, el('span', {}, r.name, el('small', {}, r.trouble ? el('span', { class: 'flag' }, r.trouble) : r.next ? `Marley, ${inText(r.next)} at ${r.next.slice(11, 16)}` : `Marley, when there’s a new ${r.when.new.kind}`)), el('button', { class: 'act', type: 'button', 'aria-label': `Remove ${r.name}`, onclick: () => act('routine', () => api('routines/drop', { id: r.id })) }, 'Remove')) });
   rows.sort((a, b) => a.when < b.when ? -1 : 1);
   if ('Notification' in window && Notification.permission === 'default' && S.desk.task.some(x => !x.done && /^At \d/.test(x.notes || ''))) rows.unshift({ k: 'bell', when: '', sig: 1, make: () => el('li', {}, el('span', {}, 'Want a nudge at the right time?', el('small', {}, 'Works while this page is open')), el('button', { class: 'act', type: 'button', onclick: async () => { await Notification.requestPermission(); draw(); } }, 'Turn on')) });
-  keyed($('coming'), rows.length ? rows.slice(0, 9).map(r => [r.k, [r.sig, t], r.make]) : [['none', 0, () => el('li', { class: 'none' }, 'Nothing. Try “remind me to…” at the top.')]]);
+  keyed($('coming'), rows.length ? rows.slice(0, 9).map(r => [r.k, [r.sig, t], r.make]) : [['none', 0, () => el('li', { class: 'none' }, 'Nothing yet. Try “remind me to…” at the top.')]]);
 }
 function drawShop() {
   const items = S.desk.item.filter(i => !i.got), bills = S.desk.bill.filter(b => !b.paid).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1), month = { week: 4.35, month: 1, quarter: 1 / 3, year: 1 / 12 };
@@ -291,17 +293,17 @@ function drawShop() {
   const regular = bills.filter(b => b.every), sum = regular.reduce((n, b) => n + b.amount * month[b.every], 0);
   if (regular.length > 1) rows.push(['sum', sum, () => el('li', {}, el('span', {}, 'Regular payments'), el('span', {}, `about ${cash({ currency: regular[0].currency, amount: Math.round(sum) }).replace(/\.00$/, '')} a month`))]);
   keyed($('bills'), rows.length ? rows : [['none', 0, () => el('li', { class: 'none' }, 'None noted. Give him a bank statement and he’ll find the regular ones.')]]);
-  $('plugs').hidden = S.practice;
-  keyed($('connections'), S.connections.map(c => [c.name, c, () => el('li', {}, el('span', {}, c.name, el('small', {}, c.on ? c.gives : `Would let him: ${c.gives.charAt(0).toLowerCase() + c.gives.slice(1)}`)), el('span', { class: c.on ? 'good' : 'none', style: 'padding:0' }, c.on ? c.note || 'On' : 'Not yet'))]));
+  $('plugs').hidden = S.home;
+  keyed($('connections'), S.connections.map(c => [c.name, c, () => el('li', {}, el('span', {}, c.name, el('small', {}, c.on ? c.gives : `Would let him: ${c.gives.charAt(0).toLowerCase() + c.gives.slice(1)}`)), el('span', { class: c.on ? 'good' : 'none', style: 'padding:0' }, c.on ? c.note || 'On' : c.setup ? el('a', { class: 'act', href: c.setup, target: '_blank', rel: 'noreferrer', 'aria-label': `Set up ${c.name}` }, 'Set up') : 'Not yet'))]));
 }
 function drawTrust() {
-  const used = S.trust.filter(t => allTrust || t.mode === 'do' || t.kept || t.undone), rows = []; let app = '';
+  const known = S.trust.filter(t => t.app !== 'files' || t.kept || t.undone), used = known.filter(t => allTrust || t.mode === 'do' || t.kept || t.undone), rows = []; let app = '';
   for (const t of used) {
     if (t.app !== app) { app = t.app; rows.push(['h-' + app, t.title, () => el('div', { class: 'may' }, el('h3', {}, t.title))]); }
     rows.push([t.key, [t, busy], () => el('div', { class: 'may' }, el('span', {}, t.label, el('small', {}, t.kept || t.undone ? `${t.kept} kept${t.undone ? `, ${t.undone} undone` : ''}` : 'Not used yet')),
       t.undo === 'clean' ? el('div', { class: 'seg', role: 'group', 'aria-label': t.label + ' in ' + t.title }, [['ask', 'Ask'], ['do', 'Do it']].map(([m, l]) => el('button', { type: 'button', 'data-f': m, 'aria-pressed': String(t.mode === m), disabled: !!busy, onclick: () => act('trust', () => api('trust', { key: t.key, mode: m })) }, l))) : el('small', {}, 'Always asks'))]);
   }
-  rows.push(['more', allTrust, () => el('button', { class: 'act', style: 'margin-top:8px', type: 'button', onclick: () => { allTrust = !allTrust; draw(); } }, allTrust ? 'Show only what he’s used' : `Show all ${S.trust.length}`)]);
+  rows.push(['more', [allTrust, known.length], () => el('button', { class: 'act', style: 'margin-top:8px', type: 'button', onclick: () => { allTrust = !allTrust; draw(); } }, allTrust ? 'Show only what he’s used' : `Show all ${known.length}`)]);
   keyed($('trustRows'), rows);
 }
 function drawLessons() {
@@ -320,7 +322,7 @@ const app0 = (a, r) => a !== 'desk' || r.kind === 'note';
 function drawApps() {
   if (!W) return;
   const names = { calendar: 'Calendar', mail: 'Inbox', letterbox: 'Letterbox', github: 'GitHub', linear: 'Linear', discord: 'Discord', desk: 'Notes' }, next = new Map(), rows = [];
-  $('meddle').hidden = !S.practice; $('apps').hidden = !Object.keys(W).some(a => names[a] && W[a].some(r => app0(a, r)));
+  $('meddle').hidden = !S.practice; $('appsHead').textContent = S.apps.some(a => a.name !== 'desk' && a.name !== 'files') ? 'Your apps right now' : 'Your notes'; $('apps').hidden = !Object.keys(W).some(a => names[a] && W[a].some(r => app0(a, r)));
   for (const [app, list] of Object.entries(W)) {
     if (!names[app]) continue;
     const items = list.filter(r => app !== 'desk' || r.kind === 'note').map(r => {
@@ -328,20 +330,20 @@ function drawApps() {
       const extra = app === 'github' ? [r.labels.join(', '), r.comments ? count(r.comments, 'comment') : ''].filter(Boolean).join('; ') : app === 'linear' ? r.state : r.kind === 'event' ? `${dayName(r.start)}, ${r.start.slice(11)}${r.place ? `. ${r.place}` : ''}` : app === 'mail' || app === 'letterbox' ? r.from.replace(/<.*?>/, '') : r.kind === 'note' ? (r.text || '').split('\n')[0].slice(0, 60) : `#${r.channel}`;
       return el('li', { class: isNew ? 'new' : '' }, r.title || r.text, extra ? el('small', {}, extra) : '');
     });
-    rows.push([app, list, () => el('div', {}, el('h3', {}, names[app]), el('ul', {}, items.length ? items : el('li', { class: 'none' }, 'Empty')))]);
+    rows.push([app, list, () => el('div', {}, Object.keys(W).filter(a => names[a]).length > 1 ? el('h3', {}, names[app]) : '', el('ul', {}, items.length ? items : el('li', { class: 'none' }, 'Empty')))]);
   }
   keyed($('now'), rows); seenWorld = next;
 }
 
 // ---- the brief
 function drawBrief() {
-  const h = now().getHours(), hello = h < 5 ? 'Still up?' : h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.', parts = [hello + ' '], go = (text, id) => el('button', { type: 'button', onclick: () => { const t = $(id); t.scrollIntoView(); } }, text);
+  const h = now().getHours(), hello = h < 5 ? 'Still up?' : h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.', parts = [(S.you.name ? hello.replace(/[.?]$/, `, ${S.you.name}$&`) : hello) + ' '], go = (text, id) => el('button', { type: 'button', onclick: () => { const t = $(id); t.scrollIntoView(); } }, text);
   const n = $('needs').children.length, t = dayOf(now()), clock = `${t} ${now().toTimeString().slice(0, 5)}`;
   if (S.stopped) parts.push('Marley is stopped, and nothing will happen until you start him again.');
   else {
     const alone = S.links.filter(l => l.by === 'marley' && l.status === 'done' && l.at > Math.max(since, now() / 1000 - 86400)).length;
     if (alone) parts.push('Marley has ', go(`done ${words(alone, 'thing')} on his own`, 'done'), n ? ', and ' : '. ');
-    if (n) parts.push(go(`${alone ? word(n) : cap(word(n))} ${n === 1 ? 'thing needs' : 'things need'} you`, 'needs'), '. '); else parts.push(alone ? 'Nothing needs you. ' : 'Nothing needs you right now. ');
+    if (n) parts.push(go(`${alone ? word(n) : cap(word(n))} ${n === 1 ? 'thing needs' : 'things need'} you`, 'needs'), '. '); else parts.push(anew && !S.links.some(l => !told0(l)) ? 'This is your home. ' : alone ? 'Nothing needs you. ' : 'Nothing needs you right now. ');
     const e = events().filter(x => x.start >= clock).sort((a, b) => a.start < b.start ? -1 : 1)[0], due = S.desk.task.filter(x => !x.done && x.due && x.due <= t).length;
     if (e) parts.push(go(e.title, 'day'), ` is ${dayName(e.start) === 'Today' ? 'at' : dayName(e.start).toLowerCase() === 'tomorrow' ? 'tomorrow at' : `on ${dayName(e.start)} at`} ${e.start.slice(11)}`, due ? `, with ${words(due, 'task')} due today.` : '.');
     else if (due) parts.push(go(`${cap(words(due, 'task'))} ${due === 1 ? 'is' : 'are'} due today`, 'day'), '.');
@@ -353,7 +355,8 @@ function drawBrief() {
 }
 function draw() {
   if (!S) return;
-  drawNeeds(); drawChain(); drawDay(); drawShop(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawBrief();
+  if (wants()) return void drawStart();
+  drawNeeds(); drawChain(); drawDay(); drawShop(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawBrief();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Start' : 'Stop'; $('stop').setAttribute('aria-label', S.stopped ? 'Start Marley again' : 'Stop Marley from doing anything');
   $('q').placeholder = S.model ? 'Ask for something, or find anything' : 'Remind me to…, buy milk, dentist on Friday at 3, or find anything';
@@ -362,7 +365,7 @@ let turn = 0;
 async function refresh() {
   const mine = ++turn;
   try { const [s, w] = await Promise.all([api('state'), api('world')]); if (mine !== turn) return; S = s; W = w; if (lost) { lost = false; trouble(''); } draw(); }
-  catch (e) { if (mine === turn) { lost = true; trouble(e.message); } }
+  catch (e) { if (mine === turn) { lost = true; if (S && !wants()) trouble(e.message); else if (!S) { $('first').replaceChildren(el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('p', { class: 'big', role: 'alert' }, e.message))); setTimeout(refresh, 3000); } } }
 }
 let lost = false;
 
@@ -382,7 +385,8 @@ function giveFiles(files) {
   act('give', async () => { for (const f of [...files].slice(0, 6)) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
 }
 const giveText = text => act('give', async () => landed(await api('give', { name: 'Pasted', text })));
-$('give').onclick = () => $('file').click();
+$('give').onclick = () => hand();
+wireHand();
 $('file').onchange = () => { if ($('file').files.length) giveFiles($('file').files); $('file').value = ''; };
 let depth = 0;
 const carries = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
@@ -453,6 +457,8 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && (undoing || editing)) { undoing = editing = null; draw(); }
 });
 $('hint').textContent = mac ? '⌘K' : 'Ctrl K';
-refresh();
+$('leave').onclick = e => { e.preventDefault(); location.hash = ''; };
+if (invited && invited[1] !== me) arrival(invited[1]); else { if (invited) history.replaceState(null, '', location.pathname); refresh(); }
+if (!(invited && invited[1] !== me))
 setInterval(() => { if (!busy && !undoing && !editing && !document.hidden) refresh(); }, 4000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && S) refresh(); });

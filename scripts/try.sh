@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs Marley on this computer and opens him in your browser. Ctrl-C stops him.
-#   ./scripts/try.sh         pretend apps, fresh every time
-#   ./scripts/try.sh mine    your own desk and files, kept between runs
+#   ./scripts/try.sh         what a new visitor sees: a welcome, then an empty home that is kept
+#   ./scripts/try.sh mine    the owner's Marley, which can use your connected apps
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=${PY:-python3}

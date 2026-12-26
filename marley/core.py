@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import errors, guard, plain, planner, reader, recipes, trust
+from . import errors, guard, plain, planner, reader, recipes, trust, welcome
 from .apps import gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -178,6 +178,12 @@ class Marley:
         return hashlib.sha256(canon([[c["n"], c["op"], c["target"], c["fields"]] for c in p["changes"]]).encode()).hexdigest()[:16]
 
     def give(self, name: str, text: str = "", data: str = "", kind: str = "") -> dict:
+        p = self._give(name, text, data, kind)
+        p["given"] = True
+        self.journal.set(f"proposal/{p['id']}", p)
+        return p
+
+    def _give(self, name: str, text: str, data: str, kind: str) -> dict:
         """A letter, email, statement, calendar file or photo, from you."""
         now, low = self.clock(), name.lower()
         if data and not (kind.startswith("image/") or kind == "application/pdf"):
@@ -194,7 +200,7 @@ class Marley:
             data = ""
         if data:
             if not self.model or not self.model.sees:
-                raise Refused("I need a model that can see to read photos and PDFs, and none is connected. You can paste the words instead.")
+                raise Refused("I can't read photos or PDFs yet. Paste the words in instead, and I'll read those.")
             return self._study(name or "Photo", "", [{"type": kind, "data": data}])
         if not text.strip():
             raise Refused("There's nothing in that")
@@ -484,20 +490,25 @@ class Marley:
                 ("Google Calendar and Gmail", "calendar" in self.apps, "", "Google Workspace", "See your real diary and go through your post"),
                 ("Marley's own email address", "letterbox" in self.apps, "", "AgentMail", "Forward him letters and bookings from any phone"),
                 ("Long memory", self.mind.online, "", "Pinecone", "Remember everything even if his computer is wiped")]
-        return [{"name": n, "on": on, "note": note, "add": add, "gives": gives} for n, on, note, add, gives in rows]
+        ways = {"Gemini": "gemini", "Google Workspace": "google_workspace", "AgentMail": "agentmail", "Pinecone": "pinecone"}
+        links = {} if self.practice or not self.connected else gateway.setup_links()
+        return [{"name": n, "on": on, "note": note, "add": add, "gives": gives, "setup": links.get(ways[add], "")} for n, on, note, add, gives in rows]
 
     def state(self) -> dict:
-        now, every = self.clock(), list(self.journal.links().values())
+        now, every, trip = self.clock(), list(self.journal.links().values()), self.journal.get("tour") or {}
+        hide = set(trip.get("hide", []))
         links = [{k: l.get(k) for k in ("id", "seq", "at", "run", "goal", "app", "kind", "op", "text", "why", "status", "undo", "needs", "kept", "error", "reason", "ref", "by", "last")}
-                 for l in every][-200:]
+                 for l in every if l["run"] not in hide][-200:]
         for l in links:
             app = self.apps.get(l["app"])
             l["url"] = app.link(l["ref"]) if app and l["ref"] and not self.practice else None
         return {"apps": [{"name": a.name, "title": a.title, "kinds": a.kinds, "local": a.local} for a in self.apps.values()],
+                "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
+                        "letter": welcome.sample(now, self.us), "try": welcome.TRY, "food": welcome.FOOD},
                 "practice": bool(self.practice), "model": self.model.name if self.model else None,
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
-                "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table(every),
+                "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "connections": self.connections(),
                 "rules": self.rules(), "regrets": self.mind.all("regret")[-20:]}

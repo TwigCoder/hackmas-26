@@ -30,7 +30,7 @@ def mine(tmp_path_factory):
 def practice(tmp_path_factory):
     t = tmp_path_factory.mktemp("prac"); p = serve(t, 8122, MARLEY_PRACTICE="1"); yield 8122, t; p.kill()
 
-A, B = {"X_Marley_Visitor": "a" * 32}, {"X_Marley_Visitor": "b" * 32}
+A, B = {"X_Marley_Visitor": "a" * 32, "X_Marley_World": "pretend"}, {"X_Marley_Visitor": "b" * 32, "X_Marley_World": "pretend"}
 
 def test_yours_needs_the_key(mine):
     port, key, t = mine
@@ -65,7 +65,7 @@ def test_visitors_are_separate(practice):
     assert "Create Home note: Only mine" in texts[0] and "Create Home note: Only mine" not in texts[1]
 
 def test_a_new_visitor_arrives_mid_morning(practice):
-    s = json.loads(call(practice[0], "/api/state", X_Marley_Visitor="c" * 32)[1])
+    s = json.loads(call(practice[0], "/api/state", X_Marley_Visitor="c" * 32, X_Marley_World="pretend")[1])
     assert {l["status"] for l in s["links"]} == {"done"} and {l["by"] for l in s["links"]} == {"marley"} and len(s["links"]) == 3
     assert [p["goal"] for p in s["proposals"] if p["status"] == "partly"] == ["Morning post"]
 
@@ -92,3 +92,33 @@ def test_nonsense_is_refused_politely(practice, raw):
 def test_bad_visitor_ids(practice):
     for v in ("", "../../etc", "A" * 32, "a" * 33):
         assert call(practice[0], "/api/state", X_Marley_Visitor=v)[0] == 401
+
+
+def test_a_new_home_is_empty_lasting_and_yours(tmp_path):
+    import hashlib
+    H = {"X_Marley_Visitor": "e" * 32, "X_Marley_Lang": "en-GB", "X_Marley_Zone": "Europe/London"}
+    def go(path, body=None, **k):
+        code, out = call(8123, path, body, **(k or H)); return code, json.loads(out)
+    p = serve(tmp_path, 8123, MARLEY_PRACTICE="1")
+    try:
+        s = go("/api/state")[1]
+        assert not s["you"]["welcomed"] and not s["links"] and not s["proposals"] and not s["routines"] and not s["practice"] and s["home"]
+        assert go("/api/propose", {"commands": ["touch pwned"]})[0] == 409
+        s = go("/api/welcome", {"name": " Pat  Lee ", "people": [{"name": "Leo", "birthday": "2018-05-04"}, {"name": "Gran", "birthday": "02-29"}, {"name": ""}], "food": ["Vegan", "Nuts", "Lies"]})[1]
+        assert s["you"]["name"] == "Pat Lee" and sorted(x["name"] for x in s["desk"]["person"]) == ["Gran", "Leo"]
+        assert s["desk"]["note"][0]["text"] == "We're vegan. Allergic to nuts." and not s["you"]["tour"]["over"]
+        assert go("/api/welcome", {"people": [{"name": "X", "birthday": "02-31"}]})[0] == 409
+        assert not go("/api/state", X_Marley_Visitor="f" * 32)[1]["desk"]["person"]  # someone else's home is their own
+        assert not (tmp_path / "homes" / ("e" * 32)).exists() and (tmp_path / "homes" / hashlib.sha256(b"e" * 32).hexdigest()[:32]).exists()
+    finally: p.kill(); p.wait()
+    p = serve(tmp_path, 8123, MARLEY_PRACTICE="1")
+    try:
+        assert go("/api/state")[1]["you"]["name"] == "Pat Lee"
+        saved = go("/api/export", {})[1]
+        assert len(saved["person"]) == 2 and saved["history"]
+        assert go("/api/erase", {})[0] == 200
+        s = go("/api/state")[1]
+        assert not s["you"]["welcomed"] and not s["desk"]["person"]
+        codes = [call(8123, "/api/rules/drop", {"id": "x"}, **H)[0] for _ in range(125)]
+        assert codes[0] != 429 and codes[-1] == 429
+    finally: p.kill()

@@ -31,6 +31,20 @@ def connectors() -> dict[str, dict]:
         return {}
 
 
+def setup_links() -> dict[str, str]:
+    """Where to switch on each connector this Sprite doesn't have yet. Asked for once."""
+    if not hasattr(setup_links, "found"):
+        setup_links.found = {}
+        if os.path.exists(ENV) and not os.environ.get("MARLEY_CONNECTORS"):
+            try:
+                out = json.loads(subprocess.run([ENV, "connectors", "list"], capture_output=True, text=True, timeout=30).stdout)
+                rows = [(c["provider"], c.get("setup_url")) for c in out.get("available", [])] + [(c["provider"], c.get("manage_url")) for c in out.get("restricted", [])]
+                setup_links.found = {p: u for p, u in rows if str(u).startswith("https://fly.io/")}
+            except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+                pass
+    return setup_links.found
+
+
 def google_paths(connector: dict) -> dict[str, str]:
     """Where Gmail and Calendar are behind the Google connector.
 

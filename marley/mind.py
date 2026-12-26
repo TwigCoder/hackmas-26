@@ -67,6 +67,12 @@ class Mind:
         self.wake.set()
         return row
 
+    def forget_all(self) -> None:
+        """Take every trace of this home out of Pinecone. Fails loudly, so nothing is left by accident."""
+        ids = [r["id"] for k in ("regret", "remedy", "note") for r in self.all(k)] + [d["_id"] for e in self.journal.events() for d in self._event_docs(e)]
+        for i in range(0, len(ids), 200):
+            self.cloud._ns("delete", {"ids": ids[i:i + 200]})
+
     def forget(self, kind: str, _id: str) -> None:
         self.journal.drop(f"mind/{kind}/{_id}")
         self.journal.drop(f"sync/{_id}")

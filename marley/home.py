@@ -19,6 +19,11 @@ MEALS = [
 ]
 DIETS = {"vegan": {"vegan"}, "vegetarian": {"vegan", "vegetarian"}, "pescatarian": {"vegan", "vegetarian", "fish"}}
 
+# What to leave out for each allergy. Errs on the side of leaving out too much.
+HAS = {"dairy": "milk cheese yoghurt halloumi butter cream mash macaroni", "milk": "cheese yoghurt halloumi butter cream mash macaroni", "lactose": "milk cheese yoghurt halloumi butter cream mash macaroni",
+       "gluten": "pasta bread noodle spaghetti macaroni wrap sausage finger soy", "wheat": "pasta bread noodle spaghetti macaroni wrap sausage finger soy",
+       "egg": "omelette noodle", "fish": "salmon tuna", "nut": "coconut", "soy": "noodle sausage bread", "seafood": "fish salmon tuna", "shellfish": "seafood"}
+
 
 def cal(world: Rehearsal) -> str:
     return "calendar" if "calendar" in world.apps else "desk"
@@ -30,7 +35,8 @@ def dinners(world: Rehearsal, now: dt.datetime, days: int = 5, diet: str = "", a
     diet = diet or next((d for d in DIETS if re.search(rf"\b(we|i|i'm|we're|family) .{{0,20}}{d}\b|{d} (?:family|household|only)", notes)), "")
     bad = {w.strip().rstrip("s") for w in re.split(r",| and ", avoid.lower()) if w.strip()}
     bad |= {m.rstrip("s") for m in re.findall(r"allerg(?:ic|y) to (?:a |the )?(\w+)", notes)}
-    pool = [m for m in MEALS if (not diet or m[2] in DIETS[diet]) and not any(b in (m[0] + " " + m[3]).lower() for b in bad)]
+    found = bad | {w for b in bad for w in HAS.get(b, "").split()}
+    pool = [m for m in MEALS if (not diet or m[2] in DIETS[diet]) and not any(b in (m[0] + " " + m[3]).lower() for b in found)]
     if len(pool) < days:
         raise Refused("Not enough of the dinners I know fit that. Try fewer days.")
     events, had = world.list(cal(world), "event"), {e["title"].lower() for e in world.list("desk", "event")}
@@ -59,7 +65,7 @@ def dinners(world: Rehearsal, now: dt.datetime, days: int = 5, diet: str = "", a
                 world.change("create", "desk:item", {"title": item[:1].upper() + item[1:], "for": meal[0]}, "", [got["ref"]])
     if not world.changes:
         return "Those days already have dinners planned."
-    return ("Quick ones on " + (", ".join(busy_days[:3][:-1]) + " and " + busy_days[:3][-1] if len(busy_days) > 1 else busy_days[0]) + ", when you're out. " if busy_days else "") + ("All " + diet + ". " if diet else "") + (f"Nothing with {' or '.join(sorted(bad))}. I match words only, so check labels for allergies." if bad else "")
+    return ("Quick ones on " + (", ".join(busy_days[:3][:-1]) + " and " + busy_days[:3][-1] if len(busy_days) > 1 else busy_days[0]) + ", when you're out. " if busy_days else "") + ("All " + diet + ". " if diet else "") + (f"Nothing with {' or '.join(sorted(bad))}. I go by ingredients I know, so always check the labels." if bad else "")
 
 
 def birthdays(world: Rehearsal, now: dt.datetime, within: int = 21, **_) -> str:

@@ -7,12 +7,16 @@
 <meta name="theme-color" content="#e3ebdd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#192a26" media="(prefers-color-scheme: dark)">
 <title>Marley</title>
+<meta name="description" content="Marley looks after the small jobs at home, and you can take back anything he does.">
 <link rel="icon" href="icon.svg">
+<link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="fell.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="bar" id="bar">
+<div id="first"></div>
+<noscript><p style="padding:40px">Marley needs JavaScript. Turn it on for this page and reload.</p></noscript>
+<header class="bar" id="bar" hidden>
   <a class="mark" href="/">Marley</a>
   <form class="ask" id="ask" role="search">
     <input id="q" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="menu" aria-autocomplete="list" aria-label="Ask Marley, or find anything" placeholder="Ask for something, or find anything">
@@ -23,11 +27,13 @@
   <input type="file" id="file" multiple hidden accept="image/*,.pdf,.csv,.tsv,.ics,.eml,.txt,.md,text/*">
   <button class="stop" id="stop" type="button">Stop</button>
 </header>
-<div class="sheet">
-  <section class="brief" id="brief" aria-label="Your brief"><h1 id="line">&nbsp;</h1><p id="practice" hidden>This is a pretend household, so you can’t break anything real. Agree to the suggestions below, then undo just one.</p></section>
+<div class="sheet" id="sheet" hidden>
+  <section class="brief" id="brief" aria-label="Your brief"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><p>This is a pretend household, so you can’t break anything real. Agree to the suggestions below, then undo just one.</p><a class="act" href="#" id="leave">Go to your own home</a></div></section>
   <main>
     <p class="say" id="say" role="status" hidden></p>
+    <section id="tour" aria-label="Getting started"></section>
     <section id="needs" aria-label="Needs you"></section>
+    <section id="ideas" aria-label="Things to try"></section>
     <section id="done"><div class="title"><h2>What Marley has done</h2><p id="doneNote"></p></div><div id="chain"></div></section>
   </main>
   <aside>
@@ -38,12 +44,20 @@
     <section id="learned"><h2>What he’s learned</h2><ul class="list" id="lessons"></ul>
       <form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something Marley must never touch" placeholder="Never touch anything about…"><button class="btn small">Add</button></form></section>
     <section id="plugs"><h2>Connected</h2><ul class="list" id="connections"></ul></section>
+    <section id="yours"><h2>Your home</h2><ul class="list" id="yourList"></ul></section>
     <footer id="foot"></footer>
   </aside>
-  <section id="apps" aria-label="Your apps right now"><div class="title"><h2>Your apps right now</h2><button class="btn small" id="meddle" type="button" hidden>Have your partner change an event</button></div><div class="now" id="now"></div></section>
+  <section id="apps" aria-label="Your apps right now"><div class="title"><h2 id="appsHead">Your apps right now</h2><button class="btn small" id="meddle" type="button" hidden>Have your partner change an event</button></div><div class="now" id="now"></div></section>
 </div>
 <div class="drop" id="drop" hidden><p>Drop it anywhere</p><span>A letter, a bank statement, a calendar file, a photo</span></div>
+<dialog id="hand" aria-labelledby="handHead"><form id="handForm">
+  <h2 id="handHead">Give him something to read</h2><p id="handNote"></p>
+  <textarea id="handText" aria-label="Paste a letter or email" placeholder="Paste a letter or email here"></textarea>
+  <p class="say" id="handWrong" role="alert" hidden></p>
+  <div class="go"><button class="btn main">Read this</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
+</form></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="start.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

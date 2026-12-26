@@ -1,0 +1,108 @@
+"""A new person's first few minutes: who they are, a letter to practise on, and tidying up after."""
+from __future__ import annotations
+
+import datetime as dt
+import re
+import time
+
+from .world import Refused, Rehearsal
+
+TRY = "Remind me to ring Mum tomorrow at 6pm"
+FOOD = ("Vegetarian", "Vegan", "Pescatarian", "Nuts", "Dairy", "Gluten", "Eggs", "Fish")
+
+
+def sample(now: dt.datetime, us: bool) -> dict:
+    """A made-up letter, dated from today, with the parts worth noticing marked."""
+    def say(n):
+        d = now.date() + dt.timedelta(days=n)
+        return f"{d:%A}, {d:%B} {d.day}" if us else f"{d:%A} {d.day} {d:%B}"
+    first = next(n for n in range(10, 17) if (now.date() + dt.timedelta(days=n)).weekday() == 1)
+    money = "$" if us else "£"
+    return {"name": "Boiler service", "from": "Hearth and Flue Heating", "parts": [
+        ["Dear customer,\n\nYour yearly boiler service is booked for ", ""],
+        [f"{say(first)} between 9am and 1pm", "Goes in your calendar"], [".\n\nPlease ", ""],
+        [f"clear the cupboard around the boiler by {say(first - 1)}", "Goes on your list"], [".\n\n", ""],
+        [f"{money}72.00 is payable by {say(first + 14)}", "Noted as a bill"], [".\n\nKind regards,\nHearth and Flue", ""]]}
+
+
+def words(letter: dict) -> str:
+    return "".join(p[0] for p in letter["parts"])
+
+
+def welcome(m, name: str, people: list, food: list) -> dict:
+    """What you tell him on the first page. Kept like anything else, so it can be undone."""
+    name = " ".join(str(name).split())[:40]
+    w = Rehearsal(m.apps)
+    have = {p["name"].lower() for p in w.list("desk", "person")}
+    for p in list(people)[:12]:
+        who, day = " ".join(str(p.get("name", "")).split())[:40], str(p.get("birthday", ""))
+        if not who or who.lower() in have:
+            continue
+        if day and not re.fullmatch(r"(\d{4}-)?\d\d-\d\d", day):
+            raise Refused(f"That isn't a birthday I understand for {who}")
+        try:
+            day and dt.date.fromisoformat(day if len(day) > 5 else f"2028-{day}")
+        except ValueError:
+            raise Refused(f"{who}'s birthday isn't a real date")
+        have.add(who.lower())
+        w.change("create", "desk:person", {"name": who, "birthday": day}, "You told me who's at home")
+    picked = [f for f in FOOD if f in food]
+    diet, avoid = [f.lower() for f in picked[:3] if f in FOOD[:3]], [f.lower() for f in picked if f not in FOOD[:3]]
+    if picked:
+        text = " ".join([f"We're {d}." for d in diet[:1]] + [f"Allergic to {a}." for a in avoid])
+        if not any(n["title"] == "Food at home" and n["text"] == text for n in w.list("desk", "note")):
+            w.change("create", "desk:note", {"title": "Food at home", "text": text}, "You told me about food")
+    with m.lock:
+        if w.changes:
+            m.live.commit(w.changes, "you", "What you told me")
+        if name:
+            m.journal.set("name", name)
+        m.journal.set("welcomed", time.time())
+        m.journal.set("tour", {"from": time.time(), "over": False, "hide": m.journal.get("tour", {}).get("hide", [])})
+    return m.state()
+
+
+def practise(m) -> dict:
+    """Read the made-up letter, for real."""
+    letter = sample(m.clock(), m.us)
+    p = m.give(letter["name"], words(letter))
+    if p["status"] == "empty":
+        raise Refused("You've already done this one. Clear the examples to try it again.")
+    p["sample"] = True
+    m.journal.set(f"proposal/{p['id']}", p)
+    return p
+
+
+def tour(m, what: str) -> dict:
+    """again: start over. over: finished or skipped. clear: finished, and take the examples back."""
+    now = m.journal.get("tour") or {"from": time.time(), "over": True, "hide": []}
+    if what == "again":
+        now = {**now, "from": time.time(), "over": False}
+    elif what in ("over", "clear"):
+        now = {**now, "over": True}
+    else:
+        raise Refused("I don't know that step")
+    if what in ("again", "clear"):
+        mine = [p for p in m.proposals() if p.get("sample") or (p["goal"] == TRY and p["at"] >= (m.journal.get("tour") or {}).get("from", 0))]
+        runs = {p["id"] for p in mine}
+        for p in mine:
+            m.dismiss(p["id"])
+        links = [l for l in m.journal.links().values() if l["run"] in runs]
+        ids = [l["id"] for l in links if l["status"] == "done"]
+        if ids:
+            m.undo(ids, force=True)
+        # Practising isn't a lesson, so nothing here should colour what he suggests later.
+        gone = {l["id"] for l in links}
+        for r in m.mind.all("regret"):
+            if r.get("link") in gone:
+                m.mind.forget("regret", r["id"])
+        now["hide"] = sorted(set(now["hide"]) | runs)
+    m.journal.set("tour", now)
+    return m.state()
+
+
+def export(m) -> dict:
+    """Everything he holds about you, in a file you can read."""
+    desk = {k: m.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}
+    return {"name": m.journal.get("name", ""), "saved": m.clock().isoformat(timespec="seconds"), **desk,
+            "routines": m.routines(), "rules": m.rules(), "history": m.journal.events()}

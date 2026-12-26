@@ -11,16 +11,17 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol
 You only need Python 3.10 or later:
 
 ```sh
-./scripts/try.sh          # a pretend household, fresh every time
-./scripts/try.sh mine     # your own, kept between runs
+./scripts/try.sh
 ```
 
-In the pretend household:
+1. Marley asks your name, who's at home and what you can't eat. Skip anything you like.
+2. You get an empty home and four things to try: hand him a letter, look over his suggestions, take one back, and ask for something in your own words. Each uses the real engine. One button clears the examples afterwards.
+3. Paste a real letter onto the page, or say `buy eggs, bread and bin bags` in the box at the top.
+4. To see a busier home, choose **Look round a pretend home**. It has an inbox, a calendar and a partner who edits things behind Marley's back. It never mixes with yours.
 
-1. The morning post is in. Marley has already noted a bill and filed two adverts. A school trip and a dental appointment need you.
-2. Agree to them, press **Have your partner change an event**, then undo a link. Only what depended on it goes too, and he won't undo something another person has changed without checking with you.
-3. Paste any letter onto the page, or drop a file on it.
-4. Type `remind me to ring Mum tomorrow at 6pm` or `buy eggs, bread and bin bags` in the box at the top.
+Every visitor gets a separate home, kept between visits and opened only by a long random key in their browser. **Your home**, at the bottom of the page, lets you open it on another device, download everything, or delete it all and start again.
+
+`./scripts/try.sh mine` runs the owner's Marley instead, which can use connected apps.
 
 ## What he does
 
@@ -95,7 +96,8 @@ Without Pinecone everything else still works, using a local word search. The exc
 
 - The model only ever gets the rehearsal. Text hidden in an email or letter can waste its time but can't act through it, because nothing happens until you commit.
 - Your page needs a key, whatever the Sprite's URL setting is.
-- Practice visitors can't choose commands. They can only run the bundled example.
+- Visitors can't run commands, and are limited in how fast they can act.
+- A link that opens someone's home on another device always asks before switching.
 - File contents never leave the machine. The copied chain has only their hashes.
 - The chain does include text from your apps, such as email subjects and event names, and it's copied to your own Pinecone project. Don't connect Pinecone if you don't want that.
 - Commands get a minimal environment and are refused if they look like something undo can't reach, such as `git push`. This is a pattern list and not a sandbox. Use the Sprite's network policy for a hard limit.

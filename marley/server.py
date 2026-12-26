@@ -2,11 +2,13 @@
 
 Two modes, and they never mix:
   yours     needs the key that `marley key` prints, whatever the Sprite's URL setting is.
-  practice  open to anyone. Every visitor gets their own pretend apps and can run nothing
-            but the bundled example, so it is safe to make public.
+  homes     open to anyone. Every visitor gets an empty home of their own, kept between
+            visits and opened only by the long random key in their browser. They can also
+            look round a pretend household. Neither can run commands of their own choosing.
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import os
@@ -24,18 +26,20 @@ from urllib.parse import urlparse
 
 from .apps.gateway import connectors
 from .core import Marley
-from .journal import Broken
+from .journal import Broken, Journal
 from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
+from . import welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
-TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json"}
 EXAMPLE = {"check": "python3 manage.py report", "commands": [
     "rm -f db.sqlite3 && python3 manage.py migrate", "python3 manage.py migrate", "python3 manage.py break"]}
-VISITORS = 60
+VISITORS = 60  # open at once; the rest wait on disk
+HOMES = 2000
 
 
 def key(root: Path = ROOT) -> str:
@@ -100,49 +104,118 @@ class Yours:
         return self.marley if hmac.compare_digest(given.encode(), self.key.encode()) else None
 
 
-class PracticeRoom:
+class Homes:
     practice = True
 
     def __init__(self, root: Path):
-        self.root = root / "practice"
-        shutil.rmtree(self.root, ignore_errors=True)
-        self.root.mkdir(parents=True)
+        self.root = root
+        shutil.rmtree(root / "practice", ignore_errors=True)  # pretend households start fresh
+        for name in ("practice", "homes"):
+            (root / name).mkdir(parents=True, exist_ok=True)
         self.rooms: OrderedDict[str, Marley] = OrderedDict()
         self.lock = threading.Lock()
         self.connected = connectors()
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
+        self.made: list[float] = []
+        self.busy: dict[str, list[float]] = {}
+        threading.Thread(target=self.clock, daemon=True).start()
+
+    @staticmethod
+    def name(who: str) -> str:
+        """The folder says nothing about the key that opens it."""
+        return hashlib.sha256(who.encode()).hexdigest()[:32]
+
+    @staticmethod
+    def who(headers) -> tuple[str, bool] | None:
+        who = headers.get("X-Marley-Visitor", "")
+        return (who, headers.get("X-Marley-World") == "pretend") if re.fullmatch(r"[0-9a-f]{32}", who) else None
+
+    def shut(self, name: str) -> None:
+        old = self.rooms.pop(name, None)
+        if old:
+            old.mind.cloud = None
+            old.mind.wake.set()
+            if old.practice:
+                shutil.rmtree(old.root, ignore_errors=True)
 
     def get(self, headers) -> Marley | None:
-        who = headers.get("X-Marley-Visitor", "")
-        if not re.fullmatch(r"[0-9a-f]{32}", who):
+        asked = self.who(headers)
+        if not asked:
             return None
+        who, pretend = asked
+        name = ("practice/" if pretend else "homes/") + self.name(who)
         with self.lock:
-            if who in self.rooms:
-                self.rooms.move_to_end(who)
-                return self.rooms[who]
+            if name in self.rooms:
+                self.rooms.move_to_end(name)
+                return self.rooms[name]
+            path = self.root / name
+            if not path.exists():
+                now = time.time()
+                self.made = [t for t in self.made if t > now - 60] + [now]
+                if len(self.made) > 30:
+                    raise Refused("A lot of people have just arrived. Try again in a minute.")
+                if not pretend and len(list((self.root / "homes").iterdir())) >= HOMES:
+                    self.sweep()
+                    if len(list((self.root / "homes").iterdir())) >= HOMES:
+                        raise Refused("There's no room for another home on this computer.")
             while len(self.rooms) >= VISITORS:
-                _, old = self.rooms.popitem(last=False)
-                old.mind.cloud = None
-                old.mind.wake.set()
-                shutil.rmtree(old.root, ignore_errors=True)
+                self.shut(next(iter(self.rooms)))
             cloud = Memory(self.url, "practice") if self.url else None
-            m = Marley(self.root / who, practice="home", connected={}, cloud=cloud, scope=f"{who[:12]}/")
+            m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
             m.model = None
-            ws = m.root / "workspace"
-            shutil.copy(HOME / "demos/gifts/manage.py", ws / "manage.py")
-            subprocess.run(["python3", "manage.py", "break"], cwd=ws, check=True)
             m.set_zone(headers.get("X-Marley-Zone", ""))
             m.journal.set("lang", headers.get("X-Marley-Lang", "")[:12])
+            if pretend:
+                ws = m.root / "workspace"
+                shutil.copy(HOME / "demos/gifts/manage.py", ws / "manage.py")
+                subprocess.run(["python3", "manage.py", "break"], cwd=ws, check=True)
             m.start()
-            m.practice.furnish_home(m)
-            self.rooms[who] = m
+            if pretend:
+                m.journal.set("name", "")
+                m.journal.set("welcomed", time.time())
+                m.practice.furnish_home(m)
+            self.rooms[name] = m
             return m
+
+    def slow_down(self, headers) -> bool:
+        """More than anyone could click, but enough to stop a loop."""
+        who, now = (self.who(headers) or ("", False))[0], time.time()
+        with self.lock:
+            if len(self.busy) > 5000: self.busy.clear()
+            self.busy[who] = [t for t in self.busy.get(who, []) if t > now - 60] + [now]
+            return len(self.busy[who]) > 120
+
+    def erase(self, headers) -> None:
+        """Everything in this home, gone. The next visit starts from the welcome."""
+        who, pretend = self.who(headers)
+        name = ("practice/" if pretend else "homes/") + self.name(who)
+        with self.lock:
+            m = self.rooms.get(name)
+            if m and m.mind.cloud:
+                m.mind.forget_all()
+            self.shut(name)
+            shutil.rmtree(self.root / name, ignore_errors=True)
+
+    def sweep(self) -> None:
+        """Homes nobody ever moved into. Never one that someone has used."""
+        for d in (self.root / "homes").iterdir():
+            if f"homes/{d.name}" not in self.rooms and time.time() - d.stat().st_mtime > 86400 and not Journal(d / "journal.db").get("welcomed"):
+                shutil.rmtree(d, ignore_errors=True)
+
+    def clock(self):
+        while True:
+            time.sleep(20)
+            for name, m in list(self.rooms.items()):
+                try:
+                    if name.startswith("homes/"): m.tick()
+                except Exception:
+                    traceback.print_exc()
 
 
 def answer(m: Marley, room, method: str, path: str, b: dict):
     """One small route table. Returns (status, value)."""
     if method == "GET" and path == "/api/state":
-        return 200, {**m.state(), "example": EXAMPLE if room.practice else None}
+        return 200, {**m.state(), "home": room.practice}
     if method == "GET" and path == "/api/world":
         fresh = getattr(m, "seen_world", (0, None))
         if not room.practice and time.time() - fresh[0] < 60:
@@ -161,10 +234,22 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/propose":
         allowed = {k: b[k] for k in ("goal", "recipe", "params", "commands", "check", "folder") if b.get(k)}
         if room.practice and ("commands" in allowed or "check" in allowed or "folder" in allowed):
+            if not m.practice:
+                raise Refused("That isn't something I do here")
             allowed = EXAMPLE  # visitors choose to run the example, never what it runs
         return 200, m.propose(**allowed)
     if path == "/api/give":
         return 200, m.give(str(b.get("name", ""))[:200], str(b.get("text", ""))[:400_000], str(b.get("data", "")), str(b.get("kind", ""))[:80])
+    if path == "/api/welcome":
+        m.seen_world = (0, None)
+        return 200, welcome.welcome(m, b.get("name", ""), [p for p in b.get("people") or [] if isinstance(p, dict)], list(b.get("food") or []))
+    if path == "/api/practise":
+        return 200, welcome.practise(m)
+    if path == "/api/tour":
+        m.seen_world = (0, None)
+        return 200, welcome.tour(m, str(b.get("what", "")))
+    if path == "/api/export":
+        return 200, welcome.export(m)
     if path == "/api/commit":
         m.seen_world = (0, None)
         return 200, m.commit(b["id"], b.get("chosen"), str(b.get("seal", "")))
@@ -208,7 +293,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, m.add_recipe(b)
     if path == "/api/verify":
         return 200, {"events": m.journal.verify()}
-    if room.practice and path == "/api/meddle":
+    if m.practice and path == "/api/meddle":
         return 200, {"title": m.practice.meddle()}
     return 404, {"error": "Not found"}
 
@@ -238,6 +323,11 @@ def handler(room):
                     self.close_connection = True
                     return self.json(413, {"error": "That's too long."})
                 raw = self.rfile.read(size) if size else b"{}"
+                if room.practice and method == "POST" and room.slow_down(self.headers):
+                    return self.json(429, {"error": "That's a lot at once. Give him a minute."})
+                if room.practice and path == "/api/erase" and method == "POST" and room.who(self.headers):
+                    room.erase(self.headers)
+                    return self.json(200, {})
                 m = room.get(self.headers)
                 if m is None:
                     return self.json(401, {"error": "Open the link that marley key prints."})
@@ -264,7 +354,7 @@ def handler(room):
             if path.startswith("/api/"):
                 return self.api("GET", path)
             name = "index.html" if path == "/" else path.lstrip("/")
-            if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg)", name) or not (HOME / "web" / name).is_file():
+            if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg|webmanifest)", name) or not (HOME / "web" / name).is_file():
                 return self.json(404, {"error": "Not found"})
             f = HOME / "web" / name
             self.send(200, f.read_bytes(), TYPES[f.suffix], "max-age=86400" if f.suffix == ".woff2" else "no-store")
@@ -275,9 +365,9 @@ def handler(room):
 
 
 def main() -> None:
-    room = (PracticeRoom if os.environ.get("MARLEY_PRACTICE") == "1" else Yours)(ROOT)
+    room = (Homes if os.environ.get("MARLEY_PRACTICE") == "1" else Yours)(ROOT)
     port = int(os.environ.get("PORT", "8080"))
-    print(f"Marley is listening on port {port}" + (" (practice)" if room.practice else ""), flush=True)
+    print(f"Marley is listening on port {port}" + (" (homes)" if room.practice else ""), flush=True)
     server = ThreadingHTTPServer((os.environ.get("MARLEY_HOST", "0.0.0.0"), port), handler(room))
     server.daemon_threads = True
     server.serve_forever()

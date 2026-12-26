@@ -10,7 +10,8 @@ from .journal import Journal
 from .world import CLEAN, App
 
 EARNED = 5
-PLAIN = {"mail/thread/update": "File emails", "mail/draft/create": "Write drafts", "calendar/event/create": "Add to the calendar", "calendar/event/update": "Move or change events", "calendar/event/remove": "Delete events",
+PLAIN = {"desk/task/create": "Add reminders and tasks", "desk/task/update": "Change or tick off tasks", "desk/task/remove": "Delete tasks", "desk/event/create": "Add dates", "desk/event/update": "Move or change dates", "desk/event/remove": "Delete dates",
+         "desk/note/create": "Keep notes", "desk/note/update": "Change notes", "desk/note/remove": "Delete notes", "mail/thread/update": "File emails", "mail/draft/create": "Write drafts", "calendar/event/create": "Add to the calendar", "calendar/event/update": "Move or change events", "calendar/event/remove": "Delete events",
          "desk/item/create": "Add to the shopping list", "desk/item/update": "Tick off shopping", "desk/item/remove": "Take off the shopping list", "desk/person/create": "Remember birthdays", "desk/person/update": "Change birthdays",
          "desk/person/remove": "Forget birthdays", "desk/bill/create": "Note down bills", "desk/bill/update": "Change bills", "letterbox/email/create": "Send emails"}
 WORDS = {"create": "Create", "update": "Edit", "remove": "Delete"}

@@ -76,7 +76,7 @@ def test_dinners(m):
 def test_dinners_respect_diet_and_allergies(m):
     m.commit(m.propose(goal="note: we are vegetarian and Leo is allergic to eggs")["id"])
     p = m.propose(recipe="dinners"); text = json.dumps(p["changes"]).lower()
-    assert not any(x in text for x in ("chicken", "beef", "salmon", "tuna", "sausage", "fish", "egg")) and "check labels" in p["said"]
+    assert not any(x in text for x in ("chicken", "beef", "salmon", "tuna", "sausage", "fish", "egg")) and "check the labels" in p["said"]
 
 def test_birthday_bills_and_trip(m):
     titles = lambda r: [c["fields"]["title"] for c in m.propose(recipe=r)["changes"]]
@@ -183,3 +183,45 @@ def test_undoing_one_item_does_not_put_him_off_all_shopping(bare):
     flagged = [c["text"] for c in bare.give("Pasted", text)["changes"] if any(f["kind"] == "regret" for f in c["flags"])]
     assert len(flagged) == 1 and "coat" in flagged[0].lower()
     assert not any(c["flags"] for c in bare.propose("buy a waterproof coat")["changes"])  # your own words win
+
+
+@pytest.mark.parametrize("lang,money", [("en-GB", "£"), ("en-US", "$")])
+@pytest.mark.parametrize("day", range(0, 400, 9))
+def test_the_practice_letter_always_reads_right(bare, lang, money, day):
+    from marley import welcome
+    now = dt.datetime(2026, 12, 26, 14, 0) + dt.timedelta(days=day)
+    letter = welcome.sample(now, lang == "en-US"); w = Rehearsal(bare.apps)
+    reader.letter(w, letter["name"], welcome.words(letter), now, us=lang == "en-US")
+    got = {c["kind"]: c["fields"] for c in w.changes}
+    assert len(w.changes) == 3 and set(got) == {"event", "task", "bill"}
+    assert got["event"]["start"].endswith("09:00") and got["event"]["end"].endswith("13:00") and dt.date.fromisoformat(got["event"]["start"][:10]).weekday() == 1
+    assert got["task"]["title"] == "Clear the cupboard around the boiler" and (got["bill"]["amount"], got["bill"]["currency"]) == (72.0, money)
+
+def test_the_tour_leaves_nothing_behind(bare):
+    from marley import welcome
+    welcome.welcome(bare, "Pat", [], [])
+    p = welcome.practise(bare); done = bare.commit(p["id"])["results"]
+    bare.undo([done[0]["link"]], reason="Just trying")
+    bare.commit(bare.propose(welcome.TRY)["id"])
+    keep = bare.commit(bare.propose("buy milk")["id"])["results"][0]["link"]
+    s = welcome.tour(bare, "clear")
+    assert [l["id"] for l in s["links"]] == [keep] and [i["title"] for i in s["desk"]["item"]] == ["Milk"]
+    assert not any(s["desk"][k] for k in ("task", "event", "bill")) and not s["regrets"] and s["you"]["tour"]["over"]
+    assert not any(t["undone"] for t in s["trust"])
+    assert bare.journal.verify()
+    welcome.tour(bare, "again"); assert welcome.practise(bare)["changes"]
+
+def test_food_you_mention_reaches_the_dinners(bare):
+    from marley import home, welcome
+    welcome.welcome(bare, "", [], ["Vegetarian", "Nuts", "Dairy"])
+    w = Rehearsal(bare.apps); said = home.dinners(w, bare.clock())
+    assert "vegetarian" in said and "nut" in said and "dairy" in said
+
+@pytest.mark.parametrize("food,never", [("Dairy", "milk cheese yoghurt halloumi mash"), ("Gluten", "pasta bread noodle spaghetti macaroni wrap sausage finger"), ("Eggs", "egg omelette"), ("Fish", "fish salmon tuna")])
+def test_allergies_rule_out_what_contains_them(bare, food, never):
+    from marley import home, welcome
+    welcome.welcome(bare, "", [], [food])
+    for week in range(20):
+        w = Rehearsal(bare.apps); home.dinners(w, bare.clock() + dt.timedelta(weeks=week))
+        text = " ".join(c["fields"]["title"] for c in w.changes).lower()
+        assert not [x for x in never.split() if x in text], text
