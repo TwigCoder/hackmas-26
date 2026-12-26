@@ -79,17 +79,20 @@ function toast(text, label, fn) {
   const arm = () => { toastTimer = setTimeout(() => { t.hidden = true; }, label ? 9000 : 4500); };
   t.onmouseenter = t.onfocusin = () => clearTimeout(toastTimer); t.onmouseleave = t.onfocusout = arm; arm();
 }
+let look = null;  // what to bring into view once the answer has been drawn
 async function act(name, fn) {
   if (busy) return;
   busy = name; trouble(''); draw();
   try { await fn(); } catch (e) { trouble(e.message); }
   busy = ''; await refresh();
+  if (look) { const f = look; look = null; f(); }
 }
+const bring = id => { look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
 const ask = (body, label) => act(label || 'ask', async () => {
   const p = await api('propose', body);
   if (p.status === 'empty') toast(p.said || 'Nothing needs changing.');
   else if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); toast(`Done. ${cap(words(p.results.length, 'change'))}, no need to ask.`, 'Undo', () => plan(p.results.map(r => r.link))); }
-  else setTimeout(() => { const c = document.querySelector(`[data-key="${p.id}"]`); if (c) { c.scrollIntoView({ block: 'nearest' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); } }, 60);
+  else bring(p.id);
 });
 
 // ---- proposals
@@ -184,7 +187,7 @@ function card(p) {
   const text = did ? `Marley did ${word(did)} of these himself. The rest ${rest.length === 1 ? 'needs' : 'need'} you.` : p.said || `${cap(words(p.changes.length, 'change'))} across ${words(new Set(p.changes.map(c => c.app)).size, 'app')}. Nothing has happened yet.`;
   const go = () => act('commit', async () => {
     const d = await api('commit', { id: p.id, chosen: [...set].filter(x => rest.some(c => c.n === x)), seal: p.seal }), ok = d.results.filter(r => r.status === 'done' && r.by === 'you'), bad = d.results.filter(r => r.status !== 'done');
-    fresh = new Set(ok.map(r => r.link)); open.set(p.id, true); picks.delete(p.id);
+    fresh = new Set(ok.map(r => r.link)); open.set(p.id, true); picks.delete(p.id); look = () => $('done').scrollIntoView({ block: 'start' });
     if (bad.length) trouble(`${cap(words(ok.length, 'change'))} made. ${cap(words(bad.length, 'other'))} didn’t happen; the reasons are below.`);
     else toast(`${cap(words(ok.length, 'change'))} made.`, 'Undo', () => plan(ok.map(r => r.link)));
   });
@@ -374,7 +377,7 @@ async function shrink(file) {
     return [c.toDataURL('image/jpeg', .85).split(',')[1], 'image/jpeg'];
   } catch { return [await read(file), file.type]; }
 }
-const landed = p => { if (p.status === 'empty') return trouble(p.said || 'There was nothing for you to do in that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); } setTimeout(() => { const c = document.querySelector(`[data-key="${p.id}"]`); if (c) c.scrollIntoView({ block: 'nearest' }); }, 60); };
+const landed = p => { if (p.status === 'empty') return trouble(p.said || 'There was nothing for you to do in that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); } bring(p.id); };
 function giveFiles(files) {
   act('give', async () => { for (const f of [...files].slice(0, 6)) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
 }

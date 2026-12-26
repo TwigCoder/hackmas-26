@@ -35,7 +35,7 @@ RUN="cd $DIR && MARLEY_ROOT=$STATE python3 -m marley"
 on "$RUN doctor" || echo "Carrying on without Pinecone."
 [ "$MODE" = mine ] && { on "$RUN seed" || true; }
 on "/.sprite/bin/sprite-env services delete marley" >/dev/null 2>&1 || true
-on "/.sprite/bin/sprite-env services create marley --cmd python3 --args '-m,marley,serve' --dir $DIR --env MARLEY_ROOT=$STATE --http-port 8080 --duration 3s"
+on "/.sprite/bin/sprite-env services create marley --http-port 8080 --env MARLEY_ROOT=$STATE -- /bin/sh -c 'cd $DIR && exec python3 -m marley serve'"
 "$FLY" sprites url -s "$NAME" ${ORG:+-o "$ORG"} || true
 [ "$MODE" = mine ] && on "$RUN key"
 echo "Done. Next: ./scripts/check.sh $MODE"

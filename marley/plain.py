@@ -53,6 +53,12 @@ def add_hour(clock: str) -> str:
     return f"{min(h + 1, 23):02d}:{m if h < 23 else 59:02d}"
 
 
+def spoken(day: str) -> str:
+    """2026-12-27 as a person would say it: Sunday 27 December."""
+    d = dt.date.fromisoformat(day)
+    return f"{d:%A} {d.day} {d:%B}"
+
+
 def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: bool = False) -> str | None:
     """Propose what was asked and say so, or return None if this isn't for us."""
     now, g = now or dt.datetime.now(), goal.strip().rstrip(".!")
@@ -84,14 +90,14 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
         if last:
             what = re.sub(r"\s*\b(from|to|until|till)\b.*$", "", what, flags=re.I)
         world.change("create", f"{calendar}:event", {"title": cap(what), "start": f"{day} {clock}", "end": f"{last or day} {add_hour(clock)}"}, "You told me about it")
-        return f"{cap(what)}, {day}{f' to {last}' if last else ''}."
+        return f"{cap(what)}, {spoken(day)}{f' to {spoken(last)}' if last else ''}."
     m = re.match(r"(?:please\s+)?(?:remind me (?:to|about)|remember to|to-?do:?|task:?|add (?:a )?task(?: to)?:?)\s+(.+)", g, re.I | re.S)
     if m:
         what, day, clock = when(m.group(1), now, us)
         if not what:
             return None
         world.change("create", "desk:task", {"title": cap(what), "due": day, "notes": f"At {clock}" if clock else ""}, "You asked for a reminder")
-        return f"I'll put it on your desk{f' for {day}' if day else ''}{f' at {clock}' if clock else ''}."
+        return f"I'll put it on your list{f' for {spoken(day)}' if day else ''}{f' at {clock}' if clock else ''}."
     m = re.match(r"(?:please\s+)?(?:note(?: down)?:?|write down:?|jot down:?)\s+(.+)", g, re.I | re.S)
     if m:
         text = m.group(1).strip()
@@ -106,7 +112,7 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
         end = add_hour(clock)
         busy = [e for e in world.list(calendar, "event") if e["start"] < f"{day} {end}" and e["end"] > f"{day} {clock}"]
         world.change("create", f"{calendar}:event", {"title": cap(what), "start": f"{day} {clock}", "end": f"{day} {end}"}, "You asked for it")
-        return f"{cap(what)}, {day} from {clock} to {end}." + (f" It overlaps with {busy[0]['title']}." if busy else " You're free then.")
+        return f"{cap(what)}, {spoken(day)} from {clock} to {end}." + (f" It overlaps with {busy[0]['title']}." if busy else " You're free then.")
     m = re.match(r"(?:mark|tick off|finish|done:?|complete)\s+(.+?)(?:\s+(?:as )?done)?$", g, re.I)
     if m:
         want = m.group(1).lower()
