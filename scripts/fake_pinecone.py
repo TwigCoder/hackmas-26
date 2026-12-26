@@ -76,18 +76,23 @@ class H(BaseHTTPRequestHandler):
         now = {k[1]: d for k, d in visible().items() if k[0] == ns and d}
         if op == "fetch":
             r = R.FetchDocumentsRequest(**b)
-            return {"documents": {i: now[i] for i in r.ids if i in now}, "namespace": ns, "usage": {}}
+            got = {i: now[i] for i in r.ids if i in now} if r.ids else {i: d for i, d in now.items() if matches(d, r.filter)}
+            return {"documents": got, "namespace": ns, "usage": {}}
+        if op == "delete":
+            for i in R.DeleteDocumentsRequest(**b).ids: docs.setdefault((ns, i), []).append((time.time(), None))
+            return {}
         if op == "search":
             r = R.SearchDocumentsRequest(**b)
             for clause in b["score_by"]:
                 msgspec.convert(clause, R._CLAUSES_BY_TAG[clause["type"]])
             pool, fused = [d for d in now.values() if matches(d, r.filter or {})], Counter()
+            alone = len(b["score_by"]) == 1
             for c in b["score_by"]:
                 fields = c.get("fields") or [c["field"]]
                 fn = overlap if c["type"] == "text" else (lambda q, t: cos(grams(q), grams(t)))
                 rank = sorted(((fn(c["query"], " ".join(d.get(f, "") for f in fields)), d["_id"]) for d in pool), reverse=True)
                 for n, (s, i) in enumerate(rank):
-                    if s > 0: fused[i] += 1 / (61 + n)
+                    if s > 0: fused[i] += s if alone else 1 / (61 + n)
             return {"matches": [{**now[i], "_score": s} for i, s in fused.most_common(r.top_k)], "namespace": ns, "usage": {}}
         raise ValueError(op)
 

@@ -28,9 +28,9 @@ class MemoryError_(RuntimeError):
 
 def discover() -> str:
     """Ask the Sprite which gateway URL reaches Pinecone."""
-    override = os.environ.get("MARLEY_PINECONE_URL")
-    if override:
-        return override.rstrip("/")
+    dev = json.loads(os.environ.get("MARLEY_CONNECTORS", "{}")).get("pinecone")
+    if dev:
+        return dev.rstrip("/")
     exe = "/.sprite/bin/sprite-env" if os.path.exists("/.sprite/bin/sprite-env") else "sprite-env"
     try:
         run = subprocess.run([exe, "connectors", "find", "pinecone"], capture_output=True, text=True, timeout=30)
@@ -128,6 +128,15 @@ class Memory:
             "fusion": {"type": "rrf"}, "filter": where, "top_k": top_k, "include_fields": ["*"],
         }
         return self._ns("search", body).get("matches", [])
+
+    def near(self, kind: str, text: str, top_k: int = 5) -> list[dict]:
+        """Closest documents of one kind by meaning. The score is the embedding similarity."""
+        got = self._ns("search", {"score_by": [{"type": "embed", "field": "error", "query": text}],
+                                  "filter": {"kind": {"$eq": kind}}, "top_k": top_k, "include_fields": ["*"]})
+        return [{**d, "score": d.get("_score", 0)} for d in got.get("matches", [])]
+
+    def every(self, kind: str, limit: int = 200) -> list[dict]:
+        return list(self._ns("fetch", {"filter": {"kind": {"$eq": kind}}, "limit": limit}).get("documents", {}).values())
 
     def rerank(self, error: str, docs: list[dict]) -> list[float] | None:
         """Relevance from 0 to 1, or None when the monthly allowance is spent."""

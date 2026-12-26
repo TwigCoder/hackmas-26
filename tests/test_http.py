@@ -1,0 +1,77 @@
+import json, os, subprocess, sys, time, urllib.error, urllib.request
+from pathlib import Path
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def serve(tmp, port, **env):
+    p = subprocess.Popen([sys.executable, "-m", "marley", "serve"], cwd=ROOT, env={**os.environ, "PORT": str(port), "MARLEY_HOST": "127.0.0.1",
+                         "MARLEY_ROOT": str(tmp), "MARLEY_CHILD": "1", "MARLEY_MACHINE": "laptop", "MARLEY_CONNECTORS": "{\"x\":\"http://127.0.0.1:1\"}", **env})
+    for _ in range(50):
+        try: urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz"); break
+        except OSError: time.sleep(.1)
+    return p
+
+
+def call(port, path, body=None, raw=None, **headers):
+    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=raw if raw is not None else (json.dumps(body).encode() if body is not None else None),
+                               headers={k.replace("_", "-"): v for k, v in headers.items()})
+    try:
+        with urllib.request.urlopen(r, timeout=20) as x: return x.status, x.read()
+    except urllib.error.HTTPError as e: return e.code, e.read()
+
+
+@pytest.fixture(scope="module")
+def mine(tmp_path_factory):
+    t = tmp_path_factory.mktemp("mine"); p = serve(t, 8121); yield 8121, (t / "key").read_text(), t; p.kill()
+
+@pytest.fixture(scope="module")
+def practice(tmp_path_factory):
+    t = tmp_path_factory.mktemp("prac"); p = serve(t, 8122, MARLEY_PRACTICE="1"); yield 8122, t; p.kill()
+
+A, B = {"X_Marley_Visitor": "a" * 32}, {"X_Marley_Visitor": "b" * 32}
+
+def test_yours_needs_the_key(mine):
+    port, key, t = mine
+    assert (t / "key").stat().st_mode & 0o77 == 0
+    for h in ({}, {"X_Marley_Key": "nope"}, {"X_Marley_Key": "é"}, A):
+        for path, body in (("/api/state", None), ("/api/propose", {"commands": ["touch pwned"]}), ("/api/undo", {"ids": []})):
+            assert call(port, path, body, **h)[0] == 401
+    assert call(port, "/api/state", X_Marley_Key=key)[0] == 200
+
+def test_yours_runs_commands_as_proposals(mine):
+    port, key, t = mine
+    code, out = call(port, "/api/propose", {"commands": ["echo hi > made"]}, X_Marley_Key=key)
+    p = json.loads(out)
+    assert code == 200 and p["changes"][0]["text"] == "Create the file made" and not (t / "marley/workspace/made").exists()
+    call(port, "/api/commit", {"id": p["id"]}, X_Marley_Key=key)
+    assert (t / "marley/workspace/made").read_text() == "hi\n"
+
+def test_visitors_cannot_run_commands(practice, tmp_path):
+    port, t = practice
+    flag = tmp_path / "pwned"
+    for body in ({"commands": [f"touch {flag}"]}, {"check": f"touch {flag}"}, {"check": "x", "commands": [f"touch {flag}"], "folder": "/"}, {"recipe": "day", "folder": f"$(touch {flag})"}):
+        code, out = call(port, "/api/propose", body, **A)
+        assert code == 200 and json.loads(out)["race"]["check"] == "python3 manage.py report"
+    assert not flag.exists()
+
+def test_visitors_are_separate(practice):
+    port, _ = practice
+    p = json.loads(call(port, "/api/propose", {"recipe": "tidy"}, **A)[1])
+    assert call(port, "/api/commit", {"id": p["id"]}, **B)[0] == 409
+    call(port, "/api/commit", {"id": p["id"]}, **A)
+    assert json.loads(call(port, "/api/state", **A)[1])["links"] and not json.loads(call(port, "/api/state", **B)[1])["links"]
+
+@pytest.mark.parametrize("path", ["/../marley/server.py", "/%2e%2e/key", "/key", "/app.js/../../key", "/.git/config"])
+def test_no_stray_files(practice, path):
+    assert call(practice[0], path)[0] == 404
+
+@pytest.mark.parametrize("raw", [b"[]", b"{", b"null", b'{"id": 5}', b'{"id": {}}', b"\xff"])
+def test_nonsense_is_refused_politely(practice, raw):
+    for path in ("/api/commit", "/api/propose", "/api/undo", "/api/routines", "/api/recipes", "/api/rules"):
+        assert call(practice[0], path, raw=raw, **A)[0] in (400, 409)
+
+def test_bad_visitor_ids(practice):
+    for v in ("", "../../etc", "A" * 32, "a" * 33):
+        assert call(practice[0], "/api/state", X_Marley_Visitor=v)[0] == 401

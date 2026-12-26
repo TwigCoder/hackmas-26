@@ -2,7 +2,7 @@ import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 import pytest
 from marley import errors
-from marley.agent import Agent, run
+from marley.rewind import Agent, run
 from marley.machine import Laptop, find_checkpoint, RewindFailed
 from marley.memory import Memory, MemoryError_
 

@@ -1,0 +1,180 @@
+"""What Marley learns, and the copy of his journal that outlives the machine.
+
+Local first: everything is written to this disk and works offline. When Pinecone is
+connected it adds search by meaning, and holds the journal copy that brings Marley's
+knowledge back after the whole machine is rewound.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import threading
+import time
+from collections import Counter
+
+from . import errors
+from .journal import Broken, Journal, canon, new_id
+from .memory import Memory, MemoryError_
+
+PART = 30000
+NEAR = float(os.environ.get("MARLEY_NEAR", "0.6"))
+STOP = set("a an the to of in on for and or is it this that with set add drop change create remove by from as at".split())
+
+
+def words(text: str) -> list[str]:
+    out = []
+    for w in re.findall(r"[a-z0-9]+", text.lower()):
+        if w not in STOP:
+            out.append(re.sub(r"(ing|ed|es|s)$", "", w) if len(w) > 4 else w)
+    return out
+
+
+def similar(a: str, corpus: list[str]) -> list[float]:
+    """TF-IDF cosine against each text."""
+    docs = [Counter(words(t)) for t in corpus]
+    q, n = Counter(words(a)), len(docs) + 1
+    df = Counter(w for d in docs + [q] for w in d)
+    idf = {w: math.log(1 + n / c) for w, c in df.items()}
+    def norm(d): return math.sqrt(sum((v * idf[w]) ** 2 for w, v in d.items())) or 1
+    return [sum(q[w] * d[w] * idf[w] ** 2 for w in q if w in d) / (norm(q) * norm(d)) for d in docs]
+
+
+class Mind:
+    def __init__(self, journal: Journal, cloud: Memory | None, scope: str = ""):
+        self.journal, self.cloud, self.scope = journal, cloud, scope
+        self.online, self.trouble = False, None
+        if journal.get("chain") is None:
+            journal.set("chain", new_id("c"))
+        self.chain = journal.get("chain")
+        self.wake = threading.Event()
+        self.pushing = threading.Lock()
+        journal.listeners.append(lambda e: self.wake.set())
+
+    # -- learning -------------------------------------------------------------------
+    def remember(self, kind: str, text: str, **more) -> dict:
+        row = {"id": new_id("m-"), "kind": kind, "text": errors.redact(text)[:2000], "at": time.time(), **more}
+        self.journal.set(f"mind/{kind}/{row['id']}", row)
+        self.journal.set(f"sync/{row['id']}", row)
+        self.wake.set()
+        return row
+
+    def forget(self, kind: str, _id: str) -> None:
+        self.journal.drop(f"mind/{kind}/{_id}")
+        self.journal.drop(f"sync/{_id}")
+        if self.online:
+            self.cloud._ns("delete", {"ids": [_id]})
+
+    def all(self, kind: str) -> list[dict]:
+        return [self.journal.get(n) for n in self.journal.names(f"mind/{kind}/")]
+
+    def recall(self, kind: str, text: str, least: float = 0.5) -> list[dict]:
+        """Closest first. Merges both searches, so losing Pinecone loses nuance, not memory."""
+        rows = self.all(kind)
+        found = {r["id"]: {**r, "score": round(s, 3), "how": "words"} for r, s in zip(rows, similar(text, [r["text"] for r in rows]))}
+        if self.online and rows:  # nothing learned yet means nothing to look up
+            try:
+                for d in self.cloud.near(self.scope + kind, text):
+                    old = found.get(d["_id"], {"score": 0})
+                    if d["score"] >= NEAR and d["score"] > old["score"]:
+                        found[d["_id"]] = {**json.loads(d["row"]), "score": round(d["score"], 3), "how": "meaning"}
+            except MemoryError_ as e:
+                self.trouble = str(e)
+        return sorted((r for r in found.values() if r["score"] >= least), key=lambda r: -r["score"])
+
+    # -- the journal's copy ------------------------------------------------------------
+    def _event_docs(self, e: dict) -> list[dict]:
+        text = canon(e)
+        parts = [text[i:i + PART] for i in range(0, len(text), PART)]
+        note = errors.redact(str(e["body"].get("text") or e["kind"]))[:500]
+        return [{"_id": f"ev-{self.chain}-{e['seq']}-{n}", "kind": "event", "chain": self.chain, "seq": e["seq"],
+                 "parts": len(parts), "part": p, "error": note, "signature": e["kind"]} for n, p in enumerate(parts)]
+
+    def push(self) -> int:
+        """Send anything Pinecone hasn't confirmed. Safe to repeat."""
+        with self.pushing:
+            sent = 0
+            for name in self.journal.names("sync/"):
+                row = self.journal.get(name)
+                if row:
+                    self.cloud.put({"_id": row["id"], "kind": self.scope + row["kind"], "error": row["text"], "signature": row["text"],
+                                    "row": canon(row), "at": int(row["at"])})
+                    self.journal.drop(name)
+                    sent += 1
+            while True:
+                events = self.journal.events(after=self.journal.get("copied", 0))[:40]
+                if not events:
+                    return sent
+                docs = [d for e in events for d in self._event_docs(e)]
+                for i in range(0, len(docs), 50):
+                    self.cloud.put(*docs[i:i + 50])
+                self.journal.set("copied", events[-1]["seq"])
+                sent += len(events)
+
+    def seal(self, timeout: float = 120) -> None:
+        """Do not return until the last event can be read back. Called before a rewind."""
+        self.push()
+        seq, _ = self.journal.head()
+        if not seq:
+            return
+        last, end = self._event_docs(self.journal.events(after=seq - 1)[0])[-1]["_id"], time.time() + timeout
+        while last not in self.cloud.fetch([last]):
+            if time.time() > end:
+                raise MemoryError_("The journal copy could not be read back, so nothing was rewound")
+            time.sleep(0.5)
+
+    def recover(self) -> list[dict]:
+        """If the copy is ahead of this disk, the disk was rewound. Take the events back."""
+        got = []
+        while True:
+            seq = self.journal.head()[0] + 1
+            first = self.cloud.fetch([f"ev-{self.chain}-{s}-0" for s in range(seq, seq + 40)])
+            batch = []
+            for s in range(seq, seq + 40):
+                doc = first.get(f"ev-{self.chain}-{s}-0")
+                if not doc:
+                    break
+                rest = [f"ev-{self.chain}-{s}-{n}" for n in range(1, int(doc["parts"]))]
+                more = self.cloud.fetch(rest) if rest else {}
+                if len(more) != len(rest):
+                    break
+                batch.append(json.loads(doc["part"] + "".join(more[i]["part"] for i in rest)))
+            if not batch:
+                return got
+            self.journal.adopt(batch)
+            got += batch
+            self.journal.set("copied", self.journal.head()[0])
+
+    def pull(self) -> None:
+        """Lessons learned on your other machines."""
+        for kind in ("regret", "remedy", "note"):
+            for d in self.cloud.every(self.scope + kind):
+                row = json.loads(d["row"])
+                self.journal.set(f"mind/{kind}/{row['id']}", row)
+
+    # -- background ----------------------------------------------------------------------
+    def connect(self) -> list[dict]:
+        self.cloud.ensure_index()
+        got = self.recover()
+        self.pull()
+        self.online, self.trouble = True, None
+        return got
+
+    def run(self, on_recovered) -> None:
+        while self.cloud:
+            try:
+                if not self.online:
+                    got = self.connect()
+                    if got:
+                        on_recovered(got)
+                self.push()
+                self.trouble = None
+            except Broken as e:
+                self.trouble = f"{e}. Not copying the journal until this is looked at."
+                return
+            except MemoryError_ as e:
+                self.trouble = str(e)
+                time.sleep(15)
+            self.wake.wait(30)
+            self.wake.clear()

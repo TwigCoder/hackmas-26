@@ -1,4 +1,4 @@
-"""marley: hand over a broken command, teach a fix, or ask before you run something."""
+"""Marley: rehearse it, make it real, take it back."""
 from __future__ import annotations
 
 import argparse
@@ -10,10 +10,11 @@ import time
 from pathlib import Path
 
 from . import errors
-from .agent import Agent
+from .rewind import Agent
 from .machine import here
 from .memory import Memory, MemoryError_
 from .server import ROOT
+from .world import Refused
 
 
 def say(result: dict) -> int:
@@ -94,6 +95,88 @@ def seed(args) -> int:
     return 0
 
 
+def core():
+    from .core import Marley
+    m = Marley(ROOT / "marley")
+    if m.mind.cloud:
+        m.mind.connect()
+    return m
+
+
+def ask(args) -> int:
+    m = core()
+    p = m.propose(goal=args.goal, check=args.check or "", commands=args.run)
+    print(p["said"] or p["goal"])
+    for c in p["changes"]:
+        print(f"  {c['n'] + 1}. {c['text']}" + "".join(f"\n     ! {f['text']}" for f in c["flags"]))
+    if not p["changes"]:
+        return 0
+    safe = [c["n"] for c in p["changes"] if not c["flags"]]
+    reply = input(f"Nothing is real yet. Make {'all' if len(safe) == len(p['changes']) else 'the unflagged'} {len(safe)} real? [y/N] ") if sys.stdin.isatty() and safe else "n"
+    if reply.lower() != "y":
+        print("Left waiting on the page.")
+        return 0
+    for r in m.commit(p["id"], safe)["results"]:
+        print(f"  {r['status']}: {p['changes'][r['n']]['text']}" + (f" ({r['error']})" if r.get("error") else ""))
+    m.mind.online and m.mind.push()
+    return 0
+
+
+def log(args) -> int:
+    for l in core().journal.links().values():
+        print(f"{l['id']}  {l['status']:<8}  {l['text']}")
+    return 0
+
+
+def undo(args) -> int:
+    m = core()
+    for r in m.undo(args.links, args.why or "", args.force):
+        print(f"{r['status']}: {r['text']}" + (f"  {r['note']}" if r.get("note") else ""))
+    m.mind.online and m.mind.push()
+    return 0
+
+
+def doctor(args) -> int:
+    """Checks each real dependency, with real calls, and says what it found."""
+    from .apps.gateway import connectors
+    from .mind import NEAR
+    got = connectors()
+    print("Connectors this Sprite may use:", ", ".join(sorted(got)) or "none")
+    if "pinecone" not in got:
+        print("Pinecone: not connected. Marley works without it, but can't survive a machine rewind.")
+        return 1
+    m = Memory(got["pinecone"]["gateway_base_url"], "doctor")
+    started = time.time()
+    print(f"Pinecone index: {'created' if m.ensure_index() else 'ready'} ({time.time() - started:.1f}s)")
+    probe = f"probe-{time.time_ns()}"
+    text = "Create Linear issue: Sleigh firmware loops when the altimeter reads zero"
+    print(f"Write, then read back: {m.put_durably({'_id': probe, 'kind': probe, 'error': text, 'signature': text}, 'signature'):.1f}s")
+    for _ in range(45):
+        if m.near(probe, text):
+            break
+        time.sleep(2)
+    print(f"Searchable after {time.time() - started:.0f}s. Similarity (Marley treats {NEAR} and up as alike):")
+    for label, q in (("the same action", text), ("a close one", "File a Linear ticket about the sleigh's altimeter reboot loop"),
+                     ("a related one", "Create Linear issue: Gift tags print in the wrong time zone"), ("an unrelated one", "Delete the file notes.txt")):
+        rows = m.near(probe, q)
+        print(f"  {rows[0]['score']:.3f}  {label}" if rows else f"  none   {label}")
+    ranked = m.rerank("no such column: price", [{"error": "sqlite3.OperationalError: no such column: wrapped"}, {"error": "Permission denied"}])
+    print("Reranker:", [round(x, 3) for x in ranked] if ranked else "not available")
+    m._ns("delete", {"ids": [probe]})
+    if "github" in got:
+        from .apps.github import GitHub
+        from .apps.gateway import Http
+        repos = GitHub(Http(got["github"]["gateway_base_url"])).repos
+        print("GitHub:", len(repos), "repositories, first is", repos[0] if repos else "none")
+    return 0
+
+
+def show_key(args) -> int:
+    from .server import key
+    print(f"Add this to the end of your Sprite's address:\n  #key={key()}")
+    return 0
+
+
 def serve(args) -> int:
     from .server import main as run_server
     if here(ROOT).name == "sprite" or os.environ.get("MARLEY_CHILD"):
@@ -116,7 +199,18 @@ def main() -> int:
             s.add_argument("command")
             s.add_argument("--project", help="defaults to this folder's name")
         return s
-    add("do", do, "fix a failing command", True)
+    a = add("ask", ask, "rehearse something, then choose whether to make it real")
+    a.add_argument("goal", nargs="?", default="")
+    a.add_argument("--check", help="a failing command to fix")
+    a.add_argument("--run", action="append", help="a command to rehearse, or a remedy to try with --check (repeatable)")
+    add("log", log, "everything Marley has done")
+    u = add("undo", undo, "take back one or more links, and whatever depends on them")
+    u.add_argument("links", nargs="+")
+    u.add_argument("--why", help="he'll remember this")
+    u.add_argument("--force", action="store_true", help="undo even over someone else's edit")
+    add("doctor", doctor, "check the real connections")
+    add("key", show_key, "the key that opens your page")
+    add("do", do, "fix a command by rewinding the whole machine", True)
     add("fix", fix, "teach Marley a remedy, after checking that it works", True).add_argument("--with", dest="remedy", required=True)
     add("before", before, "ask how a command has gone wrong here before", True)
     add("last", last, "how the last case ended")
@@ -125,7 +219,7 @@ def main() -> int:
     args = p.parse_args()
     try:
         return args.fn(args)
-    except MemoryError_ as e:
+    except (MemoryError_, Refused) as e:
         print(e, file=sys.stderr)
         return 2
     except KeyboardInterrupt:
