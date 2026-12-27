@@ -269,3 +269,8 @@ def test_a_company_name_is_not_what_the_visit_is(bare):
     text = "Hearth and Flue Heating\nDear customer\nYour yearly boiler service is booked for Tuesday 12 January between 9am and 1pm. Our engineer is called Tom and will need access to the loft."
     got = [(c["kind"], c["fields"]["title"]) for c in bare.give("Pasted", text)["changes"]]
     assert got == [("event", "Yearly boiler service")]
+
+def test_a_line_that_lost_its_ending_does_not_swallow_the_next(bare):
+    text = "Oakfield Primary School\nDear Parent\nOn Thursday 21 January we will be holding our Science Day, from 9:15am to 3pm. Children should bring an old shirt and a packed\nPlease return the slip below by Monday 18 January."
+    got = {c["kind"]: c["fields"]["title"] for c in bare.give("Pasted", text)["changes"] if c["kind"] != "item"}
+    assert got == {"task": "Return the slip below", "event": "Science Day"}

@@ -89,7 +89,7 @@ def sentences(text: str) -> list[str]:
         # A list with a date on each line is several things, not one long sentence.
         listed = n + 1 < len(lines) and DATES.search(line) and DATES.search(lines[n + 1]) and not re.search(r"\b(by|on|to|from|and|before|until|the|is|of)\s*$", line, re.I)
         flat += "\n\n" if listed else "\n"
-    parts = re.split(r"\n\s*\n|\n(?=\s*[-•*])|(?<=[.!?])\s+(?=[A-Z£$€])", flat)
+    parts = re.split(r"\n\s*\n|\n(?=\s*[-•*])|\n(?=Please\b)|(?<=[.!?])\s+(?=[A-Z£$€])", flat)
     return [re.sub(r"\s+", " ", p).strip(" -•*") for p in parts if p.strip()]
 
 

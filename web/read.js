@@ -34,7 +34,8 @@ const Reader = (() => {
     const { data } = await (await eyes()).recognize(canvas, {}, { text: false, blocks: true }), out = []; let n = 0, sum = 0;
     // Keep only the words it was sure of. The table behind the page is full of things that nearly look like letters.
     for (const b of data.blocks || []) for (const p of b.paragraphs) {
-      const lines = p.lines.map(l => { const w = l.words.filter(x => (x.confidence >= 55 || (x.confidence >= 30 && l.confidence >= 45 && /^\p{L}{4,}$/u.test(x.text))) && /[\p{L}\p{N}£$€]/u.test(x.text)), all = l.words.length, good = w.reduce((t, x) => t + x.confidence, 0) / (w.length || 1), letters = w.map(x => x.text).join('').length;
+      const lines = p.lines.map(l => { const w = l.words.filter(x => (x.confidence >= 55 || (x.confidence >= 20 && l.confidence >= 60 && /^[\p{L}'’-]{3,}[.,;:!?)]*$/u.test(x.text)) || (x.confidence >= 30 && l.confidence >= 45 && /^\p{L}{4,}$/u.test(x.text))) && /[\p{L}\p{N}£$€]/u.test(x.text)), all = l.words.length, good = w.reduce((t, x) => t + x.confidence, 0) / (w.length || 1), letters = w.map(x => x.text).join('').length;
+        while (w.length > 1 && w.at(-1).confidence < 60 && (/[.!?,]$/.test(w.at(-2).text) || w.at(-2).confidence < 60)) w.pop();  // specks past the end of the line
         if (!w.length || w.length < all * .5 || (letters < 6 && good < 80)) return ''; w.forEach(x => { n++; sum += x.confidence; }); return w.map(x => x.text).join(' '); }).filter(Boolean);
       if (lines.length) out.push(lines.join('\n'));
     }
