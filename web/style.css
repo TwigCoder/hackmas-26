@@ -431,3 +431,6 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 
 .didlist{list-style:none;margin:0;padding:0}.didlist li{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:14px 24px;border-top:1px solid var(--rule)}.didlist .app,.didlist .state,.didlist small{color:var(--soft)}.didlist small{display:block}.didlist b{font-weight:500}
 @media(max-width:620px){.didlist li{grid-template-columns:minmax(0,1fr) auto;padding:14px 16px}.didlist .app{grid-column:1/-1}}
+
+/* the words in the greeting that are buttons should still copy with the rest of it */
+#line button{user-select:text;-webkit-user-select:text}

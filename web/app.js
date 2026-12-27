@@ -53,7 +53,7 @@ async function api(path, body) {
 
 let S = null, W = null, seenWorld = null, busy = '', undoing = null, editing = null, fresh = new Set(), allTrust = false;
 const picks = new Map(), open = new Map(), full = new Set();
-const since = Number(store.get('lastVisit') || 0);
+const seenKey = () => world ? 'did-seen-pretend' : 'did-seen';
 addEventListener('pagehide', () => store.set('lastVisit', Date.now() / 1000));
 
 const now = () => new Date(S.now);
@@ -379,7 +379,7 @@ function drawApps() {
 }
 
 // ---- what I did on my own, right under the line that mentions it
-const alone = () => S.links.filter(l => l.by === 'marley' && l.at > Math.max(since, now() / 1000 - 86400) && (l.status === 'done' || showDid && cutStates.includes(l.status)));
+const alone = () => S.links.filter(l => l.by === 'marley' && l.at > Math.max(Number(store.get(seenKey()) || 0), now() / 1000 - 86400) && (l.status === 'done' || showDid && cutStates.includes(l.status)));
 let showDid = false;
 function drawDid() {
   const list = alone(); if (!list.some(l => l.status === 'done') && !showDid) return keyed($('did'), []);
@@ -387,7 +387,7 @@ function drawDid() {
     return el('li', {}, el('span', { class: 'app' }, LABEL[l.kind] || l.app), el('div', {}, mine && l.status === 'done' ? el('button', { class: 'open', type: 'button', onclick: () => thing(l.kind, mine) }, name) : el('b', {}, name), l.why ? el('small', {}, l.why.replace(/^It says: ([\s\S]+?)\.?$/, '“$1”')) : ''),
       l.status === 'done' ? canUndo(l) ? el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Undo ${l.what}`, onclick: () => takeBack([l.id], `“${l.what}” undone.`) }, 'Undo') : el('span', {}) : el('span', { class: 'state' }, 'Undone')); };
   keyed($('did'), showDid && list.length ? [['did', [list, busy, S.desk], () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', { tabindex: '-1' }, 'What I did for you'), el('p', {}, 'These are the things you’ve let me do without asking.')), el('ul', { class: 'didlist' }, list.map(row)),
-    el('div', { class: 'feet' }, el('button', { class: 'btn', type: 'button', onclick: () => { showDid = false; draw(); } }, 'Close'), el('button', { class: 'act', type: 'button', onclick: () => go('settings', () => $('autos').scrollIntoView()) }, 'Change what I do automatically')))]] : []);
+    el('div', { class: 'feet' }, el('button', { class: 'btn', type: 'button', onclick: () => { store.set(seenKey(), String(Math.max(...list.map(l => l.at)))); showDid = false; draw(); } }, 'Got it'), el('button', { class: 'act', type: 'button', onclick: () => go('settings', () => $('autos').scrollIntoView()) }, 'Change what I do automatically')))]] : []);
 }
 
 // ---- the greeting
