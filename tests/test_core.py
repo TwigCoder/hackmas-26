@@ -259,7 +259,11 @@ def test_trust_is_offered_earned_and_lost(m):
     def offers(): return [t["key"] for t in m.state()["trust"] if t["offer"]]
     for n in range(5):
         assert not offers()
-        m.commit(m.propose(goal=f"note: number {n}")["id"])
+        m.commit(m.propose(goal=f"note: asked for {n}")["id"])  # what you ask for outright doesn't count
+    assert not offers()
+    for n in range(5):
+        assert not offers()
+        p = m.propose(goal=f"note: number {n}; note: also {n}"); m.journal.set(f"proposal/{p['id']}", {**p, "sure": False}); m.commit(p["id"])
     assert offers() == [k]
     m.trust.set(k, "do")
     p = m.propose(goal="note: on his own")

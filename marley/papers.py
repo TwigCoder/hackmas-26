@@ -53,7 +53,7 @@ def forget(m, _id: str) -> None:
 
 
 WHEN = re.compile(r"\b(today|tonight|tomorrow|this week|next week|this weekend|this month|next month|coming up|(?:on )?(?:this |next )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b", re.I)
-WHAT = re.compile(r"^(?:so )?(?:what(?:'?s|’s| is| do i have| do we have| have (?:i|we) got| are we doing| am i doing)?|anything|do (?:i|we) have anything|am i|are we)\b.{0,30}?\b(on|due|happening|planned|coming up|doing|have|got|to do|to pay|bills?|tasks?|free|busy)\b", re.I)
+WHAT = re.compile(r"^(?:so )?(?:what(?:'?s|’s| is| do i have| do we have| have (?:i|we) got| are we doing| am i doing)?|anything|do (?:i|we) have anything|am i|are we)\b.{0,30}?\b(on|due|happening|planned|coming up|doing|have|got|to do|to pay|owe|bills?|tasks?|free|busy)\b", re.I)
 
 
 def agenda(m, q: str) -> dict | None:
@@ -75,7 +75,7 @@ def agenda(m, q: str) -> dict | None:
         elif hit.group(2):
             d = today + dt.timedelta(days=(say.DAYS.index(hit.group(2).lower()) - today.weekday()) % 7); span, name = (d, d), f"on {say.day(d, m.us)}"
     a, b, rows, desk = span[0].isoformat(), span[1].isoformat(), [], m.apps["desk"]
-    bills = re.search(r"\b(bills?|pay)\b", q, re.I)
+    bills = re.search(r"\b(bills?|pay|owe)\b", q, re.I)
     if not bills:
         events = say.expand(desk.list("event") + (m.apps["calendar"].list("event") if "calendar" in m.apps else []), *span)
         rows += [{"when": e["start"][:10], "time": "" if e.get("allday") else e["start"][11:], "kind": "event", "title": e["title"], "note": e.get("place", "")} for e in events if e["start"][:10] <= b and e["end"][:10] >= a]
@@ -114,7 +114,7 @@ def yours(m) -> list[dict]:
         if p["birthday"]:
             d = dt.date.fromisoformat("2028-" + p["birthday"][-5:])
             add(f"{p['name']}'s birthday is " + (f"{d:%B} {d.day}" if m.us else f"{d.day} {d:%B}") + (f" {p['birthday'][:4]}" if len(p["birthday"]) > 5 else "") + ".", "birthday", p["name"], p["ref"])
-    for n in desk.list("note"): add(f"{n['title']}: {n['text']}"[:600], "note", n["title"], n["ref"])
+    for n in desk.list("note"): add((n["text"] if n["text"].lower().startswith(n["title"].lower()) else f"{n['title']}: {n['text']}")[:600], "note", n["title"], n["ref"])
     items = [i["title"] for i in desk.list("item") if not i["got"]]
     if items: add("On the shopping list: " + ", ".join(items[:60]) + ".", "list", "Shopping")
     return out
@@ -150,8 +150,25 @@ def suits(q: str) -> set[str]:
     return {"paper", "note", "date", "task", "bill", "birthday", "list"}
 
 
+def exact(m, q: str) -> dict | None:
+    """Questions with one right answer that needs no searching."""
+    desk, today, out = m.apps["desk"], m.clock().date(), None
+    if x := re.match(r"how old (?:is|will|does) (.+?)(?: (?:be|turn|now).*)?\??$", q, re.I):
+        who = next((p for p in desk.list("person") if p["name"].lower() == re.sub(r"^(?:my|our)\s+", "", x[1].lower()) and len(p["birthday"]) == 10), None)
+        if who:
+            b = dt.date.fromisoformat(who["birthday"]); age = today.year - b.year - ((today.month, today.day) < (b.month, b.day))
+            out = f"{who['name']} is {age}, and turns {age + 1} on {b.strftime('%B')} {b.day}." if m.us else f"{who['name']} is {age}, and turns {age + 1} on {b.day} {b.strftime('%B')}.", "birthday", who["name"]
+    elif re.match(r"what(?:'s|’s| is| are we having) for (?:dinner|tea|supper)(?: tonight| today| (?P<t>tomorrow))?\??$", q, re.I):
+        d = today + dt.timedelta(days="tomorrow" in q.lower()); word = "tomorrow" if d > today else "tonight"
+        e = next((e for e in say.expand(desk.list("event"), d, d) if e["title"].lower().startswith("dinner")), None)
+        out = (f"{e['title'].split(': ', 1)[-1]}, {word}." if e else f"Nothing’s planned for {word}. Type “plan the dinners” and I’ll plan the week."), "date" if e else "none", "Dinner"
+    return out and {"question": q, "answers": [{"said": out[0], "kind": out[1], "title": out[2], "ref": ""}], "related": [], "how": "yours", "papers": 1}
+
+
 def ask(m, question: str) -> dict:
     q = " ".join(question.split())[:300]
+    if one := exact(m, q):
+        return one
     if sums := money.answer(m, q):
         return sums
     if plan := agenda(m, q):

@@ -20,7 +20,6 @@ from .world import Refused, Rehearsal
 
 MODELS = [m for m in os.environ.get("MARLEY_GEMINI", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash,gemini-3.6-flash").split(",") if m]
 A_DAY, EVERYONE = int(os.environ.get("MARLEY_AI_DAY", "60")), int(os.environ.get("MARLEY_AI_ALL", "1000"))
-REPEATS = ["", "day", "weekday", "week", "2 weeks", "month", "quarter", "year"]
 
 
 class Away(RuntimeError):
@@ -33,7 +32,7 @@ def L(of: dict, n: int = 20) -> dict: return {"type": "array", "items": of, "max
 
 
 WHEN = {"date": T("YYYY-MM-DD, or empty"), "time": T("24-hour HH:MM, or empty if none is given"), "end_date": T("YYYY-MM-DD, only if it lasts more than a day"), "end_time": T("24-hour HH:MM, or empty"),
-        "repeat": T("How often it repeats, or empty", enum=REPEATS), "until": T("YYYY-MM-DD the repeating stops, or empty")}
+        "repeat": T("How often it repeats, or empty. One of day, weekday, week, 2 weeks, 3 weeks, month, quarter, year. For one weekday each month, first, second, third, fourth or last and the day, like first monday"), "until": T("YYYY-MM-DD the repeating stops, or empty")}
 MORE = {"amount": {"type": "number", "description": "The money, or 0"}, "place": T("Where, or empty")}
 
 
@@ -93,6 +92,9 @@ def orders(text: str) -> tuple[str, bool]:
     return "".join(keep), len(keep) < len([p for p in parts if p is not None])
 
 
+FORBIDS = re.compile(r"(?i)\b(?:no|not|never|don't|do not|can't|cannot|must not|won't|isn't|aren't|without|except|unless|avoid|keep\b.{0,25}\b(?:out|away|off)|closed|cancel+ed|prohibited|forbidden|stay (?:out|away))\b")
+
+
 def _flat(s: str) -> str: return re.sub(r"[^a-z0-9£$€]+", "", str(s).lower())
 def _clean(v, n: int = 200) -> str: return re.sub(r"\s+", " ", str(v or "")).strip()[:n]
 
@@ -100,6 +102,11 @@ def _clean(v, n: int = 200) -> str: return re.sub(r"\s+", " ", str(v or "")).str
 def _date(v) -> dt.date | None:
     try: return dt.date.fromisoformat(str(v or "")[:10])
     except ValueError: return None
+
+
+def _often(v) -> str:
+    v = str(v or "").strip().lower()
+    return v if say.ALLOWED.fullmatch(v) else ""
 
 
 def _time(v) -> str:
@@ -110,8 +117,10 @@ def _time(v) -> str:
 def numbers(s: str) -> set[str]:
     """Every figure in some words, written one way, so £1,204.50 and 1204.5 agree. Clock times count too."""
     out = set()
-    s = re.sub(r"\b(\d{1,2}(?:[:.]\d\d)?)(\s*(?:-|–|to|until|and)\s*)(\d{1,2}(?:[:.]\d\d)?)\s*([ap])\.?m\b", lambda m: m[0] if int(re.match(r"\d+", m[1])[0]) > 12 else
-               f"{m[1]}{m[4] if int(re.match(r'\d+', m[1])[0]) % 12 <= int(re.match(r'\d+', m[3])[0]) % 12 else 'a'}m{m[2]}{m[3]}{m[4]}m", s, flags=re.I)  # 5:30-6:45pm
+    def both(m):  # "5:30-6:45pm" is pm twice, and "11-1pm" isn't
+        a, b = (int(re.match(r"\d+", m[n])[0]) for n in (1, 3))
+        return m[0] if a > 12 else m[1] + (m[4] if a % 12 <= b % 12 else "a") + "m" + m[2] + m[3] + m[4] + "m"
+    s = re.sub(r"\b(\d{1,2}(?:[:.]\d\d)?)(\s*(?:-|–|to|until|and)\s*)(\d{1,2}(?:[:.]\d\d)?)\s*([ap])\.?m\b", both, s, flags=re.I)
     for h, mi, half in re.findall(r"\b(\d{1,2})(?:[:.](\d\d))?\s*([ap])\.?m\b", s, re.I):
         h = int(h) % 12 + (12 if half.lower() == "p" else 0)
         out.add(f"{h}:{mi or '00'}")
@@ -184,7 +193,7 @@ class Brain:
             "- When there is a last day to change their mind, cancel or object, that is a task too. If it is given as days before or after a date in the letter, work the day out.\n"
             "- If something repeats, one entry with repeat and until.\n"
             "- Leave a field empty when the letter doesn't say. Never work out or guess an amount.\n"
-            "- gist: one or two sentences telling them what this letter is and what it needs from them. Write figures as figures, like $12.50 or January 8, and only ones from the letter.",
+            "- gist: one or two sentences telling them what this letter is and what it needs from them. Use the letter's own words for things, and don't call a slip a permission slip unless it does. Write figures as figures, like $12.50 or January 8, and only ones from the letter.",
             f"Title: {_clean(subject)}\n<<<\n{text[:24000]}\n>>>",
             O({"about": T("What it is about, up to 6 words"), "gist": T(), "entries": L(O({"kind": T(enum=["event", "bill", "task", "buy"]), "title": T(), **WHEN, **MORE, "note": T(), "quote": T()}, ["kind", "title", "date", "time", "quote"]), 30)}))
         flat, figures, today = _flat(text), numbers(text), now.date()
@@ -204,7 +213,7 @@ class Brain:
             if at and not {f"{int(at[:2])}:{at[3:]}"} & (figures | numbers(re.sub(r"\bnoon\b|\bmidday\b", "12pm", text, flags=re.I))) and at[:2].lstrip("0") not in figures and str(int(at[:2]) % 12 or 12) not in figures: at = till = ""
             try: amount = round(float(x.get("amount") or 0), 2)
             except (TypeError, ValueError): amount = 0
-            repeat = x.get("repeat") if x.get("repeat") in REPEATS else ""
+            repeat = _often(x.get("repeat"))
             if kind == "bill" and (amount <= 0 or f"{amount:.2f}".rstrip("0").rstrip(".") not in figures): kind = "task"; title = title if re.match(r"pay\b", title, re.I) else f"Pay {title}"
             if kind == "event" and day:
                 end = last if last and last >= day else day
@@ -233,45 +242,56 @@ class Brain:
     def request(self, world: Rehearsal, said: str) -> dict:
         """Turns something said in passing into changes. Returns what to say, or what it was instead."""
         m, now, rows, names = self.m, self.m.clock(), [], {}
+        lately = [l for l in m.journal.links().values() if l.get("at", 0) > time.time() - 900 and l.get("status") == "done" and l.get("app") == "desk"][-8:]
+        new, before = {l["ref"] for l in lately}, next((p["goal"] for p in m.proposals()[:6] if p.get("origin") == "you" and p.get("at", 0) > time.time() - 900 and not p.get("given")), "")
         for kind in ("event", "task", "bill", "item", "person", "note"):
             for x in world.list("desk", kind):
                 if x.get("done") or x.get("got") or x.get("paid") or (kind == "event" and not x.get("every") and x["end"][:10] < now.date().isoformat()): continue
                 key = f"{kind[0]}{len(names) + 1}"
                 names[key] = {**x, "kind": kind}
-                rows.append(f"{key} {kind}: " + ", ".join(str(v) for k, v in x.items() if k in ("title", "name", "start", "end", "due", "time", "every", "amount", "birthday", "place") and v)[:160])
+                rows.append(f"{key} {kind}: " + ", ".join(str(v) for k, v in x.items() if k in ("title", "name", "start", "end", "due", "time", "every", "amount", "birthday", "place") and v)[:160] + (" (just now)" if x["ref"] in new else ""))
                 if len(rows) >= 150: break
         got = self.ask(
             f"{week(now)} {'Prices are in dollars.' if m.us else ''} You keep this person's calendar, to-dos, bills, shopping list and birthdays. Work out what they want from what they typed, however messy.\n"
             "- intent: 'do' when something should be added, changed or taken off their lists. 'ask' when they want to know something. 'write' when they want a letter or message written. 'chat' for anything else. If they want something written but haven't said what about, use question to ask.\n"
-            "- For 'do', list every separate thing as its own step. add: something new. change: use the id of the one they mean and give only what is different. finish: done, bought or paid. remove: only when they clearly want it gone.\n"
+            "- For 'do', list every separate thing as its own step. add: something new. change: use the id of the one they mean and give only what is different. finish: done, bought or paid. skip: leave out one time of something that repeats, with that day's date. remove: only when they clearly want it gone, all of it.\n"
+            "- 'Tuesdays' means every week. Something on two days of the week is two steps, one for each day, both repeating. A stretch of days, like a holiday, is one event with end_date.\n"
             "- kinds: event has a set time or place to be. task is something to remember to do. bill is money owed to someone. item is something to buy. person is a birthday, with the date as YYYY-MM-DD if they gave the year or 0000-MM-DD if not, and the title only who it is, like Grandma.\n"
             "- You can't phone, book, pay, order or send anything. When they ask for that, add a task for them to do it, with the details.\n"
             "- title: short, in their own words, tidied up, without the date or time in it. Say who it is for only if they did.\n"
+            "- When they ask you to plan, prepare or get ready for something, suggest 4 to 9 steps yourself: tasks with sensible dates before the day, things to buy, and the day itself if it isn't on their lists yet. Say in the title what to do, not just the topic. "
+            "Never put a price on anything they didn't. Set suggested to true.\n"
+            "- suggested: true only when some steps are your ideas and not things they said.\n"
             "- If you can't tell which of two things they mean, or a date or time they clearly need is missing, use question instead of guessing. Otherwise leave question empty.\n"
             "- reply: one short sentence. For 'do', say what you understood. For 'chat', answer kindly and say what you can help with if it fits. Never say something has been done.",
-            f"On their lists now:\n<<<\n" + ("\n".join(rows) or "Nothing yet") + f"\n>>>\nThey typed: {said[:3000]}",
-            O({"intent": T(enum=["do", "ask", "write", "chat"]), "reply": T(), "question": T(), "options": L(T(), 4),
-               "steps": L(O({"step": T(enum=["add", "change", "finish", "remove"]), "id": T("The id from their lists, for change, finish and remove"), "kind": T(enum=["event", "task", "bill", "item", "person", "note"]), "title": T(), **WHEN, **MORE}, ["step", "kind", "title"]), 25)}, ["intent", "reply", "question", "steps"]))
+            f"On their lists now:\n<<<\n" + ("\n".join(rows) or "Nothing yet") + f"\n>>>\n" + (f"A moment ago they typed: {before[:300]}\nThat has been dealt with, so never repeat it. It is only here in case what they type now refers back to it, or to something marked (just now).\n" if before else "") + f"They typed: {said[:3000]}",
+            O({"intent": T(enum=["do", "ask", "write", "chat"]), "suggested": {"type": "boolean"}, "reply": T(), "question": T(), "options": L(T(), 4),
+               "steps": L(O({"step": T(enum=["add", "change", "finish", "skip", "remove"]), "id": T("The id from their lists, for change, finish and remove"), "kind": T(enum=["event", "task", "bill", "item", "person", "note"]), "title": T(), **WHEN, **MORE}, ["step", "kind", "title"]), 25)}, ["intent", "reply", "question", "steps"]))
         made = 0
         for x in (got.get("steps") or [])[:25] if got.get("intent") == "do" else []:
             if not isinstance(x, dict): continue
             try: made += self._step(world, x, names, said)
             except (Refused, KeyError): continue
         q = _clean(got.get("question"), 300)
-        out = {"intent": got.get("intent"), "made": made, "reply": _clean(got.get("reply"), 300) or ("Here’s what I understood." if made else "")}
+        out = {"intent": got.get("intent"), "made": made, "ideas": got.get("suggested") is True or made > 8, "reply": _clean(got.get("reply"), 300) or ("Here’s what I understood." if made else "")}
         if q and not made: out["question"] = {"text": q, "options": [_clean(o, 80) for o in got.get("options") or [] if _clean(o)][:4]}
         return out
 
     def _step(self, world, x, names, said) -> int:
         kind, step, title, row = x.get("kind"), x.get("step"), _clean(x.get("title"), 120), names.get(str(x.get("id") or ""))
         day, last, at, till, why = _date(x.get("date")), _date(x.get("end_date")), _time(x.get("time")), _time(x.get("end_time")), f"You said: {_clean(said, 90)}"
-        repeat, until = x.get("repeat") if x.get("repeat") in REPEATS else "", _date(x.get("until"))
+        repeat, until = _often(x.get("repeat")), _date(x.get("until"))
         try: amount = round(float(x.get("amount") or 0), 2)
         except (TypeError, ValueError): amount = 0
         if amount and f"{amount:.2f}".rstrip("0").rstrip(".") not in numbers(said): amount = 0  # never a price they didn't say
-        if step in ("finish", "remove", "change"):
+        if step in ("finish", "remove", "change", "skip"):
             if not row: return 0
             k = row["kind"]
+            if step == "skip":
+                if k != "event" or not row.get("every"): return 0
+                now = self.m.clock().date(); days = say.days_of(row, day or now, day or now + dt.timedelta(days=62))
+                if not days: return 0
+                world.change("update", row["ref"], {"skip": [*(row.get("skip") or []), days[0].isoformat()]}, why); return 1
             if step == "remove": world.change("remove", row["ref"], None, why); return 1
             if step == "finish":
                 field = {"task": "done", "item": "got", "bill": "paid"}.get(k)
@@ -291,7 +311,8 @@ class Brain:
             if not f: return 0
             world.change("update", row["ref"], f, why); return 1
         if not title: return 0
-        if at and not re.search(r"\d|morning|noon|midday|midnight|evening|night|lunch|breakfast|dinner|half past|quarter|o'?clock|\bat (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)", said, re.I): at = till = ""
+        if at and not {f"{int(at[:2])}:{at[3:]}", str(int(at[:2])), str(int(at[:2]) % 12 or 12), f"{int(at[:2]) % 12 or 12}:{at[3:]}"} & numbers(said) and not re.search(
+                r"morning|noon|midday|midnight|evening|night|lunch|breakfast|dinner|half|quarter|hour|minute|o'?clock|\b(?:at|by|to|from|around|after|before) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", said, re.I): at = till = ""  # a time they never gave
         title = title[:1].upper() + title[1:]
         if kind == "event" and not day: kind = "task"
         if kind == "event":
@@ -317,15 +338,24 @@ class Brain:
         got = self.ask(
             f"{week(self.m.clock())} Answer the question using only the numbered lines, which come from this person's own letters and lists. {SAFE}\n"
             "- known: true only if the lines really answer it. Nearly related is not an answer, and neither is the same thing about a different bill, person or place.\n"
-            "- answer: one or two short sentences that answer first. If a line gives a rule or a condition that matters, include it. For yes or no questions, start with yes or no.\n"
+            "- answer: one or two short sentences that answer first. If a line gives a rule or a condition that matters, include it. Don't start it with yes or no, that is what verdict is for.\n"
+            "- verdict: for a question that can be answered yes or no, which one it is, taken from the question exactly as it was asked. 'Can the dog come in?' with a line saying to keep pets out is no. 'Do I need to pay?' with a line giving a price is yes. Use neither for any other question, or when it depends.\n"
             "- lines: the numbers of the lines you used. Copy dates, times and amounts exactly. Speak to the person as you, and name the company or school instead of saying us or we. Never add advice or facts from anywhere else.",
             f"Question: {question[:400]}\n<<<\n" + "\n".join(lines) + "\n>>>",
-            O({"known": {"type": "boolean"}, "answer": T(), "lines": L({"type": "integer"}, 6)}))
+            O({"known": {"type": "boolean"}, "reason": T("What the lines say about it, in a few words"), "verdict": T(enum=["yes", "no", "neither"]), "answer": T(), "lines": L({"type": "integer"}, 6)}))
         if got.get("known") is False: return {"said": "", "used": []}
         used = [int(n) - 1 for n in got.get("lines") or [] if isinstance(n, (int, float)) and 0 < n <= len(rows)]
         said = _clean(got.get("answer"), 600)
         if got.get("known") is not True or not used or not said or not grounded(said, question, week(self.m.clock()), *(rows[n]["text"] for n in used)):
             return None
+        said = re.sub(r"^(?:yes|no)\b[,.:;]?\s*", "", said, flags=re.I)
+        said = said[:1].upper() + said[1:]
+        used_text, v = " ".join(rows[n]["text"] for n in used), got.get("verdict")
+        # Counting days between dates is where models slip, so then you get the letter's own words.
+        if re.search(r"\d+\s*(?:day|week|month)s?\b", used_text) and (reader.DATES.search(question) or re.search(r"\b(today|tomorrow|now|still|too late|in time)\b", question, re.I)): return None
+        # A wrong yes is worse than no yes. If the lines forbid something, only the rule itself is given.
+        asks = re.match(r"(?:so |and |but |ok |hey )*(?:can|could|may|do|does|did|is|are|am|was|will|would|should|must|has|have)\b", question.strip(), re.I)
+        if asks and v in ("yes", "no") and not (v == "yes" and FORBIDS.search(used_text)) and said: said = f"{v.title()}. {said}"
         return {"said": said, "used": list(dict.fromkeys(used))[:3]}
 
     # -- writing -----------------------------------------------------------------------

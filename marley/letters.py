@@ -66,7 +66,8 @@ def draft(m, kind: str, about: str) -> dict:
         extra = next((a["said"] for a in got if a["kind"] == "paper" and re.search(r"cancel|notice", a["said"], re.I)), "")
     elif kind == "refund":
         subject = f"Refund for {about}"
-        body = f"I bought {re.sub(r"^(?:my|our)\\b", "the", about) if re.match(r"(?:my|our|the|a|an|some) ", about) else "the " + about} on [date] and I'd like a refund, because [what went wrong].{quote}\n\nPlease let me know how you'd like it returned, and when the money will be back with me."
+        thing = re.sub(r"^(?:my|our)\b", "the", about) if re.match(r"(?:my|our|the|a|an|some) ", about) else f"the {about}"
+        body = f"I bought {thing} on [date] and I'd like a refund, because [what went wrong].{quote}\n\nPlease let me know how you'd like it returned, and when the money will be back with me."
     elif kind == "repair":
         about = re.sub(r"\s+to (?:my|our|the) landlord$", "", about, flags=re.I)
         subject = f"Repair needed: {about}"

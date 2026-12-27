@@ -27,7 +27,7 @@ STOP = set("a an the to of in on for and or is it this that with set add drop ch
 def words(text: str) -> list[str]:
     out = []
     for w in re.findall(r"[a-z0-9]+", text.lower()):
-        if w not in STOP:
+        if w not in STOP and len(w) > 1:
             out.append(re.sub(r"(ing|ed|es|s)$", "", w) if len(w) > 4 else w)
     return out
 

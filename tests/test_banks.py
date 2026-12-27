@@ -30,3 +30,9 @@ def test_a_bank_file(name):
     assert len(rows) == len(want), rows
     for k, v in want.items(): assert any(k in n and a == v for n, a in rows), (k, v, rows)
     assert symbol == {"monzo": "£", "german": "€", "paypal": "$", "ofx": "$", "apple_card": ""}.get(name, "")
+
+def test_filling_up_every_week_is_not_a_subscription(tmp_path):
+    from marley.core import Marley
+    m = Marley(tmp_path / "s", connected={}); m.clock = lambda: NOW
+    rows = "Date,Description,Amount\n" + "".join(f"{NOW.date() - dt.timedelta(days=7 * n + 1)},RIVERSIDE GAS STATION,-{40 + n}.10\n{NOW.date() - dt.timedelta(days=30 * n + 2)},CITY GAS AND ELECTRIC,-{80 + n}.00\n" for n in range(5))
+    p = m.give("a.csv", rows); assert [c["fields"]["title"] for c in p["changes"]] == ["City Gas And Electric"] and "went from" not in p["said"]

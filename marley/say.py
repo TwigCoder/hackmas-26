@@ -24,11 +24,17 @@ def clock(hhmm: str) -> str:
 # Kept as "day", "3 days", "week", "2 weeks", "month", "year" or "weekday".
 EVERY = re.compile(r"\b(?:(?P<adv>daily|weekly|fortnightly|biweekly|monthly|yearly|annually)|every\s+(?:(?P<other>other|second)\s+|(?P<n>\d{1,2})\s+)?(?P<unit>weekday|day|night|morning|evening|week|fortnight|month|year|" + "|".join(DAYS) + r")s?)\b", re.I)
 ADV = {"daily": "day", "weekly": "week", "fortnightly": "2 weeks", "biweekly": "2 weeks", "monthly": "month", "yearly": "year", "annually": "year"}
-ALLOWED = re.compile(r"(?:weekday|day|week|month|quarter|year|(?:[2-9]|[1-9]\d) (?:days|weeks|months))?")
+NTH = {"first": 1, "second": 2, "third": 3, "fourth": 4, "last": -1}  # "first monday" is monthly
+WHICH = re.compile(r"\b(?:every\s+)?(first|1st|second|2nd|third|3rd|fourth|4th|last)\s+(" + "|".join(DAYS) + r")s?\s+(?:of|in)\s+(?:every|each|the)\s+month\b|\bevery\s+(first|1st|third|3rd|fourth|4th|last)\s+(" + "|".join(DAYS) + r")\b", re.I)
+ALLOWED = re.compile(r"(?:(?:first|second|third|fourth|last) (?:" + "|".join(DAYS) + r")|weekday|day|week|month|quarter|year|(?:[2-9]|[1-9]\d) (?:days|weeks|months))?")
 
 
 def repeats(text: str, today: dt.date) -> tuple[str, str, dt.date | None, str] | None:
     """(what is left, how often, first day or None, a time of day it implies)"""
+    if m := WHICH.search(text):
+        n, d = (m[1] or m[3]).lower(), (m[2] or m[4]).lower()
+        every = f"{ {'1st': 'first', '2nd': 'second', '3rd': 'third', '4th': 'fourth'}.get(n, n)} {d}"
+        return " ".join((text[:m.start()] + " " + text[m.end():]).split()), every, following(today - dt.timedelta(days=1), every), ""
     m = EVERY.search(text)
     if not m:
         return None
@@ -51,6 +57,13 @@ def following(d: dt.date, every: str, of: int | None = None) -> dt.date:
         d += dt.timedelta(days=1)
         while d.weekday() > 4: d += dt.timedelta(days=1)
         return d
+    if every.split()[0] in NTH:
+        n, w, first = NTH[every.split()[0]], DAYS.index(every.split()[1]), d.replace(day=1)
+        while True:
+            end = calendar.monthrange(first.year, first.month)[1]
+            days = [x for x in range(1, end + 1) if first.replace(day=x).weekday() == w]
+            if (hit := first.replace(day=days[n - 1] if n > 0 else days[-1])) > d: return hit
+            first = first.replace(day=end) + dt.timedelta(days=1)
     n, unit = (int(every.split()[0]), every.split()[1].rstrip("s")) if " " in every else (1, every)
     if unit in ("day", "week"):
         return d + dt.timedelta(days=n * (7 if unit == "week" else 1))
@@ -69,6 +82,7 @@ def next_due(due: str, every: str, today: dt.date) -> str:
 
 
 def how_often(every: str) -> str:
+    if every.split(" ")[0] in NTH: return f"every {every.split()[0]} {every.split()[1].title()} of the month"
     return f"every {every}" if every else ""
 
 
@@ -79,7 +93,7 @@ def days_of(e: dict, a: dt.date, b: dt.date) -> list[dt.date]:
     span, every = last - first, e.get("every", "")
     if not every: return [first] if first <= b and last >= a else []
     end, skip, out, d = min(b, dt.date.fromisoformat(e["until"])) if e.get("until") else b, set(e.get("skip") or []), [], first
-    n, unit = (int(every.split()[0]), every.split()[1].rstrip("s")) if " " in every else (1, every)
+    n, unit = (int(every.split()[0]), every.split()[1].rstrip("s")) if every[:1].isdigit() else (1, every)
     if unit in ("day", "week") and a - span > first:  # straight to about now
         step = n * (7 if unit == "week" else 1); d = first + dt.timedelta(days=(a - span - first).days // step * step)
     for _ in range(5000):
@@ -120,11 +134,12 @@ def told(changes: list[dict], us: bool) -> str:
     for c in changes:
         f, b, x = c["fields"], c.get("before") or {}, c.get("after") or {}
         name = b.get("title") or b.get("name") or f.get("title") or f.get("name") or ""
-        when = lambda e: f"{day(e['start'][:10], us)}{'' if e.get('allday') else ' at ' + clock(e['start'][11:])}"
+        when = lambda e: f"{day(e['start'][:10], us)}{'' if e.get('allday') else ' at ' + clock(e['start'][11:])}{' to ' + day(e['end'][:10], us) if e['end'][:10] > e['start'][:10] else ''}{', until ' + day(e['until'], us) if e.get('until') else ''}"
         if c["op"] == "create" and c["kind"] == "item": continue
         if c["op"] == "create" and c["kind"] == "event": out.append(f"{name}, {how_often(f['every']) + ' from ' if f.get('every') else ''}{when(f)}")
         elif c["op"] == "create" and c["kind"] == "person": out.append(f"{name}'s birthday, {day('2028-' + f['birthday'][-5:], us).split(' ', 1)[1]}")
         elif c["op"] == "create": out.append(name + (f", {how_often(f['every'])}" if f.get("every") else "") + (f", {day(f['due'], us)}" if f.get("due") else "") + (f" at {clock(f['time'])}" if f.get("time") else ""))
+        elif "skip" in f: out.append(f"No {name[:1].lower() + name[1:]} on {day(f['skip'][-1], us)}")
         elif "start" in f: out.append(f"{name} is now {when(x)}")
         elif any(f.get(k) for k in ("done", "got", "paid")): out.append(f"{name} is {'paid' if f.get('paid') else 'done' if f.get('done') else 'off the list'}")
         else: out.append(f"Changed {name}")

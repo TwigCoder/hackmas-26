@@ -419,3 +419,5 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 .steps{margin:0;padding-left:22px}.steps li{margin:0 0 8px}.steps .btn{margin:4px 0 0 -22px}
 .f[hidden]{display:none}#paperList small{display:block;color:var(--soft)}
 #scanGist{padding:0 24px}
+
+@media(max-width:760px){#scanGist{padding:0 16px}#toast{width:calc(100vw - 32px);justify-content:space-between}}

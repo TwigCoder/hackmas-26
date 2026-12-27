@@ -8,6 +8,7 @@ Two modes, and they never mix:
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import hmac
 import json
@@ -374,7 +375,9 @@ def handler(room):
             self.wfile.write(body)
 
         def json(self, status: int, value):
-            self.send(status, json.dumps(value).encode())
+            body = json.dumps(value).encode()
+            small = len(body) > 2000 and "gzip" in (self.headers.get("Accept-Encoding") or "")
+            self.send(status, gzip.compress(body, 3) if small else body, zipped=small)
 
         def api(self, method: str, path: str):
             try:

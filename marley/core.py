@@ -35,7 +35,7 @@ MCP_PATHS = {"tavily_mcp": ("tavily", "Tavily", "/mcp")}
 
 
 # More than one thing said at once, or a long way of saying it. The model reads these first.
-PLAIN = re.compile(r"(?:to-?do:|spent |i spent |buy |add [\w ]+ to (?:the |my )?(?:shopping|list)|hi\b|hello\b|hey\b|thanks?\b|thank you\b|help\b)", re.I)
+PLAIN = re.compile(r"(?:to-?do:|spent |i spent |buy |add [\w ]+ to (?:the |my )?(?:shopping|list)|hi\b|hello\b|hey\b|thanks?\b|thank you\b|help$)", re.I)
 LONG = re.compile(r"(?s).{75,}|\n|\balso\b|\boh and\b|[.;!]\s+\w", re.I)
 
 
@@ -156,21 +156,21 @@ class Marley:
         else:
             # With a model connected, only the simplest requests skip it.
             simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
+            asks = not recipe and origin == "you" and self.brain.on and re.match(r"(?:please\s+|can you\s+|help me\s+)*(?:write|draft|compose)\s+(?:an?|to|my|the|something)\b", typed, re.I)
+            if asks and not letters.match(typed) and (d := letters.free(self, typed)):
+                return {"id": "", "status": "draft", "goal": goal, "changes": [], "draft": d}
             hint, away = None, False
             if not recipe and not self.model and origin == "you" and self.brain.on and not self._match(goal) and (LONG.search(typed) or not PLAIN.match(typed)) and not (letters.match(typed) and len(typed) < 60):
                 if (hint := self._think(world, typed)) and hint.get("status"): return hint
                 away = not hint and bool(LONG.search(typed))
                 simple = not hint
-            asks = not recipe and origin == "you" and self.brain.on and re.match(r"(?:please\s+|can you\s+|help me\s+)*(?:write|draft|compose)\s+(?:an?|to|my|the|something)\b", typed, re.I)
             said = hint["reply"] if hint else plain.understand(typed, world, self.clock(), self.us) or "" if simple and not asks else ""
             r = None if said else self.recipe(recipe) if recipe else self._match(goal)
-            if not said and not recipe and origin == "you" and asks and not letters.match(typed) and (d := letters.free(self, typed)):
-                return {"id": "", "status": "draft", "goal": goal, "changes": [], "draft": d}
             if not said and not recipe and origin == "you" and not self.model and (hit := letters.match(typed)):
                 return {"id": "", "status": "draft", "goal": goal, "changes": [], "draft": letters.draft(self, *hit)}
             if hint:
-                clear = not hint.get("question") and len(world.changes) <= 6 and all(c["op"] != "remove" for c in world.changes)
-                said = say.told(world.changes, self.us) if clear else "" if hint.get("question") else "Here’s what I understood. Have a look before I change anything."
+                clear = not hint.get("question") and not hint.get("ideas") and len(world.changes) <= 8 and all(c["op"] != "remove" for c in world.changes)
+                said = say.told(world.changes, self.us) if clear else "" if hint.get("question") else "Here’s a plan. Untick anything you don’t need." if hint.get("ideas") else "Here’s what I understood. Have a look before I change anything."
                 extra = {"plain": True, "guess": not clear, "ai": True, **({"question": hint["question"]} if hint.get("question") else {})}
             elif said:
                 extra = {"plain": True, **({"guess": True} if away else {})}
@@ -456,6 +456,8 @@ class Marley:
                     fields, ticked = {"due": say.next_due(now["due"], now["every"], self.clock().date())}, flag == "paid"
             w.change(op, target, fields, "You did this")
             if now and target.startswith("desk:bill/") and (fields == {"paid": True} or ticked): money.paid(w, {**now, 'ref': target}, self.clock().date())
+            if not w.changes:  # someone else in the house got there first
+                return {"status": "done", "link": "", "links": [], "next": None}
             all_ = self.live.commit(w.changes, "you", goal)
             out = all_[0]
             if out["status"] != "done":

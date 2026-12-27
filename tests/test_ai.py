@@ -143,3 +143,27 @@ def test_an_empty_errand_asks_what_to_say(home):
 def test_a_time_nobody_said_is_dropped(home):
     home.use({"intent": "do", "reply": "", "question": "", "steps": [step(title="Take out the trash", date="2026-12-29", time="08:00", repeat="2 weeks")]})
     assert home.propose(goal="the trash goes out every other tuesday")["changes"][0]["fields"]["time"] == ""
+
+def test_it_knows_what_you_just_did(home):
+    home.use({"intent": "do", "reply": "", "question": "", "steps": [step(kind="event", title="Vet", date="2026-12-29", time="15:00")]})
+    p = home.propose(goal="the vet is tuesday at 3 for biscuit"); home.commit(p["id"], [0], p["seal"])
+    home.use({"intent": "do", "reply": "", "question": "", "steps": [step(step="change", id="e1", kind="event", title="Vet", time="16:00")]})
+    p = home.propose(goal="actually make it 4"); asked = home.brain.engine.http.asked[0][1]["contents"][0]["parts"][0]["text"]
+    assert "(just now)" in asked and "the vet is tuesday at 3" in asked.lower() and p["changes"][0]["fields"]["start"] == "2026-12-29 16:00"
+
+def test_a_plan_waits_to_be_looked_at(home):
+    home.use({"intent": "do", "suggested": True, "reply": "", "question": "", "steps": [step(title="Send invitations", date="2027-01-02"), step(kind="item", title="Candles")]})
+    p = home.propose(goal="help me plan mia's birthday party on the 14th"); assert not p["sure"] and "plan" in p["said"] and len(p["changes"]) == 2
+
+def test_a_start_time_nobody_gave(home):
+    home.use({"intent": "do", "reply": "", "question": "", "steps": [step(kind="event", title="Party", date="2027-01-16", time="14:00")]})
+    assert home.propose(goal="help me plan a party on jan 16 for 10 kids")["changes"][0]["fields"]["allday"] is True
+    assert home.propose(goal="party on jan 16 at 2 for 10 kids please")["changes"][0]["fields"]["start"] == "2027-01-16 14:00"
+
+@pytest.mark.parametrize("verdict,line,want", [("yes", "Please keep pets out of the kitchen while our technician works.", "Keep pets"), ("no", "Please keep pets out of the kitchen while our technician works.", "No. Keep pets"), ("yes", "Students need a bagged lunch.", "Yes. Keep pets"), ("neither", "Students need a bagged lunch.", "Keep pets")])
+def test_a_wrong_yes_is_never_said(home, verdict, line, want):
+    home.use({"known": True, "verdict": verdict, "answer": "Yes, keep pets out.", "lines": [1]}); assert home.brain.answer("Can the dog be in the kitchen?", [{"text": line}])["said"].startswith(want)
+
+def test_counting_days_is_left_to_the_letter(home):
+    home.use({"known": True, "verdict": "yes", "answer": "You can still cancel.", "lines": [1]}); rows = [{"text": "You must contact us at least 14 days before the renewal date."}]
+    assert home.brain.answer("can I still cancel on february 1?", rows) is None and home.brain.answer("how do I cancel?", rows)["said"] == "You can still cancel."

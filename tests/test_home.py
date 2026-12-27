@@ -384,3 +384,6 @@ def test_a_clear_request_needs_no_second_yes(bare):
     for guess in ("picnic saturday", "book flights for vacation"): assert not bare.propose(goal=guess)["sure"], guess
     bare.apps["desk"].create("task", {"title": "Call Mom"}, "t1"); assert not bare.propose(goal="delete call mom")["sure"]
     g = bare.give("Pasted", text="Dear all\nSports day is on Tuesday 12 January 2027 at 10am.\nThanks"); assert not g.get("sure")
+
+def test_two_people_tick_the_same_thing(bare):
+    r = bare.apps["desk"].create("item", {"title": "Milk"}, "k"); bare.do("update", r, {"got": True}); again = bare.do("update", r, {"got": True}); assert again["status"] == "done" and again["links"] == []

@@ -91,7 +91,7 @@ async function act(name, fn) {
   if (look) { const f = look; look = null; f(); }
 }
 const bring = id => { go('today'); look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
-const ask = (body, label) => act(label || 'ask', async () => outcome(await api('propose', body)));
+const ask = (body, label) => /^undo(?: (?:that|it|this|the last (?:one|thing|change)))?[.!]?$/i.test(body.goal || '') ? undoLast() : act(label || 'ask', async () => outcome(await api('propose', body)));
 async function outcome(p) {
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
   if (p.status === 'ask') { found = await api('ask', { question: p.goal }); return void (look = () => scrollTo(0, 0)); }
@@ -122,7 +122,7 @@ const cash = b => `${b.currency || ''}${Number(b.amount || 0).toLocaleString([],
 const clock = t => { const [h, m] = t.split(':').map(Number); return h === 12 && !m ? 'noon' : `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
 const longDay = iso => { const d = dayName(iso); return /^(Today|Tomorrow|Overdue)$/.test(d) ? d : new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== String(now().getFullYear()) && (new Date(iso.slice(0, 10)) - now()) / 864e5 > 200 ? { year: 'numeric' } : {}) }); };
 const hour = clock, hours = e => e.allday ? '' : `, ${clock(e.start.slice(11))} to ${clock(e.end.slice(11))}`;
-const often = e => e ? (REPEATS.find(r => r[0] === e) || [0, `Every ${e}`])[1].toLowerCase() : '';
+const often = e => /^(first|second|third|fourth|last) /.test(e || '') ? `every ${e.replace(/ (\w)/, (_, c) => ' ' + c.toUpperCase())} of the month` : e ? (REPEATS.find(r => r[0] === e) || [0, `Every ${e}`])[1].toLowerCase() : '';
 const monthDay = b => new Date(`2028-${b.slice(-5)}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'long' });
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString([], { month: 'long' }));
 const dayPick = (v, name) => el('select', { 'aria-label': `${name}, day` }, el('option', { value: '' }, 'Day'), Array.from({ length: 31 }, (_, i) => { const d = String(i + 1).padStart(2, '0'); return el('option', { value: d, selected: v === d }, String(i + 1)); }));
@@ -134,7 +134,7 @@ function fieldset(kind, v = {}, only) {
   const rows = FIELDS[kind].map(([f, label, type]) => {
     const id = `f-${kind}-${f}-${Math.random().toString(36).slice(2, 6)}`; let i;
     if (type === 'long') { i = el('textarea', { id, rows: '3' }); i.value = got[f] || ''; }
-    else if (type === 'repeat') { const known = REPEATS.some(r => r[0] === (got[f] || '')); i = el('select', { id }, [...REPEATS, ...(known ? [] : [[got[f], `Every ${got[f]}`]])].map(([x, t]) => el('option', { value: x, selected: x === (got[f] || '') }, t))); }
+    else if (type === 'repeat') { const known = REPEATS.some(r => r[0] === (got[f] || '')); i = el('select', { id }, [...REPEATS, ...(known ? [] : [[got[f], cap(often(got[f]))]])].map(([x, t]) => el('option', { value: x, selected: x === (got[f] || '') }, t))); }
     else if (type === 'group') i = el('select', { id }, S.money.groups.filter(g => g !== 'Not spending').map(g => el('option', { value: g, selected: g === (got[f] || 'Other') }, g)));
     else if (type === 'birthday') { const [m, d] = (got[f] || '').slice(-5).split('-'); const a = dayPick(d, label), b = monthPick(m, label); a.id = id; inputs[f] = { get value() { return a.value && b.value ? `${b.value}-${a.value}` : a.value || b.value ? 'half' : ''; }, focus: () => a.focus() }; return el('div', { class: 'f' }, el('label', { for: id }, label), el('div', { class: 'pair' }, S.you.us ? [b, a] : [a, b])); }
     else { i = el('input', { id, type: type === 'date' || type === 'time' ? type : 'text', inputmode: type === 'money' ? 'decimal' : null, autocomplete: 'off', maxlength: '200' }); i.value = type === 'money' ? (got[f] ? Number(got[f]).toFixed(2) : '') : got[f] || ''; }
@@ -273,7 +273,7 @@ function card(p) {
 function drawNeeds() {
   const rows = waiting().filter(p => !scan || p.id !== scan.id).map(p => [p.id, [p, [...pick(p)], editing && editing.startsWith(p.id) ? editing : '', [...full].filter(f => f.startsWith(p.id)), busy, S.stopped, S.routines.length], () => card(p)]);
   for (const l of S.links.filter(l => l.status === 'unsure')) rows.push([l.id, l, () => el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, 'This may or may not have been sent'), el('p', {}, `“${l.what}” was interrupted while it was being sent. I won’t risk sending it twice, so please check.`)))]);
-  if (tourAt() == null) for (const t of S.trust.filter(t => t.offer)) rows.push(['offer-' + t.key, [t.key, busy], () => el('article', { class: 'card' }, el('div', { class: 'ring open' }),
+  if (tourAt() == null) for (const t of S.trust.filter(t => t.offer).slice(0, 1)) rows.push(['offer-' + t.key, [t.key, busy], () => el('article', { class: 'card' }, el('div', { class: 'ring open' }),
     el('div', { class: 'top' }, el('h2', {}, `Should I ${t.label.charAt(0).toLowerCase() + t.label.slice(1)} without asking?`), el('p', {}, 'You’ve said yes five times in a row. You’d still see everything, and could still undo it.')),
     el('div', { class: 'feet' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('trust', async () => { await api('trust', { key: t.key, mode: 'do' }); toast('I’ll do those automatically from now on. You can change this in Settings.'); }) }, 'Yes, go ahead'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => act('trust', () => api('trust', { key: t.key, mode: 'later' })) }, 'No, keep asking')))]);
   keyed($('needs'), rows);

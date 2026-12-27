@@ -364,14 +364,14 @@ def statement(world: Rehearsal, spent: list, symbol: str, now: dt.datetime) -> s
             if all(abs(g - length) <= slack for g in gaps):
                 values = [v for *_, v in pays]
                 changes = sum(abs(a - b) > 0.005 for a, b in zip(values, values[1:]))
-                steady = re.search(r"gas|electric|energy|power|water|phone|mobile|broadband|council|insurance", name)
+                steady = re.search(r"gas|electric|energy|power|water|phone|mobile|broadband|council|insurance", name) and group_of(pays[0][1]) not in ("Groceries", "Eating out", "Getting around", "Shopping")  # a gas bill, not a gas station
                 if max(values) > 1.6 * min(values) or (changes > len(values) / 3 and not steady): break  # shopping, not a subscription
                 last, first = values[-1], values[0]
                 due = days[-1]
                 while due <= now.date(): due = step(due, every, days[-1].day)
                 title = " ".join(x.capitalize() for x in name.split())
                 if title.lower() in have: break
-                rise = last > first * 1.02
+                rise = last > first * 1.02 and changes <= 2  # a new price, not a bill that's different every time
                 if rise: rises.append(f"{title} went from {symbol}{first:.2f} to {symbol}{last:.2f}")
                 world.change("create", "desk:bill", {"title": title, "amount": last, "currency": symbol, "due": due.isoformat(), "every": every},
                              f"Paid {len(pays)} times, every {every}." + (f" It went up from {symbol}{first:.2f}." if rise else ""))
@@ -391,6 +391,9 @@ def rule(text: str, start: dt.datetime) -> dict:
     if not unit or not n.isdigit(): return {}
     every = "weekday" if unit == "week" and set(days) >= {"MO", "TU", "WE", "TH", "FR"} and len(days) == 5 else unit if n == "1" else "quarter" if (unit, n) == ("month", "3") else f"{min(int(n), 99)} {unit}s"
     if every.endswith(" years"): every = "year"
+    if unit == "month" and n == "1" and (x := re.fullmatch(r"(-?\d)?(MO|TU|WE|TH|FR|SA|SU)", r.get("BYDAY", ""))) and (x[1] or r.get("BYSETPOS")):
+        nth = {v: k for k, v in say.NTH.items()}.get(int(x[1] or r["BYSETPOS"])) if re.fullmatch(r"-?\d", x[1] or r["BYSETPOS"]) else None
+        if nth: every = f"{nth} " + next(d for d in say.DAYS if d[:2].upper() == x[2])
     out = {"every": every}
     if m := re.match(r"(\d{4})(\d\d)(\d\d)", r.get("UNTIL", "")): out["until"] = "-".join(m.groups())
     elif r.get("COUNT", "").isdigit() and int(r["COUNT"]) < 1000:
@@ -435,6 +438,10 @@ def calendar_file(world: Rehearsal, text: str, now: dt.datetime, target: str, zo
             continue
         if added < 400:
             have.add((title.lower(), e["start"]))
+            also = [d for d in re.findall(r"BYDAY=([A-Z,]+)", got["RRULE"][1].upper())[0].split(",")] if fields.get("every") in ("week", "2 weeks") and "BYDAY=" in got["RRULE"][1].upper() and target == "desk" else []
+            for d in also[:7]:  # "Mondays and Wednesdays" is kept as one of each
+                by = ([x[:2].upper() for x in say.DAYS].index(d) - start.weekday()) % 7 if d in [x[:2].upper() for x in say.DAYS] else 0
+                if by: world.change("create", "desk:event", {**e, "start": f"{start + dt.timedelta(days=by):%Y-%m-%d %H:%M}", "end": f"{end + dt.timedelta(days=by):%Y-%m-%d %H:%M}"}, "From the calendar file")
             world.change("create", f"{target}:event", e if target == "desk" else {k: e[k] for k in ("title", "start", "end")}, "From the calendar file")
             added += 1
     if not added and not old:

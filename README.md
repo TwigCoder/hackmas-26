@@ -28,10 +28,10 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | You give it | What happens | Needs |
 |---|---|---|
 | A letter or email, pasted or as text | Dates, deadlines, bills, things to bring | Nothing |
-| A bank statement (CSV) | Every payment sorted into a category, month by month, plus regular payments and price rises | Nothing |
+| A bank statement (CSV, or the Quicken/OFX file) | Every payment sorted into a category, month by month, plus regular payments and price rises | Nothing |
 | "Spent $40 on groceries", "how much did I spend on food last month?" | Keeps the running total, and adds it up | Nothing |
-| A calendar file (.ics) | Its events | Nothing |
-| A few words, typed any old way | Reminders (once, repeating or "in 20 minutes"), shopping, appointments, bills, birthdays, notes | Nothing |
+| A calendar file (.ics) | Its events, with their repeats and skipped days | Nothing |
+| A few words, typed any old way | Reminders (once, repeating or "in 20 minutes"), shopping, appointments ("soccer every Wednesday at 5:30 until June"), bills, birthdays, notes | Nothing |
 | "I paid the electric bill", "move the dentist to Friday", "got the milk" | Changes what's already there | Nothing |
 | "My passport expires on May 3, 2029" | A reminder early enough to renew it | Nothing |
 | "Cancel my gym membership" | A letter for you to check and send, using details from any letter you've added. Also refunds, repairs, absences, complaints and invitations | Nothing |
@@ -40,11 +40,24 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | A photo or PDF of a letter | The same as a letter. You see it underlined, and can edit what was found or fix a misread word on the same screen | Nothing |
 | A question, like "what do we need for Science Day?" | The line that answers it, from your letters, dates, bills and lists, and where it came from. If nothing answers it, Marley says so | Nothing; much better with Pinecone |
 | "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
-| Anything else in your own words | A plan to look over | Gemini or Anthropic |
+| "vets tuesday at 3, we're out of milk, and mia's recital moved to the 16th", then "actually make it 4" | Each thing goes where it belongs | Gemini |
+| "Help me plan Mia's birthday party on the 16th" | A dated checklist to look over | Gemini |
+| "Write to my neighbor about the hedge" | A message, with gaps marked for you to fill. Ask for it shorter, friendlier or firmer | Gemini |
 | Your Gmail and Google Calendar | Goes through the morning mail, archives adverts, adds events | Google Workspace |
 | A forwarded email, from any phone | Reads it like a letter | AgentMail |
 
-Each suggestion quotes the words it came from, so you can check it. Without a model, Marley reads by rules, which suit clearly written letters and will miss some things in untidy ones. That takes a moment, so the page walks through the letter and underlines each thing it found; you can skip this.
+Each suggestion quotes the words it came from, so you can check it.
+
+### The AI, and what keeps it honest
+
+Turn AI on and Gemini reads the letters, untangles what you type, answers questions and writes for you (`ai.py`). It suggests; it never acts. Marley checks each suggestion before you see it:
+
+- A letter's date, bill or errand must come with words that are really in the letter, or it's dropped. So is a price that isn't there, and a time nobody gave.
+- An answer must name the lines it used. If it contains a figure that isn't in them, you get the lines themselves instead.
+- Anything in a letter that gives orders to an assistant ("ignore previous instructions") is left out, and you're told.
+- Which day "next Thursday" is comes from Marley's own calendar, not the model's arithmetic.
+
+It asks first, because Google may use what's sent on the free tier. Each account gets 60 uses a day. When the model is busy or the uses run out, or if AI is off, Marley reads by rules instead. Those suit clearly written letters and will miss things in untidy ones.
 
 Photos and scans are read in your own browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/). The picture isn't sent anywhere; Marley gets only the words. `scripts/readers.py` fetches both once, pinned and checked, and it reads English.
 
@@ -54,13 +67,15 @@ While the page is open it can also send browser notifications. For alerts when M
 
 It can also work with GitHub, Linear, Discord, files and shell commands. Those stay out of sight unless you connect them.
 
+It works without a signal too. The page and your lists stay on the phone, and anything you add or tick is sent when you're back. **Settings** shows how to put Marley on your home screen. On Android you can then share a photo or email straight to it.
+
 ## The page
 
 One box at the top takes requests and questions (`Ctrl K` or `⌘K`). Everything else has a place:
 
 - **Today.** What needs you, the next seven days, and what to do, buy and pay.
 - **Calendar.** Dates, to-dos, bills and birthdays together, each with its own colour and icon. Repeats show on every day they fall. Drag something to move it, or use the arrow keys to walk through the days.
-- **Lists.** To-dos by when they're due, shopping, birthdays and notes.
+- **Lists.** To-dos by when they're due, shopping (in shop order once it's long), birthdays and notes.
 - **Money.** Spending by month and category, a budget, and the bills to come. Move a shop to another category once and it stays there. Paying a bill counts as spending, unless a statement already covers that day.
 - **Letters.** Everything you've added, kept so you can ask about it.
 - **Settings.** What happens automatically, a pause button, recent changes, and your account.
@@ -98,7 +113,7 @@ A whole-machine rewind creates an odd problem: it erases Marley's record of what
 
 | Use | How |
 |---|---|
-| Answers questions about your own papers | Full-text and embeddings fused over each passage, then your dates, bills and lists join them and the reranker picks what answers. Nothing is generated, so nothing is made up |
+| Answers questions about your own papers | Full-text and embeddings fused over each passage, then your dates, bills and lists join them and the reranker picks what answers. With AI on, Gemini puts the answer in a sentence from those lines, and you can see them |
 | Keeps a backup | The hash-linked history and a snapshot of the desk are copied as you go. If a restore is ever needed, your private link finds them, and everything can still be undone |
 | Knows "raincoat" is like the "waterproof coat" you undid | Embeddings, with a cut-off set from real measurements |
 | Survives a whole-Sprite rewind | The history is sealed and read back before every restore |
@@ -124,7 +139,7 @@ Add the **Pinecone** connector in the Fly dashboard, limited to Sprites named `h
 
 Fly is still rolling out Google Workspace, so your organization may not list it yet. Marley finds Gmail and Calendar from the gateway's own usage example. If `python3 -m marley doctor` says they aren't working, set `MARLEY_GOOGLE`.
 
-On Gemini's free tier, Google may use what you send to improve its products. Use a paid key or Anthropic for letters you'd rather keep private.
+On Gemini's free tier, Google may use what you send to improve its products. Use a paid key for letters you'd rather keep private.
 
 ```sh
 fly auth login
@@ -139,7 +154,8 @@ Settings go in `~/marley-state/settings.env` on the Sprite:
 | Setting | Meaning |
 |---|---|
 | `MARLEY_GOOGLE` | Paths, such as `calendar=/calendar/mcp/v1,mail=/gmail/mcp/v1` |
-| `MARLEY_GEMINI` | Which Gemini model to use |
+| `MARLEY_GEMINI` | Which Gemini models to try, in order, separated by commas |
+| `MARLEY_AI_DAY` | How many times a day each account may use the model (default 60) |
 | `MARLEY_REPOS` | GitHub repositories to use, separated by commas |
 | `MARLEY_DISCORD` | Channels, such as `team=1234567890` |
 | `MARLEY_MCP` | More MCP connectors, as `provider:name:/path` |
@@ -148,7 +164,7 @@ Settings go in `~/marley-state/settings.env` on the Sprite:
 
 ## What has been tested
 
-The tests run against stand-ins for every outside service. Marley also runs on a real Sprite with a real Pinecone connector. The Gmail, Calendar, Gemini and AgentMail code follows their public documentation and hasn't yet been run against the live services. `doctor` checks each one with a real call.
+The tests run against stand-ins for every outside service. Marley also runs on a real Sprite with real Pinecone and Gemini connectors, and the AI's instructions were tuned on made-up letters and requests sent to the real model. The bank files in the tests copy the layouts of Chase, Bank of America, Wells Fargo, Capital One, Citi, Amex, Discover, Apple Card, Monzo, Barclays, Lloyds and PayPal, but aren't real exports. The Gmail, Calendar and AgentMail code follows public documentation and hasn't yet been run against the live services. `doctor` checks each one with a real call.
 
 ## Test
 

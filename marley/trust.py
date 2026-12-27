@@ -64,14 +64,19 @@ class Trust:
 
     def table(self, links: list[dict]) -> list[dict]:
         modes, declined, out = self.modes(), self.journal.get("declined", []), []
-        tally: dict[str, list[int]] = {}
+        tally, asked, last = {}, {}, {}
+        def suggested(run: str) -> bool:
+            # What you asked for outright, or did yourself, says nothing about what you'd want done unasked.
+            if run not in asked: asked[run] = run != "you" and not (self.journal.get(f"proposal/{run}") or {}).get("sure")
+            return asked[run]
         for l in links:
             t = tally.setdefault(key(l), [0, 0, 0])
             if l["status"] == "done": t[0] += 1
             elif l["status"] == "undone": t[1] += 1
             # Only what came after the last regret counts towards an offer.
             if l["status"] == "undone": t[2] = 0
-            elif l["status"] == "done" and l.get("by") == "you": t[2] += 1
+            elif l["status"] == "done" and l.get("by") == "you" and last.get(key(l)) != l["run"] and suggested(l["run"]):  # one yes, however many things it covered
+                t[2] += 1; last[key(l)] = l["run"]
         for app in self.apps.values():
             for kind, ops in app.kinds.items():
                 for op, undo in ops.items():

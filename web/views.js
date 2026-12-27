@@ -27,6 +27,8 @@ const firstDay = () => S.you.us ? 0 : 1, weekOf = iso => plus(iso, -((at12(iso).
 const fullDay = iso => at12(iso).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 function nextOn(iso, every, dom) {
   if (every === 'weekday') { let d = plus(iso, 1); while ([0, 6].includes(at12(d).getDay())) d = plus(d, 1); return d; }
+  const nth = /^(first|second|third|fourth|last) (\w+)$/.exec(every);
+  if (nth) { const w = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(nth[2]), k = { first: 0, second: 1, third: 2, fourth: 3 }[nth[1]]; for (let y = at12(iso).getFullYear(), mo = at12(iso).getMonth(), i = 0; i < 3; i++, mo++) { const all = []; for (let d = new Date(y, mo, 1, 12), m = d.getMonth(); d.getMonth() === m; d.setDate(d.getDate() + 1)) if (d.getDay() === w) all.push(dayOf(d)); const hit = k == null ? all[all.length - 1] : all[k]; if (hit > iso) return hit; } }
   const m = /^(\d+) (\w+?)s?$/.exec(every), n = m ? Number(m[1]) : 1, unit = m ? m[2] : every;
   if (unit === 'day' || unit === 'week') return plus(iso, n * (unit === 'week' ? 7 : 1));
   const d = at12(iso), a = d.getMonth() + n * { month: 1, quarter: 3, year: 12 }[unit], y = d.getFullYear() + Math.floor(a / 12), mo = ((a % 12) + 12) % 12;
@@ -64,13 +66,26 @@ const drops = day => ({ ondragover: e => { if ([...e.dataTransfer.types].include
 const small = (...x) => { const kids = x.flat().filter(Boolean); return kids.length ? el('small', {}, kids) : ''; };
 const wasDue = iso => el('span', { class: 'flag' }, `Was due ${longPast(iso)}`);
 const taskRow = (x, dated = true) => { const t = dayOf(now()), late = x.due && x.due < t; return [x.ref, [x, busy, t, dated], () => el('li', { class: 'tick' }, tickBox(x, `Done: ${x.title}`, { done: true }, 'Done.'), opens('task', x, x.title, small(late ? wasDue(x.due) : dated && x.due ? longDay(x.due) : '', [late || (dated && x.due) ? '' : null, x.time && clock(x.time), often(x.every)].filter(s => s != null && s !== '').map((s, i) => (i || late || (dated && x.due) ? ', ' : '') + s))))]; };
-const itemRow = i => [i.ref, [i, busy], () => el('li', { class: 'tick' }, tickBox(i, `Got ${i.title}`, { got: true }, `Got ${i.title.toLowerCase()}.`), opens('item', i, i.title))];
+const itemRow = (i, why) => [i.ref, [i, busy, why === true], () => el('li', { class: 'tick' }, tickBox(i, `Got ${i.title}`, { got: true }, `Got ${i.title.toLowerCase()}.`), opens('item', i, i.title, why === true && i.for ? small(`For ${i.for.replace(/^For /, '')}`) : ''))];
 const billRow = b => { const t = dayOf(now()); return [b.ref, [b, busy, t], () => el('li', { class: 'tick' }, tickBox(b, `Paid ${b.title}`, { paid: true }, `Marked ${b.title} as paid.`), opens('bill', b, b.title, small(b.due && b.due < t ? wasDue(b.due) : b.due ? `Due ${inText(b.due)}` : 'No date', b.every ? `, ${often(b.every)}` : '')), el('span', { class: 'sum' }, cash(b)))]; };
 const none = text => [['none', text, () => el('li', { class: 'none' }, text)]];
 const headed = (h, rows) => rows.length ? [['h-' + h, h, () => el('li', { class: 'dayhead' }, h)], ...rows] : [];
 const openTasks = () => S.desk.task.filter(x => !x.done).sort((a, b) => (a.due || '9') + (a.time || '~') < (b.due || '9') + (b.time || '~') ? -1 : 1);
 const openBills = () => S.desk.bill.filter(b => !b.paid).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
 const shopping = () => S.desk.item.filter(i => !i.got);
+// A long shopping list goes in the order you'd walk round the shop.
+const AISLES = [['Fruit and vegetables', /apple(?! juice)|banana|orange(?! juice)|berr(y|ies)|grape|lemon|lime|avocado|tomato(?!.*(can|tin|sauce|paste))|potato(?! chip)|onion|garlic|carrot|lettuce|salad|spinach|kale|broccoli|cauliflower|pepper(?!oni|corn|mint)s?\b|cucumber|zucchini|courgette|mushroom|celery|herb|cilantro|parsley|basil|ginger|fruit|veg|corn\b|cabbage|squash|pear|peach|melon|mango/i],
+  ['Bread and bakery', /bread|bagel|bun\b|buns|roll\b|rolls\b(?! of)|tortilla|wrap|croissant|muffin|cake|pita|naan/i], ['Meat and fish', /chicken|beef|pork|bacon|ham\b|turkey|sausage|mince|steak|lamb|fish|salmon|tuna(?!.*can)|shrimp|prawn|deli|pepperoni/i],
+  ['Dairy and eggs', /milk|egg|cheese|butter(?!nut)|yog|cream(?! cracker)|cheddar|mozzarella|parmesan|tofu/i], ['Frozen', /frozen|ice cream|\bice\b|popsicle|fish sticks/i],
+  ['Drinks', /juice|soda|coffee|tea\b|water\b|wine|beer|cola|seltzer|sparkling/i],
+  ['Around the house', /paper|towel|tissue|toilet|soap|detergent|dish|sponge|bleach|cleaner|trash bag|bin bag|foil|battery|batteries|bulb|laundry|wipes|candle/i],
+  ['Health and beauty', /shampoo|conditioner|toothpaste|toothbrush|deodorant|vitamin|medicine|ibuprofen|tylenol|plaster|band.?aid|sunscreen|razor|diaper|nappies|pads|tampon|lotion/i],
+  ['Cupboard', /rice|pasta|spaghetti|noodle|bean|lentil|flour|sugar|salt|oil\b|vinegar|sauce|ketchup|mustard|mayo|cereal|oat|granola|honey|jam|peanut|spice|cumin|stock|broth|soup|can of|canned|tin of|cracker|chips|crisps|cookie|biscuit|chocolate|snack|nuts|popcorn|baking/i]];
+const aisle = t => (AISLES.find(a => a[1].test(t)) || ['Everything else'])[0];
+function byAisle(list) {
+  const g = {}; list.forEach(i => (g[aisle(i.title)] = g[aisle(i.title)] || []).push(i)); 
+  return [...AISLES.map(a => a[0]), 'Everything else'].flatMap(h => headed(h, (g[h] || []).map(i => itemRow(i, true))));
+}
 const whole = n => cash({ currency: S.money.symbol, amount: Math.round(n) }).replace(/\.00$/, '');
 
 // ---- reminders: worked out from your things on the server, so they're never out of date
@@ -90,7 +105,7 @@ function drawToday() {
     el('button', { class: 'daytop', type: 'button', onclick: () => { picked = iso; showing = iso.slice(0, 7); go('calendar'); } }, el('span', {}, n ? at12(iso).toLocaleDateString([], { weekday: 'short' }) : 'Today'), el('b', {}, String(at12(iso).getDate())), el('span', { class: 'hid' }, `, open ${fullDay(iso)} in the calendar`)), rows.map(chip))]; }));
   const soon = openTasks().filter(x => !x.due || x.due <= t), shop = shopping(), bills = openBills().filter(b => b.due && b.due <= plus(t, 14));
   keyed($('todayTasks'), soon.length ? soon.slice(0, 6).map(x => taskRow(x)) : none(openTasks().length ? 'Nothing due today.' : 'Nothing to do yet.'));
-  keyed($('todayShop'), shop.length ? shop.slice(0, 6).map(itemRow) : none('The list is empty.'));
+  keyed($('todayShop'), shop.length ? shop.slice(0, 6).map(i => itemRow(i)) : none('The list is empty.'));
   keyed($('todayBills'), bills.length ? bills.slice(0, 4).map(billRow) : none('Nothing to pay in the next two weeks.'));
   const more = (id, n, text, v) => keyed($(id), n > 0 ? [['m', n, () => el('button', { class: 'act', type: 'button', onclick: () => go(v) }, text)]] : []);
   more('moreTasks', openTasks().length - Math.min(soon.length, 6), 'All to-dos', 'lists'); more('moreShop', shop.length - 6, `All ${shop.length} items`, 'lists');
@@ -132,7 +147,7 @@ function drawLists() {
   const rows = [...headed('Overdue', all.filter(x => x.due && x.due < t).map(x => taskRow(x))), ...headed('Today', part(t, t).map(x => taskRow(x, false))), ...headed('Next 7 days', part(plus(t, 1), end).map(x => taskRow(x))), ...headed('Later', part(plus(t, 7), '9').map(x => taskRow(x))), ...headed('Any time', all.filter(x => !x.due).map(x => taskRow(x)))];
   keyed($('tasks'), rows.length ? rows : none('Nothing to do. Add something, or give me a letter to go through.'));
   const groups = new Map([['', []]]); for (const i of shopping()) { const k = i.for || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
-  const list = []; for (const [name, some] of groups) list.push(...(name ? headed(`For ${name.replace(/^For /, '')}`, some.map(itemRow)) : some.map(itemRow)));
+  const buy = shopping(), list = buy.length >= 8 && new Set(buy.map(i => aisle(i.title))).size > 2 ? byAisle(buy) : []; if (!list.length) for (const [name, some] of groups) list.push(...(name ? headed(`For ${name.replace(/^For /, '')}`, some.map(i => itemRow(i))) : some.map(i => itemRow(i))));
   keyed($('items'), list.length ? list : none('The list is empty.')); $('share').hidden = !list.length;
   const people = S.desk.person.filter(p => p.birthday).sort((a, b) => { const k = p => (p.birthday.slice(-5) < t.slice(5) ? '1' : '0') + p.birthday.slice(-5); return k(a) < k(b) ? -1 : 1; });
   keyed($('peopleList'), people.length ? people.map(p => [p.ref, p, () => el('li', {}, opens('person', p, p.name, p.notes ? small(p.notes) : ''), el('span', { class: 'none' }, monthDay(p.birthday)))]) : none('No birthdays yet.'));

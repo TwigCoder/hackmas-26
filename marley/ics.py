@@ -33,6 +33,7 @@ def _event(ref, title, start, end=None, before="-PT1H", notes="", place="", year
     if place: rows.append(_line("LOCATION", _text(place)))
     if yearly: every = "year"
     if every == "weekday": rows.append("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")
+    elif every.split(" ")[0] in say.NTH: rows.append(f"RRULE:FREQ=MONTHLY;BYDAY={say.NTH[every.split()[0]]}{every.split()[1][:2].upper()}")
     elif every:
         n, unit = (every.split() if " " in every else ("1", every))
         if unit == "quarter": n, unit = "3", "month"
@@ -52,7 +53,7 @@ def calendar(desk: dict, now: dt.datetime) -> tuple[str, int]:
         rows.extend(_event(*a, **k))
     for e in desk["event"]:
         start, end = dt.datetime.fromisoformat(e["start"]), dt.datetime.fromisoformat(e["end"])
-        if not say.expand([e], today, today + dt.timedelta(days=4000)) or (not e.get("every") and end < now): continue
+        if not say.expand([e], today, today + dt.timedelta(days=400 if e.get("every") else 4000)) or (not e.get("every") and end < now): continue
         more = {k: e.get(k, "") for k in ("notes", "place", "every", "until")}
         if e.get("allday"): add(e["ref"], e["title"], start.date(), end.date() + dt.timedelta(days=1), before="-PT15H", skip=e.get("skip") or (), **more)
         else: add(e["ref"], e["title"], start, end if end > start else None, skip=e.get("skip") or (), **more)
