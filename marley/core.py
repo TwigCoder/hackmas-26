@@ -54,7 +54,7 @@ class Marley:
         self.model = planner.pick(self.connected)
         self.setup: dict[str, str] = {}  # where the owner connects what is missing
         self.posting, self.giving = threading.RLock(), threading.RLock()
-        self.trial = False  # the practice run: a throwaway home for the tour
+        self.trial = False  # the tour's own home, deleted at the end
         self.spare = None  # an inbox that's already there, when the key can't make one
         self.mail = None  # AgentMail, when it's connected
         self.private = False  # a home of someone else's, where the model is only used if they say so
@@ -211,7 +211,7 @@ class Marley:
         p["sure"] = bool(extra.get("plain") and not extra.get("guess") and origin == "you" and p["status"] == "waiting" and len(p["changes"]) <= 8
                          and all(c["app"] == "desk" and c["op"] != "remove" and not any(not f.get("soft") for f in c["flags"]) for c in p["changes"]))
         p["seal"] = self.seal_of(p)
-        self.journal.set(f"proposal/{p['id']}", p)
+        self.journal.set(f"proposal/{p['id']}", p); self.mind.wake.set()  # copied now, not in half a minute
         alone = self.trust.alone(p["changes"]) if p["status"] == "waiting" and not self.stopped and not hold else []
         return self.commit(p["id"], alone, by="marley") if alone else p
 

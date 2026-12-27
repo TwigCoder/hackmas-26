@@ -360,7 +360,7 @@ function drawLessons() {
 }
 function drawFoot() {
   const c = S.pinecone;
-  $('foot').textContent = world ? 'Everything here is made up.' : !c.connected ? 'Saved on this computer only.' : c.trouble ? 'The backup isn’t working right now. I’ll keep trying.' : c.online && c.copied >= S.head[0] ? 'Everything is saved and backed up.' : 'Saved. Backing up now.';
+  $('foot').textContent = world ? '' : !c.connected ? 'Saved on this computer only.' : c.trouble ? 'The backup isn’t working right now. I’ll keep trying.' : c.online && c.copied >= S.head[0] ? 'Everything is saved and backed up.' : 'Saved. Backing up now.';
 }
 function drawApps() {
   if (!W) return;

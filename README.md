@@ -15,9 +15,8 @@ You only need Python 3.10 or later:
 ```
 
 1. Marley asks your name, then for any birthdays to remember and foods to avoid. Both are optional.
-2. An optional practice run, about five minutes. A made-up family, the Parkers, moves in with a full week, six bills, five letters and three months of spending. A few things are wrong on purpose. You sort them out for real, with a pointer to each step, and then all of it is deleted (`family.py`).
+2. A five-minute tour. The Parkers move in with a full week, six bills, five letters and three months of spending. There's a clash, rain on a match, a bill that jumped and a price that went up. You sort them out with a pointer to each step, then start your own (`family.py`).
 3. Paste a real letter onto the page, or type `take the trash out every Tuesday` in the box at the top.
-4. To see a busier household, choose **See an example first**. It has an inbox, a calendar and a partner who edits things. It never mixes with your own.
 
 Every visitor gets a separate account, kept between visits and opened only by a long random key in their browser. **Settings** has a private link for opening it on another device, a download of everything, and a way to delete it all.
 
@@ -105,7 +104,7 @@ One box at the top takes requests, questions, pasted letters, photos, PDFs and b
 
 When you ask for something clear, like `move the dentist to Friday`, it's done at once. Anything Marley guesses, suggests or would delete waits for you, and any detail can be edited first. Your approval covers exactly what was on screen. Every change can be undone from the message that follows it, or later from Settings.
 
-### The practice run
+### The tour
 
 The Parkers live in a home of their own, separate from yours. It has no Pinecone copy and no mail, and it's deleted when you finish. If you leave halfway it carries on from the same step until the server restarts. A test moves them in on eighteen dates across the year, to check that every lesson is there whichever day you start.
 
@@ -196,7 +195,7 @@ Settings go in `~/marley-state/settings.env` on the Sprite:
 
 ## What has been tested
 
-The tests run against stand-ins for every outside service. Marley also runs on a real Sprite with real Pinecone and Gemini connectors, and the AI's instructions were tuned on made-up letters and requests sent to the real model. The bank files in the tests copy the layouts of Chase, Bank of America, Wells Fargo, Capital One, Citi, Amex, Discover, Apple Card, Monzo, Barclays, Lloyds and PayPal, but aren't real exports. The Gmail, Calendar and AgentMail code follows public documentation and hasn't yet been run against the live services. `doctor` checks each one with a real call.
+The tests run against stand-ins for every outside service. Marley also runs on a real Sprite with real Pinecone and Gemini connectors, and the AI's instructions were tuned on test letters and requests sent to the real model. The bank files in the tests copy the layouts of Chase, Bank of America, Wells Fargo, Capital One, Citi, Amex, Discover, Apple Card, Monzo, Barclays, Lloyds and PayPal, but aren't real exports. The Gmail, Calendar and AgentMail code follows public documentation and hasn't yet been run against the live services. `doctor` checks each one with a real call.
 
 ## Test
 

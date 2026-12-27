@@ -83,7 +83,7 @@ def welcome(m, name: str, people: list, food: list) -> dict:
             m.journal.set("name", name)
         m.journal.set("welcomed", time.time())
         m.mind.wake.set()
-        m.journal.set("tour", {"from": time.time(), "over": False, "hide": m.journal.get("tour", {}).get("hide", [])})
+        m.journal.set("tour", {"from": time.time(), "over": bool((m.journal.get("tour") or {}).get("over")), "hide": (m.journal.get("tour") or {}).get("hide", [])})
     return m.state()
 
 
@@ -99,7 +99,7 @@ def practise(m) -> dict:
 
 
 def tour(m, what: str) -> dict:
-    """over: you've had the practice run, or said no to it. clear: also take out examples from the old tour."""
+    """over: you've had the tour, or said no to it. clear: also take out examples from the old tour."""
     now = m.journal.get("tour") or {"from": time.time(), "over": True, "hide": []}
     if what in ("over", "clear"):
         now = {**now, "over": True}

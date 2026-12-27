@@ -132,7 +132,7 @@ class Homes:
 
     @staticmethod
     def who(headers) -> tuple[str, str] | None:
-        """Whose key it is, and which of their homes: their own, the example, or the practice run."""
+        """Whose key it is, and which of their homes: their own, the example, or the tour's."""
         who, world = headers.get("X-Marley-Visitor", ""), headers.get("X-Marley-World")
         return (who, world if world in ("pretend", "tour") else "") if re.fullmatch(r"[0-9a-f]{32}", who) else None
 
@@ -197,7 +197,7 @@ class Homes:
                 m.journal.set("name", "")
                 m.journal.set("welcomed", time.time())
                 m.practice.furnish_home(m)
-            if trial: family.start(m, own.journal.get("name", ""), own.journal.get("ai"))
+            if trial: family.start(m, own.journal.get("name", ""), a if (a := own.journal.get("ai")) is not None else not own.journal.get("welcomed"))
             self.rooms[name] = m
             return m
 

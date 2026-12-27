@@ -1,6 +1,6 @@
-"""The Parkers: a made-up family who move into a throwaway home, so you can try everything for real.
+"""The Parkers, who move in for the tour.
 
-The practice run has a home of its own. Nothing in it is copied to Pinecone, no mail can reach it, and
+They have a home of their own. Nothing in it is copied to Pinecone, no mail can reach it, and
 when you finish the whole home is deleted. Your own account never sees any of it. A few things are
 wrong on purpose (a clash, rain on a match, a bill that jumped, a price that crept up), because
 those are the parts worth practising.
@@ -114,7 +114,7 @@ def state(m) -> dict:
 
 def step(m, what: str, part: str = "") -> dict:
     """One thing the tour does for you. Everything else in it, you do yourself."""
-    if not m.trial: raise Refused("That only works in the practice run.")
+    if not m.trial: raise Refused("That only works in the tour.")
     def add(kind, **f): m.apps["desk"].create(kind, f, new_id("k"))
     done = m.journal.get("steps") or []
     if what == "build":

@@ -65,7 +65,7 @@ function amend(l) {
   const box = el('form', { class: 'amend', onsubmit: async e => { e.preventDefault(); if (why.value.trim().length < 3) { wrong.textContent = 'Tell me why first, so I know for next time.'; wrong.hidden = false; return why.focus(); } yes.disabled = true; yes.textContent = 'Working on it';
     try { const d = await api('amend', { id: l.id, why: why.value }); amending = null; await refresh(); if (scan) return; toast(d.said, d.lesson ? 'See what I’ve learned' : '', () => go('settings', () => $('learnedBox').scrollIntoView({ block: 'center' }))); } catch (x) { wrong.textContent = x.message; wrong.hidden = false; yes.disabled = false; yes.textContent = 'Fix it and remember'; } } },
     el('label', { for: 'amendWhy' }, 'Why was this wrong?'), why, tourAt() != null && LIKELY[l.kind] ? el('button', { class: 'btn small', type: 'button', onclick: () => { why.value = LIKELY[l.kind]; yes.focus(); } }, `“${LIKELY[l.kind]}”`) : '', el('p', { class: 'hint' }, 'I’ll undo it or correct it, and remember your reason next time.'), wrong,
-    el('div', { class: 'go' }, yes, el('button', { class: 'btn', type: 'button', onclick: () => { amending = null; takeBack([l.id], `“${l.what}” undone.`); } }, 'Just undo it'), el('button', { class: 'act', type: 'button', onclick: () => { amending = null; draw(); } }, 'Cancel')));
+    el('div', { class: 'go' }, yes, el('button', { class: 'btn', type: 'button', onclick: () => { amending = null; takeBack([l.id], `“${l.what}” undone.`); } }, 'Undo without remembering'), el('button', { class: 'act', type: 'button', onclick: () => { amending = null; draw(); } }, 'Cancel')));
   amending = { id: l.id, box }; draw(); why.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' });
 }
 const amendBtn = l => el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Amend ${l.what}`, 'aria-expanded': String(!!amending && amending.id === l.id), onclick: () => amend(l) }, 'Amend');
@@ -86,8 +86,8 @@ function drawDid() {
 function drawBrief() {
   const h = now().getHours(), who = S.you.name ? `, ${S.you.name}` : '', parts = [`${h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening'}${who}. `], to = (text, run) => el('button', { type: 'button', onclick: run }, text), n = askCount(), touring = tourAt(), t = dayOf(now()), clock_ = now().toTimeString().slice(0, 5);
   if (S.stopped) parts.push('Marley is paused. Nothing will change until you press Resume.');
-  else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('The house is empty.');
-  else if (touring === TOUR_END) parts.push('You’ve done the lot.');
+  else if (touring === 0) parts[0] = `Welcome${who}. `, 0;
+  else if (touring === TOUR_END) 0;
   else {
     const born = S.reminders.filter(r => r.kind === 'person' && r.stage === 'day'); if (born.length) parts.push(born.map(r => r.text.split('.')[0]).join('. ') + '. ');
     if (n) parts.push(`${cap(words(n, 'thing'))} ${n === 1 ? 'needs' : 'need'} you.`);
@@ -113,7 +113,7 @@ function drawScan() {
   $('scanGist').textContent = reading ? '' : p.letter && p.letter.gist || ''; $('scanGist').hidden = !$('scanGist').textContent;
   $('scanNote').textContent = scan.sure < 75 ? 'Parts of this photo were hard to read, so check the dates and amounts.' : ''; $('scanNote').hidden = reading || !(scan.sure < 75);
   const fixed = p.changes.some(c => (gotLink(p, c.n) || {}).status === 'undone' || S.lessons.some(x => x.link === (gotLink(p, c.n) || {}).id));
-  $('scanTip').textContent = p.letter && /electric/i.test(p.letter.title) ? 'It’s far more than last time, so I stopped to ask. Add it, change it, or leave it out.' : fixed ? 'That’s all it takes. I’ll remember that. Press Done to carry on.' : p.changes.some(c => /sunscreen/i.test(nameOf(c)) && gotLink(p, c.n)) ? 'Your turn: pretend you already have sunscreen. Press Amend next to it and tell me.' : 'Something not right? Press Amend next to it and tell me why.'; $('scanTip').hidden = !touring || reading || !p.changes.length;
+  $('scanTip').textContent = p.letter && /electric/i.test(p.letter.title) ? 'It’s far more than last time, so I stopped to ask. Add it, change it, or leave it out.' : fixed ? 'I’ll remember that. Press Done.' : p.changes.some(c => /sunscreen/i.test(nameOf(c)) && gotLink(p, c.n)) ? 'They already have sunscreen. Press Amend next to it.' : 'Something wrong? Press Amend next to it.'; $('scanTip').hidden = !touring || reading || !p.changes.length;
   const plain = c => { const l = gotLink(p, c.n), x = l && rowOf(l), gone = l && l.status !== 'done', d = details(p, { ...c, op: 'create', after: null, before: null, fields: x || c.fields });
     return el('div', { class: `row plain${gone ? ' gone' : ''}` }, el('span', { class: 'app' }, c.kind === 'item' ? 'To bring' : LABEL[c.kind]), el('div', { class: 'body' }, el('b', {}, x ? x.title || x.name : nameOf(c)), d.length ? el('div', { class: 'diff' }, d) : '', l ? learnt(l) : ''), el('div', { class: 'side' }, gone ? el('span', { class: 'state' }, 'Taken off') : [el('span', { class: 'added' }, 'Added'), l && canUndo(l) ? amendBtn(l) : '']), amending && l && amending.id === l.id ? amending.box : ''); };
   keyed($('scanRows'), rows.map(c => { const l = gotLink(p, c.n); return [`s${c.n}`, isLeft(c) ? [c, set.has(c.n), editing === `${p.id}-${c.n}`, busy, full.has(`${p.id}-${c.n}`)] : ['in', c, l, l && rowOf(l), busy, l && amending && amending.id === l.id, S.lessons.length], () => isLeft(c) ? change(p, { ...c, why: '' }, set, null) : plain(c)]; }));
