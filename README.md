@@ -69,6 +69,10 @@ It can also work with GitHub, Linear, Discord, files and shell commands. Those s
 
 It works without a signal too. The page and your lists stay on the phone, and anything you add or tick is sent when you're back. **Settings** shows how to put Marley on your home screen. On Android you can then share a photo or email straight to it.
 
+### When it gets something wrong
+
+**What I did for you** lists what Marley did without asking, and why. Press **Amend** and say why it was wrong ("I'm waiting on a sofa from them"). Marley undoes it, or corrects the detail you mentioned, and keeps your reason as a rule (`lessons.py`). It checks those rules before it does or suggests anything by itself. You can read and remove them under **What I've learned** in Settings. Something you ask for yourself is never blocked by a rule.
+
 ## The page
 
 One box at the top takes requests and questions (`Ctrl K` or `⌘K`). Everything else has a place:

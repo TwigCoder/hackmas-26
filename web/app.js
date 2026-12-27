@@ -313,8 +313,9 @@ function drawChain() {
 async function plan(ids, heading) {
   try {
     const p = await api('undo/plan', { ids }); if (!p.links.length) return toast('That’s already undone.');
-    const more = p.links.filter(l => !l.asked).length, n = p.links.length - p.permanent.length, why = el('input', { type: 'text', id: 'why', autocomplete: 'off', placeholder: 'So I know for next time' });
+    const more = p.links.filter(l => !l.asked).length, n = p.links.length - p.permanent.length, why = el('input', { type: 'text', id: 'why', autocomplete: 'off', placeholder: 'I’ll remember it for next time' });
     const go = force => act('undo', async () => {
+      if (why.value.trim() && ids.length === 1 && !force) { const d = await api('amend', { id: ids[0], why: why.value }); undoing = null; return toast(d.said); }
       const d = (await api('undo', { ids, reason: why.value.trim(), force })).results, ok = d.filter(x => x.status === 'undone'), stuck = d.filter(x => x.status === 'conflict'), bad = d.filter(x => x.status === 'failed'), slipped = d.find(x => x.slipped);
       undoing = null; fresh = new Set();
       if (bad.length) trouble(`${cap(words(bad.length, 'change'))} couldn’t be undone: ${bad[0].note}`);
@@ -357,7 +358,7 @@ function drawTrust() {
 }
 function drawLessons() {
   const lesson = (t, s, go) => el('li', {}, el('span', {}, t, s ? el('small', {}, s) : ''), el('button', { class: 'act', type: 'button', 'aria-label': `Remove ${t}`, onclick: () => act('forget', go) }, 'Remove')), gist = t => t.replace(/^[A-Z][^:“]{0,60}: /, '');
-  keyed($('lessons'), [...S.rules.map(r => [r.id, r, () => lesson(r.match, 'You asked me to leave this alone', () => api('rules/drop', { id: r.id }))]),
+  keyed($('lessons'), [...S.lessons.slice().reverse().map(r => [r.id, r, () => lesson(r.say, `You said: “${r.why}”`, () => api('lessons/drop', { id: r.id }))]), ...S.rules.map(r => [r.id, r, () => lesson(r.match, 'You asked me to leave this alone', () => api('rules/drop', { id: r.id }))]),
     ...S.regrets.slice().reverse().slice(0, 6).map(r => [r.id, r, () => lesson(gist(r.text), r.reason ? `You undid it: ${r.reason}` : 'You undid it, so I’ll check first', () => api('regrets/drop', { id: r.id }))])]);
 }
 function drawFoot() {
@@ -383,13 +384,24 @@ const alone = () => S.links.filter(l => l.by === 'marley' && l.at > Math.max(Num
 let showDid = false;
 const PLACE = { event: 'your calendar', task: 'your to-dos', bill: 'your bills', item: 'your shopping list', person: 'your birthdays', note: 'your notes', spend: 'your spending' };
 const didWhat = l => l.kind === 'thread' ? `${l.text.replace(/^Archive the email/, 'Moved the email')} out of the inbox and into the archive` : l.op === 'create' && PLACE[l.kind] ? `Added “${l.what}” to ${PLACE[l.kind]}` : l.op === 'create' ? l.text : `${did(l)}“${l.what}”`;
-const didWhy = l => /^It says: /.test(l.why) ? `The letter says: “${l.why.slice(9).replace(/\.$/, '')}”` : l.why === 'Only selling something' ? 'It was only advertising. It isn’t deleted.' : l.why;
+const didWhy = l => /^It says: /.test(l.why) ? `The letter says: “${l.why.slice(9).replace(/\.$/, '')}”` : l.why;
+// Tell me why it was wrong. I put it right, and remember.
+let amending = null;
+function amend(l) {
+  const why = el('textarea', { rows: '2', id: 'amendWhy', maxlength: '400', placeholder: l.kind === 'thread' ? 'I like hearing from this shop' : 'We pay this one automatically' }), wrong = el('p', { class: 'flag', role: 'alert', hidden: true }), yes = el('button', { class: 'btn main' }, 'Fix it and remember');
+  const box = el('form', { class: 'amend', onsubmit: async e => { e.preventDefault(); if (why.value.trim().length < 3) { wrong.textContent = 'Tell me why first, so I know for next time.'; wrong.hidden = false; return why.focus(); } yes.disabled = true; yes.textContent = 'Working on it';
+    try { const d = await api('amend', { id: l.id, why: why.value }); amending = null; await refresh(); toast(d.said, d.lesson ? 'See what I’ve learned' : '', () => go('settings', () => $('learnedBox').scrollIntoView({ block: 'center' }))); } catch (x) { wrong.textContent = x.message; wrong.hidden = false; yes.disabled = false; yes.textContent = 'Fix it and remember'; } } },
+    el('label', { for: 'amendWhy' }, 'Why was this wrong?'), why, el('p', { class: 'hint' }, 'I’ll undo it or correct it, and remember your reason next time.'), wrong,
+    el('div', { class: 'go' }, yes, el('button', { class: 'btn', type: 'button', onclick: () => { amending = null; takeBack([l.id], `“${l.what}” undone.`); } }, 'Just undo it'), el('button', { class: 'act', type: 'button', onclick: () => { amending = null; draw(); } }, 'Cancel')));
+  amending = { id: l.id, box }; draw(); why.focus();
+}
 function drawDid() {
   const list = alone(); if (!list.some(l => l.status === 'done') && !showDid) return keyed($('did'), []);
   const row = l => { const mine = FIELDS[l.kind] && S.desk[l.kind] && S.desk[l.kind].find(x => x.ref === l.ref), name = didWhat(l), more = mine ? details({}, { kind: l.kind, op: 'create', app: 'desk', fields: mine }) : [];
-    return el('li', {}, el('span', { class: 'app' }, LABEL[l.kind] || l.app), el('div', {}, mine && l.status === 'done' ? el('button', { class: 'open', type: 'button', onclick: () => thing(l.kind, mine) }, name) : el('b', {}, name), more.length ? el('div', { class: 'more' }, more) : '', l.why ? el('small', {}, didWhy(l)) : ''),
-      l.status === 'done' ? canUndo(l) ? el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Undo ${l.what}`, onclick: () => takeBack([l.id], `“${l.what}” undone.`) }, 'Undo') : el('span', {}) : el('span', { class: 'state' }, 'Undone')); };
-  keyed($('did'), showDid && list.length ? [['did', [list, busy, S.desk], () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', { tabindex: '-1' }, 'What I did for you'), el('p', {}, 'These are the things you’ve let me do without asking.')), el('ul', { class: 'didlist' }, list.map(row)),
+    return el('li', {}, el('span', { class: 'app' }, LABEL[l.kind] || l.app), el('div', {}, mine && l.status === 'done' ? el('button', { class: 'open', type: 'button', onclick: () => thing(l.kind, mine) }, name) : el('b', {}, name), more.length ? el('div', { class: 'more' }, more) : '', l.why ? el('small', {}, didWhy(l)) : '', S.lessons.filter(x => x.link === l.id).map(x => el('div', { class: 'good' }, `I’ll remember: ${x.say}`))),
+      l.status === 'done' ? canUndo(l) ? el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Amend ${l.what}`, 'aria-expanded': String(!!amending && amending.id === l.id), onclick: () => amend(l) }, 'Amend') : el('span', {}) : el('span', { class: 'state' }, 'Undone'),
+      amending && amending.id === l.id ? amending.box : ''); };
+  keyed($('did'), showDid && list.length ? [['did', [list, busy, S.desk, S.lessons, amending && amending.id], () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', { tabindex: '-1' }, 'What I did for you'), el('p', {}, 'These are the things you’ve let me do without asking.')), el('ul', { class: 'didlist' }, list.map(row)),
     el('div', { class: 'feet' }, el('button', { class: 'btn', type: 'button', onclick: () => { store.set(seenKey(), String(Math.max(...list.map(l => l.at)))); showDid = false; draw(); } }, 'Got it'), el('button', { class: 'act', type: 'button', onclick: () => go('settings', () => $('autos').scrollIntoView()) }, 'Change what I do automatically')))]] : []);
 }
 

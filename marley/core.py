@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ai, errors, guard, plain, planner, reader, recipes, trust, welcome
+from . import ai, errors, lessons, guard, plain, planner, reader, recipes, trust, welcome
 from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -177,6 +177,7 @@ class Marley:
                 extra = {"plain": True, **({"guess": True} if away else {})}
             elif r:
                 goal = goal or r["name"]
+                world.heed = lambda things: lessons.heed(self, things)
                 said = recipes.run(r, world, params, self.clock(), self.us)
                 extra = {"recipe": r["id"]}
             elif self.model:
@@ -195,6 +196,7 @@ class Marley:
             else:
                 raise Refused("Tell me what you need first.")
         guard.check(world.changes, self.mind, self.rules(), typed=bool(extra.get("plain")) and origin == "you")
+        if not extra.get("plain"): world.changes[:] = lessons.flag(self, world.changes, alone=origin != "you")
         for c in world.changes:
             c["trust"] = trust.key(c)
         p = {"id": new_id("p-"), "goal": goal, "at": time.time(), "origin": origin, "said": said, "changes": world.changes, "past": {}, "results": [],
@@ -613,4 +615,4 @@ class Marley:
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": remind.due(self), "connections": self.connections(),
-                "rules": self.rules(), "regrets": self.mind.all("regret")[-20:]}
+                "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}

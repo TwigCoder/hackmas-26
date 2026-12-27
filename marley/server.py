@@ -32,7 +32,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ai, money, remind, ics, letters, papers, welcome
+from . import ai, lessons, money, remind, ics, letters, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -345,6 +345,11 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/undo":
         m.seen_world = (0, None)
         return 200, {"results": m.undo(b["ids"], str(b.get("reason", ""))[:300], bool(b.get("force")))}
+    if path == "/api/amend":
+        m.seen_world = (0, None)
+        return 200, lessons.amend(m, str(b["id"]), str(b.get("why", "")))
+    if path == "/api/lessons/drop":
+        lessons.drop(m, str(b["id"])); return 200, {}
     if path == "/api/rules":
         return 200, {"rules": m.add_rule(b["match"], b.get("say", ""), b.get("app", ""), bool(b.get("stop")))}
     if path == "/api/rules/drop":

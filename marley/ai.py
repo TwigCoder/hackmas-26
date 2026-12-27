@@ -416,3 +416,42 @@ class Brain:
         if len(body) < 30 or not subject or not grounded(re.sub(r"\[[^\]]*\]", "", body + " " + subject), want, source, change, (had or {}).get("body", ""), (had or {}).get("subject", ""), week(self.m.clock())):
             return None
         return {"to": _clean(got.get("to"), 80), "subject": subject, "body": body}
+
+    # -- being corrected ---------------------------------------------------------------
+    def lesson(self, thing: str, why: str, row: dict | None = None) -> dict:
+        """What to remember when they say something shouldn't have been done. Or how to put it right."""
+        got = self.ask(
+            f"{week(self.m.clock())} You did something for this person without asking, and they are telling you why it was wrong. {SAFE}\n"
+            "- fix: if they are only correcting a detail of it, such as the right amount, date, time or name, give just that detail. If it shouldn't have been done at all, leave every part of fix empty.\n"
+            "- lasting: true if what they said should change what you do in future. False if it was only a slip in this one thing.\n"
+            "- rule: when lasting, one short sentence to yourself, starting with a verb, that says what to do or not do next time and the reason they gave. Call the person you, never the user or they. Like: Leave emails from Riverside Books in the inbox, because you order from them. "
+            "Make it as wide as what they said and no wider. If they named one sender, it is about that sender. If they named a whole sort of thing, it is about that sort.\n"
+            "- about: the names or words, copied exactly from the thing or from what they said, that tell you when the rule applies.",
+            f"What you did:\n<<<\n{thing[:2500]}\n>>>\nWhat they said: {why}",
+            O({"fix": O({"title": T(), "date": T("YYYY-MM-DD or empty"), "time": T("HH:MM or empty"), "amount": {"type": "number"}}), "lasting": {"type": "boolean"}, "rule": T(), "about": L(T(), 4)}))
+        out, f = {}, got.get("fix") if isinstance(got.get("fix"), dict) else {}
+        if row:
+            fix, day, at, title = {}, _date(f.get("date")), _time(f.get("time")), _clean(f.get("title"), 120)
+            try: amount = round(float(f.get("amount") or 0), 2)
+            except (TypeError, ValueError): amount = 0
+            if amount and "amount" in row and amount != row["amount"] and f"{amount:.2f}".rstrip("0").rstrip(".") in numbers(why): fix["amount"] = amount
+            if title and title.lower() != str(row.get("title", "")).lower() and _flat(title) in _flat(why): fix["title"] = title
+            if row["kind"] == "event" and (day or at):
+                start = f"{day or row['start'][:10]} {at or row['start'][11:]}"
+                gap = dt.datetime.fromisoformat(row["end"]) - dt.datetime.fromisoformat(row["start"])
+                if start != row["start"]: fix |= {"start": start, "end": f"{dt.datetime.fromisoformat(start) + (gap if not (row.get('allday') and at) else dt.timedelta(hours=1)):%Y-%m-%d %H:%M}"} | ({"allday": False} if at else {})
+            elif day and "due" in row and str(day) != row["due"]: fix["due"] = str(day)
+            if fix: out["fix"] = fix
+        rule = _clean(got.get("rule"), 240)
+        if rule and (got.get("lasting") is True or not out):
+            words = [_clean(a, 60) for a in got.get("about") or [] if len(_flat(a)) > 2 and _flat(a) in _flat(thing + " " + why)]
+            out |= {"say": rule, "about": words}
+        return out
+
+    def heed(self, rules: list[str], things: list[str]) -> dict[int, int]:
+        got = self.ask(
+            f"You are about to do some things for this person without asking. They have given you rules. {SAFE}\n"
+            "- stop: only the things a rule is clearly against, each with the number of that rule. Use what the rule means, not just its words. A different sender, bill or place from the one in the rule isn't covered unless the rule is about the whole sort of thing.",
+            "Rules:\n" + "\n".join(f"[{n}] {r}" for n, r in enumerate(rules, 1)) + "\n<<<\nAbout to do:\n" + "\n".join(f"[{n}] {_clean(t, 500)}" for n, t in enumerate(things[:60], 1)) + "\n>>>",
+            O({"stop": L(O({"thing": {"type": "integer"}, "rule": {"type": "integer"}}), 60)}))
+        return {x["thing"] - 1: x["rule"] - 1 for x in got.get("stop") or [] if isinstance(x, dict) and isinstance(x.get("thing"), int) and isinstance(x.get("rule"), int) and 0 < x["thing"] <= len(things) and 0 < x["rule"] <= len(rules)}

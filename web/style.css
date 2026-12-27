@@ -435,3 +435,4 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 /* the words in the greeting that are buttons should still copy with the rest of it */
 #line button,#did .open{user-select:text;-webkit-user-select:text}
 .didlist .more{margin:2px 0}
+.amend{grid-column:1/-1;margin:6px 0 4px;padding:16px;border:1px solid var(--brass)}.amend label{display:block;font-weight:500;margin:0 0 8px}.amend textarea{width:100%;padding:10px 12px;font:inherit;color:inherit;background:var(--raised);border:1px solid var(--strong);border-radius:3px;resize:vertical}.amend .hint{margin:8px 0 12px}.amend .go{margin:0}

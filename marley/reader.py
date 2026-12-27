@@ -164,6 +164,13 @@ def is_junk(sender: str, subject: str, text: str) -> bool:
     return bool(JUNK.search(text)) and bool(SELL.search(subject + " " + text))
 
 
+def selling(subject: str, text: str) -> str:
+    """The line that gives an advert away."""
+    s = next((s for s in sentences(text) if SELL.search(s) and not JUNK.search(s)), subject)
+    s = " ".join(s.split()).rstrip(".!")
+    return s if len(s) < 90 else s[:88].rsplit(" ", 1)[0] + "…"
+
+
 def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: str = "", us: bool = False, calendar: str = "desk") -> dict:
     """Propose what a letter asks for. Returns a tally of what was found."""
     subject = re.sub(r"^\s*(re|fwd?|fw):\s*", "", subject or "", flags=re.I).strip() or "Letter"
