@@ -15,7 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import errors, guard, plain, planner, reader, recipes, trust, welcome
-from . import letters, papers, say
+from . import money, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -133,6 +133,9 @@ class Marley:
                 check: str = "", folder: str = "", origin: str = "you", work=None) -> dict:
         goal = goal.strip()
         typed, goal = goal, goal[:1].upper() + goal[1:]
+        if hit := re.match(r"(?:set |make |change )?(?:my |our |the )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b", plain.tidy(typed), re.I):
+            v = money.budget(self, hit.group(1).replace(",", ""))
+            return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": f"Your monthly budget is {money.symbol(self)}{v:,.0f}."}
         if re.match(r"what (?:should|can|do|could) (?:i|we) (?:cook|make|eat|have for dinner)\b", typed, re.I): recipe, goal = "dinners", ""
         world, extra, said = Rehearsal(self.apps, goal), {}, ""
         if work:
@@ -224,7 +227,11 @@ class Marley:
             target = "calendar" if "calendar" in self.apps else "desk"
             return self.propose(goal=f"Add {name or 'a calendar'}", work=lambda w: reader.calendar_file(w, text, now, target, self.zone()))
         if low.endswith((".csv", ".tsv")) or kind == "text/csv":
-            return self.propose(goal="Find my regular payments", work=lambda w: reader.statement(w, text, self.us, now))
+            spent, symbol = reader.transactions(text, self.us, now)
+            p = self.propose(goal="Regular payments", work=lambda w: reader.statement(w, spent, symbol, now))
+            money.keep(self, name, spent, symbol)
+            p["money"] = True
+            return p
         subject, body = name.rsplit(".", 1)[0], text
         if low.endswith(".eml") or re.match(r"(?s)(?:[\w-]+: .*\n)+.*?^subject:", text[:3000], re.I | re.M):
             m = email.message_from_string(text, policy=email.policy.default)
@@ -390,14 +397,17 @@ class Marley:
             if op == "update" and now is None:
                 raise Refused("That isn't there any more.")
             # Ticking off something that repeats moves it on to the next time.
+            ticked = False
             for flag in ("done", "paid"):
                 if now and fields == {flag: True} and now.get("every"):
-                    fields = {"due": say.next_due(now["due"], now["every"], self.clock().date())}
+                    fields, ticked = {"due": say.next_due(now["due"], now["every"], self.clock().date())}, flag == "paid"
             w.change(op, target, fields, "You did this")
-            out = self.live.commit(w.changes, "you", goal)[0]
+            if now and target.startswith("desk:bill/") and (fields == {"paid": True} or ticked): money.paid(w, {**now, 'ref': target}, self.clock().date())
+            all_ = self.live.commit(w.changes, "you", goal)
+            out = all_[0]
             if out["status"] != "done":
                 raise Refused(out["error"])
-            return {**out, "next": fields.get("due") if now and now.get("every") and set(fields) == {"due"} else None}
+            return {**out, "links": [x["link"] for x in all_ if x["status"] == "done"], "next": fields.get("due") if now and now.get("every") and set(fields) == {"due"} else None}
 
     def dismiss(self, pid: str) -> None:
         p = self.proposal(pid)
@@ -539,12 +549,12 @@ class Marley:
             l["url"] = app.link(l["ref"]) if app and l["ref"] and not self.practice else None
         return {"apps": [{"name": a.name, "title": a.title, "kinds": a.kinds, "local": a.local} for a in self.apps.values()],
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
-                        "us": self.us, "letter": welcome.sample(now, self.us), "try": welcome.TRY, "food": welcome.FOOD},
+                        "us": self.us, "letter": welcome.sample(now, self.us), "try": welcome.TRY, "question": welcome.QUESTION, "food": welcome.FOOD},
                 "practice": bool(self.practice), "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
                 "papers": papers.listed(self),
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
-                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "connections": self.connections(),
+                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "connections": self.connections(),
                 "rules": self.rules(), "regrets": self.mind.all("regret")[-20:]}

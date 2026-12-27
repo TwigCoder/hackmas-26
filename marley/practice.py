@@ -3,10 +3,12 @@ in practice is the same code that runs against the real services."""
 from __future__ import annotations
 
 import datetime as dt
+import random
 import json
 import re
 
 from .apps.gateway import Unreachable
+from . import money as cash
 from .journal import Journal, new_id
 
 REPO = "northpole/workshop"
@@ -77,9 +79,33 @@ class Practice:
         desk.create("person", {"name": "Grandma", "birthday": f"{birthday.year - 80}-{birthday:%m-%d}" if birthday.day != 29 else f"{birthday:%m-%d}", "notes": "likes crosswords and good tea"}, new_id("k"))
         desk.create("task", {"title": "Call the plumber", "due": on(0)}, new_id("k"))
         for t in ("Milk", "Dish soap"): desk.create("item", {"title": t}, new_id("k"))
+        for t, n, e, v in (("Rent", 6, "month", 1450), ("Internet", 13, "month", 59.99), ("Netflix", 17, "month", 15.49), ("Car insurance", 24, "month", 112)):
+            desk.create("bill", {"title": t, "amount": v, "currency": money, "due": on(n), "every": e}, new_id("k"))
+        for t, n in (("Return library books", 2), ("Take the trash out", 3), ("Renew the car registration", 16)): desk.create("task", {"title": t, "due": on(n), "every": "week" if "trash" in t else ""}, new_id("k"))
+        self.spend(m, today, money)
+        from . import papers, welcome
+        letter = welcome.sample(now, m.us); papers.keep(m, letter["name"], welcome.words(letter))
+        first = next(n for n in range(10, 17) if (today + dt.timedelta(days=n)).weekday() == 1)
+        desk.create("event", {"title": letter["name"], "start": on(first, "09:00"), "end": on(first, "13:00")}, new_id("k"))
         for k in ("mail/thread/update", "desk/bill/create"): m.trust.set(k, "do")
         m.add_routine("Morning mail", {"at": "07:30"}, recipe="post")
         m.propose(recipe="post", goal="Morning mail", origin="Morning mail")
+
+    def spend(self, m, today, symbol) -> None:
+        """Five months of ordinary payments, the same every time."""
+        rng, rows = random.Random(7), []
+        for n in range((today - (today.replace(day=1) - dt.timedelta(days=100)).replace(day=1)).days, 0, -1):
+            d = today - dt.timedelta(days=n)
+            def pay(what, low, high): rows.append((d, what, round(rng.uniform(low, high), 2)))
+            if d.weekday() == 5: pay("Harvest Grocery", 78, 142)
+            if d.weekday() == 2: pay("Corner Market", 14, 38)
+            if d.weekday() == 4 and rng.random() < .8: pay(rng.choice(("Luna Pizza", "Thai Garden Restaurant", "Bluebird Diner")), 28, 74)
+            if d.weekday() < 5 and rng.random() < .3: pay("Morning Star Coffee", 4, 9)
+            for gap, what, low, high in ((11, "Riverside Gas Station", 34, 52), (23, "Maple Shoes", 25, 120), (29, "Swim School", 60, 60), (37, "Greenway Pharmacy", 9, 34), (31, "Odeon Cinema", 24, 46), (90, "Skyline Airlines", 210, 330)):
+                if n % gap == 0: pay(what, low, high)
+            for day, what, v in ((1, "Rent", 1450), (8, "Internet", 59.99), (12, "Netflix", 15.49), (19, "Car Insurance", 112)):
+                if d.day == day: rows.append((d, what, v))
+        cash.keep(m, "Everyday account.csv", rows, symbol)
 
     def _mcp(self, tools):
         def http(method, path, body=None, headers=None, raw=False):

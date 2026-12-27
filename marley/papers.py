@@ -11,7 +11,7 @@ import hashlib
 import re
 import time
 
-from . import reader, say
+from . import money, reader, say
 from .memory import MemoryError_
 from .mind import similar
 
@@ -74,8 +74,8 @@ def agenda(m, q: str) -> dict | None:
         elif hit.group(2):
             d = today + dt.timedelta(days=(say.DAYS.index(hit.group(2).lower()) - today.weekday()) % 7); span, name = (d, d), f"on {say.day(d, m.us)}"
     a, b, rows, desk = span[0].isoformat(), span[1].isoformat(), [], m.apps["desk"]
-    money = re.search(r"\b(bills?|pay)\b", q, re.I)
-    if not money:
+    bills = re.search(r"\b(bills?|pay)\b", q, re.I)
+    if not bills:
         events = desk.list("event") + (m.apps["calendar"].list("event") if "calendar" in m.apps else [])
         rows += [{"when": e["start"][:10], "time": e["start"][11:], "kind": "event", "title": e["title"], "note": e.get("place", "")} for e in events if e["start"][:10] <= b and e["end"][:10] >= a]
         rows += [{"when": t["due"], "time": t.get("time", ""), "kind": "task", "title": t["title"], "note": ""} for t in desk.list("task") if not t["done"] and t["due"] and (a <= t["due"] <= b or t["due"] < a == today.isoformat())]
@@ -85,7 +85,7 @@ def agenda(m, q: str) -> dict | None:
                 except ValueError: continue
                 if a <= d <= b: rows.append({"when": d, "time": "", "kind": "person", "title": f"{p['name']}'s birthday", "note": ""})
     rows += [{"when": x["due"], "time": "", "kind": "bill", "title": x["title"], "note": f"{x['currency']}{x['amount']:.2f}"} for x in desk.list("bill") if not x["paid"] and x["due"] and (a <= x["due"] <= b or x["due"] < a == today.isoformat())]
-    return {"question": q, "answers": [], "how": "yours", "papers": 1, "agenda": sorted(rows, key=lambda r: (r["when"], r["time"] or "~")), "name": name, "money": bool(money)}
+    return {"question": q, "answers": [], "how": "yours", "papers": 1, "agenda": sorted(rows, key=lambda r: (r["when"], r["time"] or "~")), "name": name, "money": bool(bills)}
 
 
 def yours(m) -> list[dict]:
@@ -115,13 +115,40 @@ def yours(m) -> list[dict]:
     return out
 
 
+# Everyday words that mean the same here, for when Pinecone isn't there to judge meaning.
+SAME = {w: rows[0] for rows in ("pet dog dogs puppy cat cats kitten pets animal animals".split(), "furnace boiler heater heating".split(), "car vehicle parking park".split(), "technician engineer plumber workman repairman".split(),
+        "child children kid kids son daughter".split(), "bring pack take".split(), "late lateness tardy".split(), "phone call ring telephone".split(), "cost price fee charge".split(), "lunch food meal eat".split()) for w in rows}
+
+
+def _same(t: str) -> str:
+    return re.sub(r"[a-z]+", lambda m: SAME.get(m.group(0), m.group(0)), t.lower())
+
+
 def _plain(q: str, texts: list[str]) -> list[float]:
-    words = " ".join(w for w in re.findall(r"[\w'’]+", q.lower()) if w not in EMPTY)
-    return similar(words, texts) if words else [0.0] * len(texts)
+    dated = re.sub(r"\b(?:on|by|at)\s*$|\b(?:on|by)\s+(?=$)", "", reader.DATES.sub(" ", q))
+    words = " ".join(w for w in re.findall(r"[\w'’]+", (dated if len(dated.split()) > 2 else q).lower()) if w not in EMPTY)
+    return similar(_same(words), [_same(t) for t in texts]) if words else [0.0] * len(texts)
+
+
+def near(q: str, rows: list[dict]) -> list[dict]:
+    words = [w for w in re.findall(r"[a-z]{4,}", reader.DATES.sub(" ", q.lower())) if w not in EMPTY and w not in ("near", "with", "about", "around", "that", "this", "from", "service")]
+    return [{k: v for k, v in r.items() if k != "text"} for r in rows if any(re.search(rf"\b{w}", r["text"].lower()) for w in words)][:3]
+
+
+def suits(q: str) -> set[str]:
+    """What kind of thing could answer this. A price is no answer to "can the dog come?"."""
+    q = re.sub(r"^(?:so|and|ok|hey|marley|please)[, ]+", "", q.strip(), flags=re.I)
+    if re.search(r"\bhow much\b|\bcosts?\b|\bprice\b|\bowe\b|\bpay(?:ing)?\b", q, re.I): return {"paper", "note", "bill"}
+    if re.search(r"\b(?:bring|pack|need|buy|get)\b", q, re.I): return {"paper", "note", "task", "list"}
+    if re.match(r"(?:when|what (?:day|date|time)|how long)\b", q, re.I): return {"paper", "note", "date", "task", "bill", "birthday"}
+    if re.match(r"(?:can|could|may|should|must|am i|are we|do i|do we|does|will|would|where|who|why|how)\b|(?:is|are) (?:it|there|\w+(?: \w+)?) (?:ok|okay|allowed|safe|any)\b", q, re.I): return {"paper", "note"}
+    return {"paper", "note", "date", "task", "bill", "birthday", "list"}
 
 
 def ask(m, question: str) -> dict:
     q = " ".join(question.split())[:300]
+    if sums := money.answer(m, q):
+        return sums
     if plan := agenda(m, q):
         return plan
     papers = {r["id"]: {"text": r["text"], "said": r["said"], "kind": "paper", "title": r["title"], "paper": r["paper"], "at": r["at"]} for r in m.mind.all("paper")}
@@ -142,7 +169,7 @@ def ask(m, question: str) -> dict:
             m.journal.set("asked", {today: spent.get(today, 0) + 1})
     least = ANSWERS
     if scores is None:
-        scores, least = _plain(q, [r["text"] for r in rows]), 0.12
+        scores, least = _plain(q, [r["text"] for r in rows]), 0.09
     best = max(scores, default=0)
     good = sorted((r for r in ({**r, "score": round(s, 4)} for r, s in zip(rows, scores)) if r["score"] >= max(least, best * 0.1)), key=lambda r: -r["score"])
     out, seen = [], set()
@@ -150,4 +177,14 @@ def ask(m, question: str) -> dict:
         if r["said"] not in seen:
             seen.add(r["said"])
             out.append({k: v for k, v in r.items() if k != "text"})
-    return {"question": q, "answers": out[:4], "how": how, "papers": len(listed(m))}
+    for r in out:  # the sentence that answers it, without its neighbours
+        parts = re.split(r"(?<=[.!?])\s+(?=[A-Z£$€])", r["said"]) if r["kind"] == "paper" else []
+        if len(parts) > 1:
+            marks = sorted(zip(_plain(q, parts), parts), reverse=True)
+            if marks[0][0] > 0.05 and marks[0][0] > 1.5 * marks[1][0]: r["said"] = marks[0][1]
+    fits = suits(q)
+    if re.match(r"(?:where|who)\b", q, re.I): fits |= {"date"} if any(e.get("place") for e in m.apps["desk"].list("event")) else set()
+    good = [r for r in out if r["kind"] in fits]
+    good = [r for r in good if r["score"] >= good[0]["score"] * 0.3]
+    # When nothing answers it, what's nearby may still help, as long as it isn't passed off as the answer.
+    return {"question": q, "answers": good[:3], "related": [] if good else out[:3] or near(q, rows), "how": how, "papers": len(listed(m))}

@@ -12,6 +12,7 @@ import re
 from collections import defaultdict
 
 from . import say
+from .money import MOVED, group_of, key_of
 from .world import Refused, Rehearsal
 
 MONTHS = {m: i for i, names in enumerate(("january jan", "february feb", "march mar", "april apr", "may", "june jun", "july jul", "august aug",
@@ -271,8 +272,8 @@ def tell(found: dict, subject: str) -> str:
 EVERY = (("week", 7, 1), ("month", 30.4, 4), ("quarter", 91, 7), ("year", 365, 12))
 
 
-def statement(world: Rehearsal, text: str, us: bool, now: dt.datetime) -> str:
-    """Find what goes out regularly, and what has quietly gone up."""
+def transactions(text: str, us: bool, now: dt.datetime) -> tuple[list, str]:
+    """([(day, what, amount)], currency) for the money going out."""
     for mark in ",;\t":
         rows = [r for r in csv.reader(io.StringIO(text), delimiter=mark) if any(c.strip() for c in r)]
         top = next((i for i, r in enumerate(rows[:15]) if any(re.search(r"date", c, re.I) for c in r) and len(r) > 2), None)
@@ -305,10 +306,14 @@ def statement(world: Rehearsal, text: str, us: bool, now: dt.datetime) -> str:
         raise Refused("I couldn't read any payments in that file")
     if out is None and any(sign):  # negatives are money going out
         spent = [(d, w, -v) for d, w, v in spent if v < 0]
-    groups = defaultdict(list)
-    for d, w, v in sorted((d, w, abs(v)) for d, w, v in spent):
-        name = re.sub(r"\b(card payment( to)?|direct debit|dd|pos|purchase|payment to|recurring|visa|debit card)\b|[*#]\S*|\b\d{2,}\S*|\.com\b.*", " ", w, flags=re.I)
-        groups[re.sub(r"[^a-z& ]+", " ", name.lower()).strip()[:24]].append((d, w, v))
+    return sorted((d, w, abs(v)) for d, w, v in spent), symbol
+
+
+def statement(world: Rehearsal, spent: list, symbol: str, now: dt.datetime) -> str:
+    """Find what goes out regularly, and what has quietly gone up."""
+    groups, have = defaultdict(list), {b["title"].lower() for b in world.list("desk", "bill")}
+    for d, w, v in spent:
+        if group_of(w) != MOVED: groups[key_of(w)].append((d, w, v))
     total, count, rises = 0.0, 0, []
     for name, pays in sorted(groups.items()):
         days = sorted({d for d, *_ in pays})
@@ -324,6 +329,7 @@ def statement(world: Rehearsal, text: str, us: bool, now: dt.datetime) -> str:
                 due = days[-1]
                 while due <= now.date(): due = step(due, every, days[-1].day)
                 title = " ".join(x.capitalize() for x in name.split())
+                if title.lower() in have: break
                 rise = last > first * 1.02
                 if rise: rises.append(f"{title} went from {symbol}{first:.2f} to {symbol}{last:.2f}")
                 world.change("create", "desk:bill", {"title": title, "amount": last, "currency": symbol, "due": due.isoformat(), "every": every},
@@ -332,8 +338,8 @@ def statement(world: Rehearsal, text: str, us: bool, now: dt.datetime) -> str:
                 count += 1
                 break
     if not count:
-        return f"I read {len(spent)} payments and none of them repeats regularly. A longer statement, three months or more, works best."
-    return f"{count} regular {'payment' if count == 1 else 'payments'}, about {symbol}{total:,.0f} a month in all." + (f" {'. '.join(rises[:3])}." if rises else "")
+        return f"I added {len(spent)} payments to Money. None of them is a new regular payment."
+    return f"I added {len(spent)} payments to Money, and found {count} regular {'payment' if count == 1 else 'payments'}, about {symbol}{total:,.0f} a month in all." + (f" {'. '.join(rises[:3])}." if rises else "")
 
 
 # -- calendar files -----------------------------------------------------------------------

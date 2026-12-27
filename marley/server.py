@@ -31,7 +31,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ics, letters, papers, welcome
+from . import money, ics, letters, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -266,6 +266,17 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, welcome.tour(m, str(b.get("what", "")))
     if path == "/api/ask":
         return 200, papers.ask(m, str(b["question"]))
+    if path == "/api/money":
+        return 200, {"rows": money.month(m, str(b.get("month", "")))}
+    if path == "/api/money/group":
+        money.regroup(m, str(b.get("shop", "")), str(b.get("group", ""))); m.mind.wake.set()
+        return 200, money.summary(m)
+    if path == "/api/money/budget":
+        money.budget(m, b.get("amount")); m.mind.wake.set()
+        return 200, money.summary(m)
+    if path == "/api/money/drop":
+        m.journal.drop(f"money/{str(b.get('id', ''))[:40]}"); m.mind.wake.set()
+        return 200, money.summary(m)
     if path == "/api/draft":
         if b.get("kind") not in letters.KINDS: raise Refused("I don't know that kind of letter")
         return 200, letters.draft(m, b["kind"], str(b.get("about", "")) or "this")

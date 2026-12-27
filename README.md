@@ -1,10 +1,10 @@
 # Marley
 
-**A personal agent you can undo.**
+**Snap the letter. Skip the paperwork.**
 
-Marley keeps track of the small stuff at home. Give it a school letter and it finds the date, the form that's due back and what to pack. Give it a bank statement and it finds the regular payments and what went up. It checks with you before adding what it finds, and you can undo any single thing.
+Marley turns the mail, school flyers and bank statements into a calendar, lists and a clear picture of where the money goes. Give it a school letter and it finds the date, the form that's due back and what to pack. Then ask "can the dog be in the kitchen while they work?" and it answers from the letter itself.
 
-Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol*, Marley's ghost drags the chain he forged in life, link by link. This Marley lets you break a link.
+Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol*, Marley's ghost drags the chain he forged in life, link by link. This Marley was a bookkeeper too, and it carries yours for you.
 
 ## Try it in a minute
 
@@ -15,7 +15,7 @@ You only need Python 3.10 or later:
 ```
 
 1. Marley asks your name, then for any birthdays to remember and foods to avoid. Both are optional.
-2. A four-step tour uses the real thing: read a letter, check what was found, undo something, and ask in your own words. One button removes the examples afterwards.
+2. A four-step tour uses the real thing: read a letter, check what was found, see it on your calendar, and ask about it. One button removes the examples afterwards.
 3. Paste a real letter onto the page, or type `take the trash out every Tuesday` in the box at the top.
 4. To see a busier household, choose **See an example first**. It has an inbox, a calendar and a partner who edits things. It never mixes with your own.
 
@@ -28,7 +28,8 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | You give it | What happens | Needs |
 |---|---|---|
 | A letter or email, pasted or as text | Dates, deadlines, bills, things to bring | Nothing |
-| A bank statement (CSV) | Regular payments, the monthly total, price rises | Nothing |
+| A bank statement (CSV) | Every payment sorted into a category, month by month, plus regular payments and price rises | Nothing |
+| "Spent $40 on groceries", "how much did I spend on food last month?" | Keeps the running total, and adds it up | Nothing |
 | A calendar file (.ics) | Its events | Nothing |
 | A few words, typed any old way | Reminders (once, repeating or "in 20 minutes"), shopping, appointments, bills, birthdays, notes | Nothing |
 | "I paid the electric bill", "move the dentist to Friday", "got the milk" | Changes what's already there | Nothing |
@@ -53,15 +54,16 @@ It can also work with GitHub, Linear, Discord, files and shell commands. Those s
 
 ## The page
 
-Everything is on one page, in the order you need it.
+One box at the top takes requests and questions (`Ctrl K` or `⌘K`). Everything else has a place:
 
-- **Today.** One sentence: what was done, what needs you, what's next.
-- **One box** to ask for something or find anything (`Ctrl K` or `⌘K`), and **Add a letter** for letters, photos and files.
-- **Suggestions.** When you ask for something clear, like `move the dentist to Friday`, it's done at once and one press undoes it. Anything Marley finds, guesses or would delete waits for you. Edit any detail before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
-- **Your lists.** Dates, to-dos, shopping, bills, birthdays and notes. Click any of them to edit it, or add your own.
-- **History.** Undo one thing, a whole job, or everything since a point in time.
-- **What happens automatically**, set for each kind of action in Settings. Approve something five times without undoing it and Marley offers to stop asking. Undo something automatic and it goes back to asking. What can't be fully undone always needs you.
-- **Pause.** It takes hold between two actions, lasts until you press Resume, and tells you what did and didn't happen.
+- **Today.** What needs you, the next seven days, and what to do, buy and pay.
+- **Calendar.** Dates, to-dos, bills and birthdays together, each with its own colour and icon. Repeats show on every day they fall. Drag something to move it, or use the arrow keys to walk through the days.
+- **Lists.** To-dos by when they're due, shopping, birthdays and notes.
+- **Money.** Spending by month and category, a budget, and the bills to come. Move a shop to another category once and it stays there. Paying a bill counts as spending, unless a statement already covers that day.
+- **Letters.** Everything you've added, kept so you can ask about it.
+- **Settings.** What happens automatically, a pause button, recent changes, and your account.
+
+When you ask for something clear, like `move the dentist to Friday`, it's done at once. Anything Marley finds, guesses or would delete waits for you, and any detail can be edited first. Your approval covers exactly what was on screen. Every change can be undone from the message that follows it, or later from Settings.
 
 ## How it works
 

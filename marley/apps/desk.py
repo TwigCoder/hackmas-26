@@ -6,6 +6,7 @@ import re
 
 from ..journal import Journal
 from ..say import ALLOWED
+from ..money import GROUPS
 from ..world import CLEAN, App, Refused
 
 ALL = {"create": CLEAN, "update": CLEAN, "remove": CLEAN}
@@ -14,6 +15,7 @@ SHAPE = {"task": {"title": "", "done": False, "due": "", "time": "", "every": ""
          "note": {"title": "", "text": ""},
          "item": {"title": "", "got": False, "for": ""},
          "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False},
+         "spend": {"title": "", "amount": 0, "currency": "", "date": "", "group": "Other"},
          "person": {"name": "", "birthday": "", "notes": ""}}
 
 
@@ -27,11 +29,13 @@ def check(kind: str, fields: dict, whole: dict) -> None:
     if main in fields and not str(fields[main]).strip():
         raise Refused("Give it a name first.")
     if fields.get("due"): date(fields["due"])
+    if kind == "spend" and "date" in fields: date(fields["date"])
+    if kind == "spend" and "group" in fields and fields["group"] not in GROUPS: raise Refused("Choose a category.")
     if fields.get("time") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(fields["time"])):
         raise Refused("That isn't a real time.")
     if fields.get("every") and not ALLOWED.fullmatch(str(fields["every"])):
         raise Refused("I can't repeat something that often.")
-    if kind == "bill" and "amount" in fields and not (isinstance(fields["amount"], (int, float)) and 0 <= fields["amount"] < 1e9):
+    if kind in ("bill", "spend") and "amount" in fields and not (isinstance(fields["amount"], (int, float)) and 0 <= fields["amount"] < 1e9):
         raise Refused("The amount should be a number.")
     if kind == "person" and fields.get("birthday"):
         if not re.fullmatch(r"(\d{4}-)?\d\d-\d\d", str(fields["birthday"])): raise Refused("That isn't a real birthday.")
@@ -45,7 +49,7 @@ def check(kind: str, fields: dict, whole: dict) -> None:
 class Desk(App):
     name, title = "desk", "Home"
     local = True
-    kinds = {"task": ALL, "event": ALL, "note": ALL, "item": ALL, "bill": ALL, "person": ALL}
+    kinds = {"task": ALL, "event": ALL, "note": ALL, "item": ALL, "bill": ALL, "spend": ALL, "person": ALL}
 
     def __init__(self, journal: Journal):
         self.db = journal

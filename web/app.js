@@ -38,8 +38,8 @@ const mac = /Mac|iP/.test(navigator.platform);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 if (location.hash.startsWith('#key=')) { store.set('key', location.hash.slice(5)); history.replaceState(null, '', location.pathname); }
-const world = location.hash === '#pretend' ? 'pretend' : '', invited = /^#home=([0-9a-f]{32})$/.exec(location.hash);
-addEventListener('hashchange', () => location.reload());
+const world = /^#pretend\b/.test(location.hash) ? 'pretend' : '', invited = /^#home=([0-9a-f]{32})$/.exec(location.hash);
+addEventListener('hashchange', () => { if (/^#(home|key)=/.test(location.hash) || /^#pretend\b/.test(location.hash) !== !!world) location.reload(); });
 let me = store.get('visitor');
 if (!me) { me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('visitor', me); }
 async function api(path, body) {
@@ -89,7 +89,7 @@ async function act(name, fn) {
   busy = ''; await refresh();
   if (look) { const f = look; look = null; f(); }
 }
-const bring = id => { look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
+const bring = id => { go('today'); look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
 const ask = (body, label) => act(label || 'ask', async () => {
   const p = await api('propose', body);
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
@@ -97,15 +97,15 @@ const ask = (body, label) => act(label || 'ask', async () => {
   if (p.sure && !S.stopped) {  // you asked for exactly this, so it's done, and one press undoes it
     const d = await api('commit', { id: p.id, chosen: p.changes.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done').map(r => r.link), bad = d.results.find(r => r.status !== 'done');
     fresh = new Set(ok); if (bad) return trouble(bad.error);
-    return toast(p.said || 'Done.', 'Undo', () => act('undo', async () => { await api('undo', { ids: ok }); toast('Undone.'); }));
+    return toast(p.said || 'Done.', 'Undo', () => takeBack(ok));
   }
   if (p.status === 'empty') toast(p.said || 'Nothing needs changing.');
-  else if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); }
+  else if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); }
   else bring(p.id);
 });
 
 // ---- what things are called, and what can be changed about them
-const LABEL = { event: 'Calendar', task: 'To-do', item: 'Shopping', bill: 'Bill', person: 'Birthday', note: 'Note', thread: 'Email', draft: 'Draft', letter: 'Email', email: 'Email' };
+const LABEL = { event: 'Calendar', task: 'To-do', item: 'Shopping', bill: 'Bill', person: 'Birthday', note: 'Note', spend: 'Spending', thread: 'Email', draft: 'Draft', letter: 'Email', email: 'Email' };
 const REPEATS = [['', 'Doesn’t repeat'], ['day', 'Every day'], ['weekday', 'Every weekday'], ['week', 'Every week'], ['2 weeks', 'Every 2 weeks'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']];
 const FIELDS = {
   event: [['title', 'What'], ['date', 'Date', 'date'], ['from', 'Starts', 'time'], ['to', 'Ends', 'time'], ['place', 'Where'], ['notes', 'Notes', 'long']],
@@ -113,8 +113,9 @@ const FIELDS = {
   bill: [['title', 'What for'], ['amount', 'Amount', 'money'], ['due', 'Due', 'date'], ['every', 'Repeats', 'repeat']],
   person: [['name', 'Name'], ['birthday', 'Birthday', 'birthday'], ['notes', 'Gift ideas', 'long']],
   note: [['title', 'Title'], ['text', 'Note', 'long']],
-  item: [['title', 'What'], ['for', 'For']] };
-const NEW = { event: 'Add to calendar', task: 'Add a to-do', bill: 'Add a bill', person: 'Add a birthday', note: 'Add a note', item: 'Add to shopping list' };
+  item: [['title', 'What'], ['for', 'For']],
+  spend: [['title', 'What on'], ['amount', 'Amount', 'money'], ['date', 'Date', 'date'], ['group', 'Category', 'group']] };
+const NEW = { event: 'Add to calendar', task: 'Add a to-do', bill: 'Add a bill', person: 'Add a birthday', note: 'Add a note', item: 'Add to shopping list', spend: 'Record spending' };
 const cash = b => `${b.currency || ''}${Number(b.amount || 0).toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const clock = t => { const [h, m] = t.split(':').map(Number); return h === 12 && !m ? 'noon' : `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
 const longDay = iso => { const d = dayName(iso); return /^(Today|Tomorrow|Overdue)$/.test(d) ? d : new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== String(now().getFullYear()) && (new Date(iso.slice(0, 10)) - now()) / 864e5 > 200 ? { year: 'numeric' } : {}) }); };
@@ -126,11 +127,12 @@ const monthPick = (v, name) => el('select', { 'aria-label': `${name}, month` }, 
 
 /* One set of fields per kind of thing, used to add, to edit, and to correct a suggestion. */
 function fieldset(kind, v = {}, only) {
-  const got = kind === 'event' ? { ...v, date: (v.start || '').slice(0, 10), from: (v.start || '').slice(11), to: (v.end || '').slice(11) } : v, inputs = {};
+  const got = kind === 'spend' && !v.date ? { ...v, date: dayOf(now()) } : kind === 'event' ? { ...v, date: (v.start || '').slice(0, 10), from: (v.start || '').slice(11), to: (v.end || '').slice(11) } : v, inputs = {};
   const rows = FIELDS[kind].map(([f, label, type]) => {
     const id = `f-${kind}-${f}-${Math.random().toString(36).slice(2, 6)}`; let i;
     if (type === 'long') { i = el('textarea', { id, rows: '3' }); i.value = got[f] || ''; }
     else if (type === 'repeat') { const known = REPEATS.some(r => r[0] === (got[f] || '')); i = el('select', { id }, [...REPEATS, ...(known ? [] : [[got[f], `Every ${got[f]}`]])].map(([x, t]) => el('option', { value: x, selected: x === (got[f] || '') }, t))); }
+    else if (type === 'group') i = el('select', { id }, S.money.groups.filter(g => g !== 'Not spending').map(g => el('option', { value: g, selected: g === (got[f] || 'Other') }, g)));
     else if (type === 'birthday') { const [m, d] = (got[f] || '').slice(-5).split('-'); const a = dayPick(d, label), b = monthPick(m, label); a.id = id; inputs[f] = { get value() { return a.value && b.value ? `${b.value}-${a.value}` : a.value || b.value ? 'half' : ''; }, focus: () => a.focus() }; return el('div', { class: 'f' }, el('label', { for: id }, label), el('div', { class: 'pair' }, S.you.us ? [b, a] : [a, b])); }
     else { i = el('input', { id, type: type === 'date' || type === 'time' ? type : 'text', inputmode: type === 'money' ? 'decimal' : null, autocomplete: 'off', maxlength: '200' }); i.value = type === 'money' ? (got[f] ? Number(got[f]).toFixed(2) : '') : got[f] || ''; }
     inputs[f] = i; return el('div', { class: 'f' + (type === 'long' || f === 'title' || f === 'name' ? ' wide' : '') }, el('label', { for: id }, label), i);
@@ -139,7 +141,8 @@ function fieldset(kind, v = {}, only) {
     const out = {}, val = f => inputs[f].value.trim(), main = kind === 'person' ? 'name' : 'title', bad = (f, t) => { inputs[f].focus(); throw Error(t); };
     if (!val(main)) bad(main, 'Give it a name first.');
     for (const [f, , type] of FIELDS[kind]) { let x = val(f); if (type === 'money') { x = Number(x.replace(/[^\d.]/g, '')); if (!inputs[f].value.trim() || Number.isNaN(x)) bad(f, 'How much is it?'); } if (type === 'birthday' && x === 'half') bad(f, 'Choose both the day and the month.'); out[f] = x; }
-    if (kind === 'bill') out.currency = v.currency || (S.you.us ? '$' : '£');
+    if (kind === 'spend' && !out.date) out.date = dayOf(now());
+    if (kind === 'bill' || kind === 'spend') out.currency = v.currency || S.money.symbol;
     if (kind === 'person' && !out.birthday) bad('birthday', 'Choose the day and the month.');
     if (kind === 'task' && out.time && !out.due) out.due = dayOf(now());
     if (kind === 'event') { if (!out.date) bad('date', 'Which day is it?'); const from = out.from || '09:00', h = Number(from.slice(0, 2)), last = (v.end || '').slice(0, 10) > (v.start || '').slice(0, 10) && out.date === (v.start || '').slice(0, 10) ? v.end.slice(0, 10) : out.date, to = out.to || (h < 23 ? `${String(h + 1).padStart(2, '0')}${from.slice(2)}` : '23:59'); if (last === out.date && to < from) bad('to', 'It can’t end before it starts.'); out.start = `${out.date} ${from}`; out.end = `${last} ${to}`; delete out.date; delete out.from; delete out.to; }
@@ -161,8 +164,8 @@ function thing(kind, row, start) {
   const save = async e => { e.preventDefault(); fail(''); try {
     const v = form.read(); if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
     d.close(); await refresh(); toast(row ? 'Saved.' : 'Added.'); } catch (x) { fail(x.message); } };
-  const drop = async () => { try { const r = await api('do', { op: 'remove', target: row.ref, fields: {} }); d.close(); await refresh(); toast('Deleted.', 'Undo', () => act('undo', () => api('undo', { ids: [r.link] }))); } catch (x) { fail(x.message); } };
-  d.replaceChildren(el('form', { onsubmit: save, novalidate: true }, el('h2', { id: 'thingHead' }, row ? `Edit ${{ event: 'event', task: 'to-do', bill: 'bill', person: 'birthday', note: 'note', item: 'item' }[kind]}` : NEW[kind]), el('div', { class: 'fields' }, form.rows), wrong,
+  const drop = async () => { try { const r = await api('do', { op: 'remove', target: row.ref, fields: {} }); d.close(); await refresh(); toast('Deleted.', 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); } catch (x) { fail(x.message); } };
+  d.replaceChildren(el('form', { onsubmit: save, novalidate: true }, el('h2', { id: 'thingHead' }, row ? `Edit ${{ event: 'event', task: 'to-do', bill: 'bill', person: 'birthday', note: 'note', item: 'item', spend: 'spending' }[kind]}` : NEW[kind]), el('div', { class: 'fields' }, form.rows), wrong,
     el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel'), kind === 'bill' && row ? el('button', { class: 'act', type: 'button', onclick: () => { d.close(); write('cancel', row.title); } }, 'Write to cancel it') : '', row ? el('button', { class: 'act red', type: 'button', onclick: drop }, 'Delete') : '')));
   d.firstChild.oninput = () => fail('');
   d.onclick = e => { if (e.target === d) d.close(); }; d.showModal(); const f = d.querySelector('input,textarea'); if (f && !row) f.focus();
@@ -250,9 +253,9 @@ function card(p) {
   const text = did ? `I did ${words(did, 'thing')} automatically. ${rest.length === 1 ? 'This one needs' : 'These need'} your OK.` : p.said || '';
   const go = () => act('commit', async () => {
     const d = await api('commit', { id: p.id, chosen: chosen.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done' && r.by === 'you'), bad = d.results.filter(r => r.status !== 'done');
-    fresh = new Set(ok.map(r => r.link)); open.set(p.id, true); picks.delete(p.id); look = () => $('done').scrollIntoView({ block: 'start' });
+    fresh = new Set(ok.map(r => r.link)); open.set(p.id, true); picks.delete(p.id); look = () => scrollTo(0, 0);
     if (bad.length) trouble(`${cap(words(bad.length, 'thing'))} didn’t work. The ${bad.length === 1 ? 'reason is' : 'reasons are'} below.`);
-    else toast(verb === 'Add' ? `Added ${words(ok.length, 'thing')}.` : `Done.`, 'Undo', () => plan(ok.map(r => r.link)));
+    else toast(verb === 'Add' ? `Added ${words(ok.length, 'thing')}.` : 'Done.', 'Undo', () => takeBack(ok.map(r => r.link)));
   });
   const recipe = p.recipe && ['post', 'day'].includes(p.recipe) && !S.routines.some(r => r.recipe === p.recipe);
   return el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, p.goal), text ? el('p', {}, text) : '', many ? el('p', {}, `There are ${p.changes.length} here, so look down the list before you agree.`) : ''), lanes(p.race),
@@ -324,48 +327,22 @@ async function plan(ids, heading) {
     draw(); why.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' });
   } catch (e) { trouble(e.message); }
 }
-const undoLast = () => { const g = runs().find(r => r.links.some(canUndo)); g ? plan(g.links.filter(canUndo).map(l => l.id)) : toast('There’s nothing to undo.'); };
+const undoLast = () => { const g = runs().find(r => r.links.some(canUndo)); if (!g) return toast('There’s nothing to undo.'); const l = g.id === 'you' ? g.links.filter(canUndo).slice(-1) : g.links.filter(canUndo); takeBack(l.map(x => x.id), l.length === 1 ? `“${l[0].what}” undone.` : `${cap(words(l.length, 'change'))} undone.`); };
+const takeBack = (ids, said) => act('undo', async () => { const d = (await api('undo', { ids })).results, bad = d.find(x => x.status !== 'undone'); bad ? toast(bad.status === 'conflict' ? 'Someone else has changed that since, so I left it alone.' : 'That couldn’t be undone.') : toast(said || 'Undone.'); });
 
 const events = () => [...S.desk.event, ...(W && W.calendar || [])];
-const tickBox = (row, label, fields, text) => el('button', { class: 'box', type: 'button', disabled: !!busy, 'aria-label': label, onclick: () => act('tick', async () => { const r = await api('do', { op: 'update', target: row.ref, fields }); toast(r.next ? `Done. Next one ${inText(r.next)}.` : text, 'Undo', () => act('undo', () => api('undo', { ids: [r.link] }))); }) });
+const tickBox = (row, label, fields, text) => el('button', { class: 'box', type: 'button', disabled: !!busy, 'aria-label': label, onclick: e => act('tick', async () => { const r = await api('do', { op: 'update', target: row.ref, fields }); toast(r.next ? `Done. Next one ${inText(r.next)}.` : text, 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); }) });
 const opens = (kind, row, ...kids) => el('button', { class: 'open', type: 'button', title: 'Edit', onclick: () => thing(kind, row) }, ...kids);
 
 // ---- the margin
-function birthdaysSoon(days) {
-  const t = dayOf(now());
-  return (S.desk.person || []).filter(p => p.birthday).map(p => { let y = now().getFullYear(); const on = () => `${y}-${p.birthday.slice(-5)}`; if (on() < t) y++; return { p, on: on() }; }).filter(x => (new Date(x.on) - new Date(t)) / 864e5 <= days);
-}
-function drawDay() {
-  const t = dayOf(now()), clockNow = now().toTimeString().slice(0, 5), rows = [];
-  for (const e of events()) if (e.end >= `${t} ${clockNow}`) rows.push({ k: e.ref, on: e.start.slice(0, 10) < t ? t : e.start.slice(0, 10), at: e.start.slice(11), sig: e, make: () => { const own = e.ref.startsWith('desk'), body = [e.title, el('small', {}, e.start.slice(0, 10) === e.end.slice(0, 10) ? `${clock(e.start.slice(11))} to ${clock(e.end.slice(11))}` : `Until ${longDay(e.end)}`, e.place ? `, ${e.place}` : '')]; return el('li', {}, own ? opens('event', e, ...body) : el('span', {}, ...body)); } });
-  for (const x of S.desk.task) if (!x.done) rows.push({ k: x.ref, on: x.due ? (x.due < t ? '0' : x.due) : '9', at: x.time || '~', sig: [x, busy], make: () => el('li', { class: 'tick' }, tickBox(x, `Done: ${x.title}`, { done: true }, 'Done.'), opens('task', x, x.title, x.time || x.every || x.due < t ? el('small', {}, x.due && x.due < t ? el('span', { class: 'flag' }, `Was due ${longPast(x.due)}`) : '', x.due && x.due < t && (x.time || x.every) ? ', ' : '', [x.time && clock(x.time), often(x.every)].filter(Boolean).join(', ')) : '')) });
-  for (const { p, on } of birthdaysSoon(30)) rows.push({ k: p.ref, on, at: '', sig: [p, on], make: () => el('li', {}, opens('person', p, `${p.name}’s birthday`, p.notes ? el('small', {}, p.notes) : '')) });
-  for (const r of S.routines) if (r.next || r.trouble) rows.push({ k: r.id, on: r.next ? r.next.slice(0, 10) : '0', at: r.next ? r.next.slice(11, 16) : '', sig: r, make: () => el('li', {}, el('span', {}, r.name, el('small', {}, r.trouble ? el('span', { class: 'flag' }, r.trouble) : `Automatic, ${clock(r.next.slice(11, 16))} every day`)), el('button', { class: 'act', type: 'button', 'aria-label': `Stop ${r.name}`, onclick: () => act('routine', () => api('routines/drop', { id: r.id })) }, 'Stop')) });
-  rows.sort((a, b) => a.on + a.at < b.on + b.at ? -1 : 1);
-  const out = []; let head = '';
-  for (const r of rows.slice(0, 14)) { const h = r.on === '0' ? 'Overdue' : r.on === '9' ? 'Any time' : longDay(r.on); if (h !== head) { head = h; out.push(['h' + r.on, h, () => el('li', { class: 'dayhead' }, h)]); } out.push([r.k, [r.sig, t], r.make]); }
-  $('toPhone').hidden = !rows.some(r => r.on > '0' && r.on < '9') || S.practice;
-  keyed($('coming'), out.length ? out : [['none', 0, () => el('li', { class: 'none' }, 'Nothing coming up.')]]);
-  const bell = 'Notification' in window && Notification.permission === 'default' && S.desk.task.some(x => !x.done && x.time);
-  keyed($('bell'), bell ? [['b', 0, () => el('button', { class: 'act', type: 'button', onclick: async () => { await Notification.requestPermission(); draw(); } }, 'Notify me when something’s due')]] : []);
-}
 const longPast = iso => new Date(iso + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
-function drawShop() {
-  const items = S.desk.item.filter(i => !i.got), bills = S.desk.bill.filter(b => !b.paid).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1), t = dayOf(now());
-  // Things for one occasion stay together under its name.
-  const groups = new Map([['', []]]), list = []; for (const i of items) { const k = i.for || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
-  for (const [name, some] of groups) { if (name) list.push([`for ${name}`, name, () => el('li', { class: 'dayhead' }, `For ${name.replace(/^For /, '')}`)]); some.forEach(i => list.push([i.ref, [i, busy], () => el('li', { class: 'tick' }, tickBox(i, `Got ${i.title}`, { got: true }, `Got ${i.title.toLowerCase()}.`), opens('item', i, i.title))])); }
-  keyed($('items'), list);
-  $('share').hidden = !items.length;
-  const month = { day: 30.4, week: 4.35, '2 weeks': 2.17, month: 1, quarter: 1 / 3, year: 1 / 12 }, rows = bills.map(b => [b.ref, [b, busy, t], () => el('li', { class: 'tick' }, tickBox(b, `Paid ${b.title}`, { paid: true }, `Marked ${b.title} as paid.`), opens('bill', b, b.title, el('small', {}, b.due && b.due < t ? el('span', { class: 'flag' }, `Was due ${longPast(b.due)}`) : b.due ? `Due ${inText(b.due)}` : 'No date', b.every ? `, ${often(b.every)}` : '')), el('span', {}, cash(b)))]);
-  const regular = bills.filter(b => b.every), sum = regular.reduce((n, b) => n + b.amount * (month[b.every] || 0), 0);
-  if (regular.length > 1) rows.push(['sum', sum, () => el('li', {}, el('span', {}, 'Every month, about'), el('span', {}, cash({ currency: regular[0].currency, amount: Math.round(sum) }).replace(/\.00$/, '')))]);
-  keyed($('bills'), rows);
-  const people = (S.desk.person || []).filter(p => p.birthday).sort((a, b) => { const k = p => (p.birthday.slice(-5) < t.slice(5) ? '1' : '0') + p.birthday.slice(-5); return k(a) < k(b) ? -1 : 1; });
-  $('people').hidden = !people.length; keyed($('peopleList'), people.map(p => [p.ref, p, () => el('li', {}, opens('person', p, p.name), el('span', { class: 'none' }, monthDay(p.birthday)))]));
-  const notes = S.desk.note; $('notes').hidden = !notes.length; keyed($('noteList'), notes.map(n => [n.ref, n, () => el('li', {}, opens('note', n, n.title, n.text && n.text !== n.title ? el('small', {}, n.text.split('\n')[0].slice(0, 80)) : ''))]));
+function drawPlugs() {
   $('plugs').hidden = S.home;
   keyed($('connections'), S.connections.map(c => [c.name, c, () => el('li', {}, el('span', {}, c.name, el('small', {}, c.gives)), el('span', { class: c.on ? 'good' : 'none' }, c.on ? c.note || 'On' : c.setup ? el('a', { class: 'act', href: c.setup, target: '_blank', rel: 'noreferrer', 'aria-label': `Set up ${c.name}` }, 'Set up') : 'Off'))]));
+  $('jobsBox').hidden = !S.routines.length;
+  keyed($('jobs'), S.routines.map(r => [r.id, r, () => el('li', {}, el('span', {}, r.name, el('small', {}, r.trouble ? el('span', { class: 'flag' }, r.trouble) : r.next ? `Every day at ${clock(r.next.slice(11, 16))}` : '')), el('button', { class: 'act', type: 'button', 'aria-label': `Stop ${r.name}`, onclick: () => act('routine', () => api('routines/drop', { id: r.id })) }, 'Stop'))]));
+  const bell = 'Notification' in window && Notification.permission === 'default' && S.desk.task.some(x => !x.done && x.time);
+  keyed($('bell'), bell ? [['b', 0, () => el('button', { class: 'act', type: 'button', onclick: async () => { await Notification.requestPermission(); draw(); } }, 'Notify me when something’s due')]] : []);
 }
 function drawTrust() {
   const seen = new Set(['item', 'task', 'event', 'bill', 'person', 'note', 'thread', 'draft', 'email']), rows = [];
@@ -398,18 +375,18 @@ function drawApps() {
 
 // ---- the greeting
 function drawBrief() {
-  const h = now().getHours(), who = S.you.name ? `, ${S.you.name}` : '', hello = `${h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening'}${who}.`, parts = [hello + ' '], go = (text, id) => el('button', { type: 'button', onclick: () => $(id).scrollIntoView() }, text);
+  const h = now().getHours(), who = S.you.name ? `, ${S.you.name}` : '', hello = `${h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening'}${who}.`, parts = [hello + ' '], to = (text, run) => el('button', { type: 'button', onclick: run }, text);
   const n = waiting().length, t = dayOf(now()), at = `${t} ${now().toTimeString().slice(0, 5)}`, touring = tourAt();
   if (S.stopped) parts.push('Marley is paused. Nothing will change until you press Resume.');
-  else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('Here’s a quick tour.');
+  else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('Let’s try it with a letter.');
   else if (touring === 4) parts.push('You’re ready to go.');
   else {
     const alone = S.links.filter(l => l.by === 'marley' && l.status === 'done' && l.at > Math.max(since, now() / 1000 - 86400)).length;
-    if (alone) parts.push('I took care of ', go(words(alone, 'thing'), 'done'), ' for you. ');
-    if (n) parts.push('You have ', go(words(n, 'suggestion'), 'needs'), ' to check. ');
+    if (alone) parts.push('I took care of ', to(words(alone, 'thing'), () => go('settings', () => $('done').scrollIntoView())), ' for you. ');
+    if (n) parts.push('You have ', to(words(n, 'suggestion'), () => $('needs').scrollIntoView()), ' to check. ');
     const e = events().filter(x => x.start >= at).sort((a, b) => a.start < b.start ? -1 : 1)[0], due = S.desk.task.filter(x => !x.done && x.due && x.due <= t).length;
-    if (e && (new Date(e.start.slice(0, 10)) - new Date(t)) / 864e5 < 8) parts.push(go(e.title, 'day'), ` is ${{ Today: 'at', Tomorrow: 'tomorrow at' }[dayName(e.start)] || `on ${dayName(e.start)} at`} ${clock(e.start.slice(11))}. `);
-    if (due) parts.push(go(`${cap(words(due, 'to-do'))}`, 'day'), ` ${due === 1 ? 'is' : 'are'} due.`);
+    if (e && (new Date(e.start.slice(0, 10)) - new Date(t)) / 864e5 < 8) parts.push(to(e.title, () => { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); go('calendar'); }), ` is ${{ Today: 'at', Tomorrow: 'tomorrow at' }[dayName(e.start)] || `on ${dayName(e.start)} at`} ${clock(e.start.slice(11))}. `);
+    if (due) parts.push(to(cap(words(due, 'to-do')), () => go('lists')), ` ${due === 1 ? 'is' : 'are'} due.`);
     if (parts.length === 1) parts.push('You’re all caught up.');
   }
   const sig = parts.map(p => p.textContent || p).join('');
@@ -420,9 +397,9 @@ function drawBrief() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNeeds(); drawChain(); drawDay(); drawShop(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief();
   document.body.classList.toggle('stopped', !!S.stopped);
-  $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley');
+  $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
 let turn = 0;
 async function refresh() {
@@ -443,7 +420,7 @@ async function shrink(file) {
     return [c.toDataURL('image/jpeg', .85).split(',')[1], 'image/jpeg'];
   } catch { return [await read(file), file.type]; }
 }
-const landed = async p => { await reading(p); if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); } bring(p.id); };
+const landed = async p => { await reading(p); if (p.money && !p.changes.length) go('money'); if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
 async function giveFiles(files) {
   const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
   if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Copy the words in instead.');
@@ -483,18 +460,17 @@ function build() {
   const q = $('q').value.trim(), low = q.toLowerCase(), hit = t => low.split(/\s+/).every(w => t.toLowerCase().includes(w)), out = [], add = (group, label, note, run) => out.push({ group, label, note, run });
   if (q && asking(q)) add('', q, 'Look it up', () => find(q));
   if (q) add('', q, asking(q) ? 'Ask me to do it' : 'Press Return', () => ask({ goal: q }));
-  const jobs = [...S.recipes.map(r => [r.name, r.say, () => ask({ recipe: r.id })]), ['Read a letter, photo or statement', 'Find dates, bills and things to do', () => hand()], ['Write a letter for me', 'Cancel something, ask for a refund, report a problem', () => write()], ['Add to calendar', '', () => thing('event')], ['Add a to-do', '', () => thing('task')], ['Add a bill', '', () => thing('bill')], ['Add a birthday', '', () => thing('person')], ['Add a note', '', () => thing('note')]];
+  const jobs = [...S.recipes.map(r => [r.name, r.say, () => ask({ recipe: r.id })]), ['Read a letter, photo or statement', 'Find dates, bills and things to do', () => hand()], ['Write a letter for me', 'Cancel something, ask for a refund, report a problem', () => write()], ['Add to calendar', '', () => thing('event')], ['Add a to-do', '', () => thing('task')], ['Add a bill', '', () => thing('bill')], ['Record spending', '', () => thing('spend')], ['Add a birthday', '', () => thing('person')], ['Add a note', '', () => thing('note')]];
   if (!q) TRY().forEach(t => add('Try saying', t, '', () => { $('q').value = t; build(); show(true); $('q').focus(); return true; }));
   jobs.filter(j => !q || hit(`${j[0]} ${j[1]}`)).forEach(j => add('Or choose', ...j));
   [['Undo the last thing', `${mac ? '⌘' : 'Ctrl '}Z`, undoLast]].filter(a => !q || hit(a[0])).forEach(a => add('Or choose', ...a));
   if (!q) return out;
-  const jump = (id, sel) => () => { const b = sel && document.querySelector(sel); (b || $(id)).scrollIntoView({ block: 'center' }); if (b) b.focus({ preventScroll: true }); };
-  for (const [k, id] of [['event', 'day'], ['task', 'day'], ['item', 'shop'], ['bill', 'money'], ['person', 'people'], ['note', 'notes']]) S.desk[k].filter(r => !r.done && !r.got && !r.paid && hit(`${r.title || r.name} ${r.text || ''}`)).slice(0, 4).forEach(r => add('Found', r.title || r.name, LABEL[k], () => { jump(id)(); thing(k, r); }));
+  for (const k of ['event', 'task', 'item', 'bill', 'person', 'note']) S.desk[k].filter(r => !r.done && !r.got && !r.paid && hit(`${r.title || r.name} ${r.text || ''}`)).slice(0, 4).forEach(r => add('Found', r.title || r.name, LABEL[k], () => thing(k, r)));
   S.papers.filter(p => hit(p.title)).slice(0, 4).forEach(p => add('Found', p.title, 'Letter', () => openPaper(p.id)));
-  if (W) for (const [app, list] of Object.entries(W)) if (Array.isArray(list) && app !== 'desk') list.filter(r => hit(`${r.title || ''} ${r.text || ''}`)).slice(0, 4).forEach(r => add('Found', r.title || r.text, (S.apps.find(a => a.name === app) || {}).title, jump('apps')));
+  if (W) for (const [app, list] of Object.entries(W)) if (Array.isArray(list) && app !== 'desk') list.filter(r => hit(`${r.title || ''} ${r.text || ''}`)).slice(0, 4).forEach(r => add('Found', r.title || r.text, (S.apps.find(a => a.name === app) || {}).title, () => r.start ? (picked = r.start.slice(0, 10), showing = picked.slice(0, 7), go('calendar')) : go('settings', () => $('apps').scrollIntoView())));
   return out;
 }
-const TRY = () => ['Take the trash out every Tuesday', 'Buy eggs, bread and paper towels', `Dentist on ${S.you.us ? 'March 9' : '9 March'} at 3pm`, `My passport expires on ${S.you.us ? 'May 3, 2029' : '3 May 2029'}`, 'Cancel my gym membership', 'What’s on this week?'];
+const TRY = () => ['Take the trash out every Tuesday', 'Buy eggs, bread and paper towels', `Dentist on ${S.you.us ? 'March 9' : '9 March'} at 3pm`, `My passport expires on ${S.you.us ? 'May 3, 2029' : '3 May 2029'}`, `Spent ${S.you.us ? '$' : '£'}40 on groceries`, 'Cancel my gym membership', 'What’s on this week?'];
 function show(on) {
   const m = $('menu'); m.hidden = !on; $('q').setAttribute('aria-expanded', String(on));
   if (!on || !S) { $('q').removeAttribute('aria-activedescendant'); return; }
@@ -515,7 +491,7 @@ $('q').onkeydown = e => {
   else if (e.key === 'Escape') { e.preventDefault(); if ($('q').value) { $('q').value = ''; show(true); } else $('q').blur(); }
 };
 $('ask').onsubmit = e => { e.preventDefault(); if (S && !$('menu').hidden) choose(at); };
-$('stop').onclick = toggle;
+$('stop').onclick = $('resume').onclick = toggle;
 $('ruleForm').onsubmit = e => { e.preventDefault(); const t = $('rule').value.trim(); if (t) act('rule', async () => { await api('rules', { match: t, say: `leave “${t}” alone`, stop: true }); $('rule').value = ''; }); };
 $('meddle').onclick = () => act('meddle', async () => { const r = await api('meddle', {}); toast(`Your partner just added a place to “${r.title}”. Try undoing it, and I’ll check with you first.`); });
 addEventListener('keydown', e => {
@@ -527,10 +503,5 @@ addEventListener('keydown', e => {
 });
 $('hint').textContent = mac ? '⌘K' : 'Ctrl K';
 for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => thing(b.dataset.add);
-$('itemForm').onsubmit = e => { e.preventDefault(); const t = $('itemNew').value.trim(); if (t) act('item', async () => { for (const x of t.split(',').map(x => x.trim()).filter(Boolean)) await api('do', { op: 'create', target: 'desk:item', fields: { title: cap(x) } }); $('itemNew').value = ''; look = () => $('itemNew').focus(); }); };
 $('share').onclick = async () => { const text = S.desk.item.filter(i => !i.got).map(i => `• ${i.title}${i.for ? `, for ${i.for}` : ''}`).join('\n'); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'Shopping list', text }); else { await navigator.clipboard.writeText(text); toast('Shopping list copied.'); } } catch { /* they changed their mind */ } };
 $('leave').onclick = e => { e.preventDefault(); location.hash = ''; };
-if (invited && invited[1] !== me) arrival(invited[1]); else { if (invited) history.replaceState(null, '', location.pathname); refresh(); }
-if (!(invited && invited[1] !== me))
-setInterval(() => { if (!busy && !undoing && !editing && !document.hidden) refresh(); }, 4000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && S) refresh(); });

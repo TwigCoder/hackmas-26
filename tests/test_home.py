@@ -47,7 +47,7 @@ def test_the_morning_post(m):
     m.commit(p["id"])
     assert len(m.apps["calendar"].list("event")) == 5
     m.undo([l["id"] for l in m.journal.links().values()])
-    assert len(m.apps["calendar"].list("event")) == 3 and len(m.apps["mail"].list("thread")) == 6 and not m.apps["desk"].list("bill")
+    assert len(m.apps["calendar"].list("event")) == 3 and len(m.apps["mail"].list("thread")) == 6 and len(m.apps["desk"].list("bill")) == 4
 
 def test_going_through_the_post_twice_adds_nothing_twice(m):
     m.commit(next(p for p in m.proposals() if p["goal"] == "Morning mail")["id"])
@@ -82,7 +82,7 @@ def test_dinners_respect_diet_and_allergies(m):
 def test_birthday_bills_and_trip(m):
     titles = lambda r: [c["fields"]["title"] for c in m.propose(recipe=r)["changes"]]
     assert titles("birthdays") == ["Get a present for Grandma", "Send a card to Grandma", "Grandma's birthday, give them a call"]
-    assert titles("bills") == []
+    assert titles("bills") == ["Pay Rent: £1450.00"]
     assert "Packing for Weekend away, cabin booked" in titles("packing")
 
 @pytest.mark.parametrize("goal,kind,want", [
@@ -195,8 +195,8 @@ def test_the_practice_letter_always_reads_right(bare, lang, money, day):
     reader.letter(w, letter["name"], welcome.words(letter), now, us=lang == "en-US")
     got = {c["kind"]: c["fields"] for c in w.changes}
     assert len(w.changes) == 3 and set(got) == {"event", "task", "bill"}
-    assert got["event"]["start"].endswith("10:30") and got["event"]["end"].endswith("11:30") and dt.date.fromisoformat(got["event"]["start"][:10]).weekday() == 1
-    assert got["task"]["title"] == "Fill in the enclosed form" and (got["bill"]["amount"], got["bill"]["currency"]) == (72.0, money)
+    assert got["event"]["start"].endswith("09:00") and got["event"]["end"].endswith("13:00") and dt.date.fromisoformat(got["event"]["start"][:10]).weekday() == 1
+    assert got["task"]["title"] .startswith("Clear the space around the") and (got["bill"]["amount"], got["bill"]["currency"]) == (72.0, money)
 
 def test_the_tour_leaves_nothing_behind(bare):
     from marley import welcome
@@ -344,19 +344,20 @@ SAYS = [  # (what people type, what it should do) at 2pm on Saturday 26 December
     ("car insurance renews on feb 20", "create task Renew car insurance 2027-01-21"), ("picnic saturday", "create event Picnic 2027-01-02 09:00"),
     ("Mia's recital march 4 at 6", "create event Mia's recital 2027-03-04 18:00"), ("the spare key is under the blue pot", "create note The spare key is under the blue pot"),
     ("move the dentist to friday", "update event 2027-01-08 14:00>2027-01-01 14:00"), ("push the dentist to 4pm", "update event 2027-01-08 14:00>2027-01-08 16:00"),
-    ("cancel the dentist", "remove event"), ("delete call mom", "remove task"), ("I paid the electric bill", "update bill paid"), ("got the batteries", "update item got"),
-    ("just finished calling mom", "unsure"), ("called mom", "unsure"), ("done: call mom", "update task done"), ("paid rent", "update bill 2027-02-01"), ("help", "unsure"),
+    ("cancel the dentist", "remove event"), ("delete call mom", "remove task"), ("I paid the electric bill", "update bill paid|create spend Electric bill 84"), ("got the batteries", "update item got"),
+    ("just finished calling mom", "unsure"), ("called mom", "unsure"), ("done: call mom", "update task done"), ("paid rent", "update bill 2027-02-01|create spend Rent for the flat 900"), ("help", "unsure"),
     ("add bananas to the list", "create item Bananas"), ("library books due jan 5", "create task Library books 2027-01-05"), ("spotify 11.99/month", "create bill Spotify 11.99 month"),
     ("owe Dave $20", "create task Pay Dave $20"), ("remember that Ana is allergic to peanuts", "create note Ana is allergic to peanuts"), ("change electric bill to $70", "update bill 70.0"),
     ("order new glasses next week", "create task Order new glasses 2026-12-28"), ("6pm yoga", "create event Yoga 2026-12-26 18:00"), ("the plumber is coming thursday between 9 and 12", "create event Plumber 2026-12-31 09:00"),
     ("clean the garage this weekend", "create task Clean the garage 2026-12-26"), ("bake cookies by new year's eve", "create task Bake cookies 2026-12-31"), ("great aunt visits friday", "create event Great aunt visits 2027-01-01 09:00"),
     ("take vitamins twice a day", "create task Take vitamins 2026-12-27 09:00 day|create task Take vitamins 2026-12-27 21:00 day"), ("rename batteries to AA batteries", "update item AA batteries"), ("clear my shopping list", "remove item"),
-    ("Leo has a haircut tuesday 3-4pm", "create event Leo's haircut 2026-12-29 15:00"), ("cancel netflix", "draft cancel Netflix subscription"), ("tell the landlord the sink is leaking", "draft repair sink is leaking"), ("i want a refund for the shoes i bought", "draft refund shoes")]
+    ("Leo has a haircut tuesday 3-4pm", "create event Leo's haircut 2026-12-29 15:00"), ("spent $40 on groceries", "create spend Groceries 40.0"), ("I spent 12.50 at Starbucks yesterday", "create spend Starbucks 12.5"), ("lunch was $14", "create spend Lunch 14.0"), ("bought shoes for $80", "create spend Shoes 80.0"),
+    ("cancel netflix", "draft cancel Netflix subscription"), ("tell the landlord the sink is leaking", "draft repair sink is leaking"), ("i want a refund for the shoes i bought", "draft refund shoes")]
 @pytest.mark.parametrize("said,does", SAYS)
 def test_the_way_people_really_type(bare, said, does):
     d = bare.apps["desk"]
     for kind, f in (("event", {"title": "Dentist", "start": "2027-01-08 14:00", "end": "2027-01-08 15:00"}), ("task", {"title": "Call Mom"}), ("bill", {"title": "Electric bill", "amount": 84}), ("bill", {"title": "Rent for the flat", "amount": 900, "due": "2027-01-01", "every": "month"}), ("item", {"title": "Batteries"})): d.create(kind, f, kind + f["title"][:3])
-    bare.clock = lambda: dt.datetime(2026, 12, 26, 14, 0); bare.journal.set("locale", "en-US")
+    bare.clock = lambda: dt.datetime(2026, 12, 26, 14, 0); bare.journal.set("lang", "en-US")
     p, got = bare.propose(goal=said), []
     if p["status"] in ("draft", "unsure"): got = [" ".join(x for x in (p["status"], *(p.get("draft") or {}).values()) if isinstance(x, str))[:90]]
     for c in p["changes"]:

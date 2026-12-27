@@ -6,6 +6,7 @@ import datetime as dt
 import re
 
 from . import say
+from .money import MOVED, group_of, paid as record
 from .reader import DATES, date_of
 from .world import Refused, Rehearsal
 
@@ -127,14 +128,39 @@ def pick(world: Rehearsal, kinds: list[str], said: str, calendar: str = "desk", 
     return min(hits, key=lambda x: x.get("start") or x.get("due") or "9") if hits else None
 
 
+def spent(g: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
+    """"spent $40 on groceries yesterday", "lunch was $12", "bought shoes for $80"."""
+    m = re.match(r"(?:i(?:'ve)? |we(?:'ve)? )?(?:just )?(spent|paid|bought|got)\b\s*(.+)$", g, re.I) or re.match(r"()((?!.*\b(?:due|bill|a month|per|every|owe|pay|by)\b)[a-z' ]{2,40}(?:\s+(?:was|cost|came to))\s+[£$€]?\s?\d.*)$", g, re.I)
+    cash = m and re.search(r"([£$€])\s?(\d[\d,]*(?:\.\d\d?)?)|\b(\d[\d,]*(?:\.\d\d?)?)\b(?=\s+(?:on|for|at)\b|$)", m.group(2))
+    if not cash or re.search(PER, g, re.I): return None
+    rest, day = (m.group(2)[:cash.start()] + " " + m.group(2)[cash.end():]), now.date()
+    if y := re.search(r"\b(yesterday|today|last night|this morning)\b", rest, re.I):
+        day, rest = day - dt.timedelta(days=y.group(1).lower() in ("yesterday", "last night")), rest[:y.start()] + rest[y.end():]
+    elif y := re.search(r"\b(?:on |last )?(" + "|".join(DAYS) + r")\b", rest, re.I):
+        day, rest = day - dt.timedelta(days=(day.weekday() - DAYS.index(y.group(1).lower())) % 7 or 7), rest[:y.start()] + rest[y.end():]
+    elif (y := DATES.search(rest)) and (d := date_of(y, now.date(), us)):
+        if d > now.date(): d = say.following(d, "year").replace(year=d.year - 1)
+        day, rest = d, re.sub(r"\bon\s*$", "", rest[:y.start()].rstrip()) + rest[y.end():]
+    what = re.sub(r"^(?:on|for|at|in)\s+|\s+(?:was|cost|came to|for|on|at)$|^(?:the|my|our|some|a|an)\s+", "", re.sub(r"^(?:on|for|at)\s+", "", " ".join(rest.split()), flags=re.I), flags=re.I).strip(" ,.:-") or "Something"
+    if m.group(1).lower() == "paid" and (row := pick(world, ["bill"], what, live=lambda b: not b["paid"])):
+        return tick(world, row, now, us)
+    symbol = cash.group(1) or next((b["currency"] for k in ("spend", "bill") for b in world.list("desk", k) if b["currency"]), "$" if us else "£")
+    amount, group = float((cash.group(2) or cash.group(3)).replace(",", "")), group_of(what)
+    group = "Other" if group == MOVED else group
+    world.change("create", "desk:spend", {"title": cap(what), "amount": amount, "currency": symbol, "date": day.isoformat(), "group": group}, "You told me about it")
+    return f"{symbol}{amount:,.2f} added to Money, under {group}."
+
+
 def tick(world: Rehearsal, row: dict, now: dt.datetime, us: bool) -> str:
     """Done, paid or got. Something that repeats moves on to its next date."""
     if row.get("every"):
         due = say.next_due(row["due"], row["every"], now.date())
         world.change("update", row["ref"], {"due": due}, "You said it's done")
+        if row["kind"] == "bill": record(world, row, now.date())
         return f"Done for now. The next one is {say.day(due, us)}."
     done = {"task": {"done": True}, "bill": {"paid": True}, "item": {"got": True}}[row["kind"]]
     world.change("update", row["ref"], done, "You said it's done")
+    if row["kind"] == "bill": record(world, row, now.date())
     return {"task": "Ticked off.", "bill": "Marked as paid.", "item": "Off the shopping list."}[row["kind"]]
 
 
@@ -257,6 +283,8 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
     """Propose what was asked and say so, or return None if this isn't for us."""
     now, g = now or dt.datetime.now(), tidy(goal)
     calendar = "calendar" if "calendar" in world.apps else "desk"
+    if len(g) < 200 and "\n" not in g and (done := spent(g, world, now, us)):
+        return done
     if len(g) < 200 and "\n" not in g and (done := alter(g, world, now, us, calendar)):
         return done
     if m := re.match(r"(?:add|put)\s+(.+?)(?:\s+(?:to|on)\s+(?:the |my |our )?(?:shopping |grocery )?list)?$", g, re.I):

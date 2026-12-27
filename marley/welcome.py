@@ -5,9 +5,11 @@ import datetime as dt
 import re
 import time
 
+from . import money, papers
 from .world import Refused, Rehearsal
 
 TRY = "Remind me to call Grandma tomorrow at 6pm"
+QUESTION = "Can the dog be in the kitchen?"
 FOOD = ("Vegetarian", "Vegan", "Pescatarian", "Nuts", "Dairy", "Gluten", "Eggs", "Fish", "Shellfish")
 
 
@@ -18,11 +20,12 @@ def sample(now: dt.datetime, us: bool) -> dict:
         return f"{d:%A}, {d:%B} {d.day}" if us else f"{d:%A} {d.day} {d:%B}"
     first = next(n for n in range(10, 17) if (now.date() + dt.timedelta(days=n)).weekday() == 1)
     money = "$" if us else "£"
-    return {"name": "Dental check-up", "from": "Riverside Dental", "parts": [
-        ["Dear patient,\n\nYour check-up is booked for ", ""],
-        [f"{say(first)} at 10:30am", "Calendar"], [".\n\nPlease ", ""],
-        [f"fill in the enclosed form by {say(first - 4)}", "To-do"], [".\n\n", ""],
-        [f"{money}72.00 is payable by {say(first + 14)}", "Bill"], [".\n\nThank you,\nRiverside Dental", ""]]}
+    heater = "furnace" if us else "boiler"
+    return {"name": f"{heater.capitalize()} service", "from": "Hearth and Flue Heating", "parts": [
+        [f"Dear customer,\n\nYour yearly {heater} service is booked for ", ""],
+        [f"{say(first)} between 9am and 1pm", "Calendar"], [".\n\nPlease ", ""],
+        [f"clear the space around the {heater} by {say(first - 1)}", "To-do"], [".\n\n", ""],
+        [f"{money}72.00 is payable by {say(first + 14)}", "Bill"], [".\n\nPlease keep pets out of the kitchen while our technician works.\n\nThank you,\nHearth and Flue Heating", ""]]}
 
 
 def words(letter: dict) -> str:
@@ -66,7 +69,7 @@ def welcome(m, name: str, people: list, food: list) -> dict:
 def practise(m) -> dict:
     """Read the made-up letter, for real."""
     letter = sample(m.clock(), m.us)
-    p = m.give(letter["name"], words(letter), keep=False)
+    p = m.give(letter["name"], words(letter))
     if p["status"] == "empty":
         raise Refused("You've already added this one.")
     p["sample"] = True
@@ -77,6 +80,9 @@ def practise(m) -> dict:
 def tour(m, what: str) -> dict:
     """again: start over. over: finished or skipped. clear: finished, and take the examples back."""
     now = m.journal.get("tour") or {"from": time.time(), "over": True, "hide": []}
+    if what == "letter":  # so the question at the end always has its letter
+        l = sample(m.clock(), m.us); papers.keep(m, l["name"], words(l))
+        return m.state()
     if what == "again":
         now = {**now, "from": time.time(), "over": False}
     elif what in ("over", "clear"):
@@ -84,6 +90,8 @@ def tour(m, what: str) -> dict:
     else:
         raise Refused("I don't know that step")
     if what in ("again", "clear"):
+        for r in papers.listed(m):
+            if r["title"].endswith(" service") and "Hearth and Flue Heating" in m.journal.get(f"papers/{r['id']}")["text"]: papers.forget(m, r["id"])
         mine = [p for p in m.proposals() if p.get("sample") or (p["goal"] == TRY and p["at"] >= (m.journal.get("tour") or {}).get("from", 0))]
         runs = {p["id"] for p in mine}
         for p in mine:
@@ -105,6 +113,6 @@ def tour(m, what: str) -> dict:
 
 def export(m) -> dict:
     """Everything he holds about you, in a file you can read."""
-    desk = {k: m.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}
+    desk = {k: m.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "spend", "person")}
     return {"name": m.journal.get("name", ""), "saved": m.clock().isoformat(timespec="seconds"), **desk,
-            "papers": [m.journal.get(n) for n in m.journal.names("papers/")], "routines": m.routines(), "rules": m.rules(), "history": m.journal.events()}
+            "papers": [m.journal.get(n) for n in m.journal.names("papers/")], "statements": money.files(m), "routines": m.routines(), "rules": m.rules(), "history": m.journal.events()}

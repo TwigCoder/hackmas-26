@@ -21,11 +21,10 @@ function peopleIn(box) {
 }
 function firstPage() {
   const wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
-  const step = n => el('div', { class: 'links', 'aria-hidden': 'true' }, [0, 1].map(i => el('i', { class: i < n ? 'shut' : i === n ? 'now' : '' })));
   const name = el('input', { type: 'text', id: 'myname', autocomplete: 'given-name', maxlength: '40' });
-  const one = el('form', { class: 'step', onsubmit: e => { e.preventDefault(); go(1); } }, step(0),
-    el('h1', {}, 'Hi, I’m Marley. I keep track of the small stuff at home.'),
-    el('p', { class: 'big' }, 'Show me a letter and I’ll pick out the dates, bills and things to do. I check with you before adding anything I find, and you can always undo it.'),
+  const one = el('form', { class: 'step', onsubmit: e => { e.preventDefault(); go(1); } }, 
+    el('h1', {}, 'Snap the letter. Skip the paperwork.'),
+    el('p', { class: 'big' }, 'I’m Marley. Show me the mail, a school flyer or a bank statement, and I’ll fill in your calendar, your to-do list and where the money goes.'),
     el('label', { class: 'field' }, el('span', {}, 'What’s your first name?'), name), el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Get started'), el('button', { class: 'act', type: 'button', onclick: () => { location.hash = 'pretend'; } }, 'See an example first')),
     el('p', { class: 'fine' }, `Only this browser can open your account. ${S.pinecone.connected ? 'What you add is saved here and backed up to the owner’s Pinecone database.' : 'What you add is saved on the computer running Marley.'} I never spend money or send anything myself.`));
   const people = el('div', { class: 'people' }, personRow()), chip = f => el('button', { type: 'button', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); } }, f);
@@ -39,7 +38,7 @@ function firstPage() {
       first = null; await refresh(); scrollTo(0, 0); const h = document.querySelector('#tour .btn.main'); if (h) h.focus({ preventScroll: true });
     } catch (e) { fail(e.message); b.disabled = false; }
   };
-  const two = el('form', { class: 'step', hidden: true, onsubmit: e => { e.preventDefault(); done(false, two.querySelector('.main')); } }, step(1), el('h1', { tabindex: '-1' }, 'Two quick things'),
+  const two = el('form', { class: 'step', hidden: true, onsubmit: e => { e.preventDefault(); done(false, two.querySelector('.main')); } }, el('h1', { tabindex: '-1' }, 'Two quick things'),
     el('p', { class: 'big' }, 'Both are optional, and you can change them later.'),
     el('h2', {}, 'Birthdays to remember'), el('p', { class: 'hint' }, 'I’ll remind you in time to get a present.'), people, el('button', { class: 'act', type: 'button', onclick: () => { people.append(personRow()); people.lastElementChild.querySelector('input').focus(); } }, 'Add another'),
     el('h2', {}, 'Food'), el('p', { class: 'hint' }, 'I’ll use this when you ask me to plan dinners.'), el('div', { class: 'chips' }, el('div', { role: 'group', 'aria-label': 'Diet' }, el('span', {}, 'Diet'), diets), el('div', { role: 'group', 'aria-label': 'Allergies' }, el('span', {}, 'Allergies'), avoid)), wrong,
@@ -65,8 +64,8 @@ function tourAt() {
   const given = S.proposals.filter(p => p.given && p.at >= t.from), made = S.links.filter(l => l.at >= t.from && given.some(p => p.id === l.run));
   if (!given.some(p => p.changes.length && p.status !== 'dismissed') && !made.length) return 0;
   if (!made.length) return 1;
-  if (!S.links.some(l => l.at >= t.from && l.status === 'undone')) return 2;
-  if (!S.proposals.some(p => p.plain && p.at >= t.from && p.status === 'done')) return 3;
+  if (store.get('tour-cal') !== String(t.from)) return 2;
+  if (store.get('tour-ask') !== String(t.from)) return 3;
   return 4;
 }
 let tourWas = null;
@@ -74,16 +73,16 @@ function drawTour() {
   const at = tourAt(), box = $('tour');
   document.body.dataset.tour = at == null ? '' : at;
   if (at == null) { tourWas = null; return keyed(box, []); }
-  const end = what => act('tour', async () => { S = await api('tour', { what }); look = () => scrollTo(0, 0); if (what === 'clear') toast('Examples removed.'); });
+  const end = what => act('tour', async () => { S = await api('tour', { what }); look = () => scrollTo(0, 0); found = null; if (what === 'clear') toast('Examples removed.'); });
   const steps = [
     ['Show me a letter', 'Paste an email, or add a photo or PDF. Here’s one to practice with.', () => [paper(S.you.letter, false), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => landed(await api('practise', {}))) }, busy === 'give' ? 'Reading' : 'Read this letter'), el('button', { class: 'btn', type: 'button', onclick: () => hand() }, 'Use my own'))]],
-    ['Check what I found', 'Nothing is saved yet. Untick anything you don’t want, or edit it, then add the rest.', () => ''],
-    ['Undo something', 'Everything I add is listed under History. Press Undo next to any of them.', () => ''],
-    ['Tell me what you need', 'Type it the way you’d say it, and I’ll do it right away. Try this one.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { say(S.you.try); toast('Now press Return.'); } }, S.you.try))]];
+    ['Check what I found', 'Untick anything you don’t want, or edit it, then add the rest.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { const b = $('needs').querySelector('.btn.main'); if (view !== 'today') go('today'); $('needs').scrollIntoView(); if (b) b.focus({ preventScroll: true }); } }, 'Show me'))],
+    ['See it on your calendar', 'Dates, to-dos, bills and birthdays all land in one place.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => { store.set('tour-cal', String(S.you.tour.from)); const e = S.desk.event.slice(-1)[0]; if (e) { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); } view === 'calendar' ? draw() : go('calendar'); } }, 'Open the calendar'))],
+    ['Ask about the letter', 'I keep every letter, so you can ask instead of digging it out.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { store.set('tour-ask', String(S.you.tour.from)); act('tour', async () => { await api('tour', { what: 'letter' }); found = await api('ask', { question: S.you.question }); look = () => scrollTo(0, 0); }); } }, `“${S.you.question}”`))]];
   const rows = steps.map(([head, text, more], i) => el('li', { class: i < at ? 'done' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, el('i', { 'aria-hidden': 'true' }), el('div', {}, el('h3', {}, head, i < at ? el('span', { class: 'hid' }, ', done') : ''), i === at ? [el('p', {}, text), more()] : '')));
-  keyed(box, [['card', [at, busy], () => el('article', { class: 'tour' }, el('div', { class: 'title' }, el('h2', {}, at === 4 ? 'That’s the tour' : 'Quick tour'), at === 4 ? '' : el('button', { class: 'act', type: 'button', onclick: () => end('over') }, 'Skip')),
-    at === 4 ? [el('p', {}, 'Do you want to remove the examples and start fresh?'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => end('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => end('over') }, 'Keep them'))] : el('ol', {}, rows))]]);
-  if (tourWas !== null && at > tourWas && at !== 1) look = () => { const target = at === 2 ? $('done') : $('tour'); target.scrollIntoView({ block: at === 2 ? 'center' : 'start' }); };
+  keyed(box, [['card', [at, busy], () => el('article', { class: 'tour' }, el('div', { class: 'title' }, el('h2', {}, at === 4 ? 'You’re set' : 'Quick tour'), at === 4 ? '' : el('button', { class: 'act', type: 'button', onclick: () => end('over') }, 'Skip')),
+    at === 4 ? [el('p', {}, 'Everything has its own place in the menu. Remove the example letter and start fresh?'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => end('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => end('over') }, 'Keep them'))] : el('ol', {}, rows))]]);
+  if (tourWas !== null && at > tourWas && at === 2) look = () => scrollTo(0, 0);
   tourWas = at;
 }
 
@@ -151,7 +150,7 @@ function drawIdeas() {
     ['Remind you of things', 'Once, or every Tuesday', 'Try it', () => say('Take the trash out every Tuesday'), S.desk.task.some(t => t.every)],
     ['Write a letter for you', 'Cancel something, ask for a refund, report a problem', 'Write one', () => write(), false],
     ['Plan this week’s dinners', 'With a shopping list', 'Plan them', () => ask({ recipe: 'dinners' }), S.desk.event.some(e => e.title.startsWith('Dinner:'))],
-    ['Find your regular payments', 'From a bank statement (CSV file)', 'Choose a file', () => $('file').click(), has('bill') > 1],
+    ['Show where your money goes', 'From a bank statement (CSV file)', 'Choose a file', () => $('file').click(), S.money.files.length > 0],
     ['Remember a birthday', 'With time to get a present', 'Add one', () => thing('person'), has('person') > 0]].filter(r => !r[4]);
   keyed($('ideas'), quiet && all.length ? [['ideas', [all.map(r => r[0]), busy], () => el('div', { class: 'ideas' }, el('h2', {}, 'Things I can do'), el('ul', {}, all.map(([a, b, c, go]) => el('li', {}, el('span', {}, a, el('small', {}, b)), el('button', { class: 'btn small', type: 'button', disabled: !!busy, 'aria-label': `${c}: ${a}`, onclick: go }, c)))))]] : []);
 }
@@ -191,7 +190,7 @@ function drawYours() {
   const on = S.home, link = (t, go) => el('li', {}, el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: go }, t));
   $('yours').hidden = !!S.practice; $('back').hidden = !!S.practice; if (S.practice) return;
   const lasting = on && !store.get('kept') && tourAt() == null && new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size >= 3;
-  keyed($('back'), lasting ? [['b', busy, () => el('div', { class: 'back' }, el('h2', {}, 'Save your private link'), el('p', {}, 'Your account only opens in this browser. Keep the link somewhere safe so you can always get back in, or share it with someone you live with.'), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', onclick: () => copyHome() }, 'Copy my link'), el('button', { class: 'act', type: 'button', onclick: () => { store.set('kept', 'no'); draw(); } }, 'Not now')))]] : []);
+  keyed($('back'), lasting && view === 'today' ? [['b', busy, () => el('div', { class: 'back' }, el('h2', {}, 'Save your private link'), el('p', {}, 'Your account only opens in this browser. Keep the link somewhere safe so you can always get back in, or share it with someone you live with.'), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', onclick: () => copyHome() }, 'Copy my link'), el('button', { class: 'act', type: 'button', onclick: () => { store.set('kept', 'no'); draw(); } }, 'Not now')))]] : []);
   keyed($('yourList'), [
     ...(on ? [['device', busy, () => link('Copy my private link', copyHome = async () => { const url = `${location.origin}/#home=${me}`; try { await navigator.clipboard.writeText(url); store.set('kept', '1'); draw(); toast('Link copied. Anyone with it can open your account, so be careful who you share it with.'); } catch { trouble(`Your private link: ${url}`); } })]] : []),
     ['tour', busy, () => link('Take the tour again', () => act('tour', async () => { S = await api('tour', { what: 'again' }); look = () => scrollTo(0, 0); }))],
@@ -203,9 +202,9 @@ function drawYours() {
 // ---- questions
 const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(what|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
 let found = null;
-const find = q => act('find', async () => { found = await api('ask', { question: q }); look = () => $('answer').scrollIntoView({ block: 'center' }); });
+const find = q => act('find', async () => { found = await api('ask', { question: q }); look = () => scrollTo(0, 0); });
 const onDay = at => { const d = new Date(at * 1000); return dayOf(d) === dayOf(now()) ? 'Today' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
-const source = a => a.kind === 'paper' ? el('button', { class: 'act', type: 'button', onclick: () => openPaper(a.paper) }, `From “${a.title}”`) : el('span', { class: 'none' }, { date: 'From your calendar', task: 'From your to-dos', bill: 'From your bills', birthday: 'From your birthdays', note: 'From your notes', list: 'From your shopping list' }[a.kind]);
+const source = a => a.kind === 'paper' ? el('button', { class: 'act', type: 'button', onclick: () => openPaper(a.paper) }, `From “${a.title}”`) : el('span', { class: 'none' }, { date: 'From your calendar', task: 'From your to-dos', bill: 'From your bills', birthday: 'From your birthdays', note: 'From your notes', money: 'Added up from your spending', list: 'From your shopping list' }[a.kind]);
 function agendaList(f) {
   const out = []; let head = '';
   for (const r of f.agenda) { const h = r.when < dayOf(now()) ? 'Overdue' : longDay(r.when); if (h !== head) { head = h; out.push(el('li', { class: 'dayhead' }, h)); } out.push(el('li', { class: 'when' }, el('span', { class: 'none' }, r.time ? clock(r.time) : LABEL[r.kind]), el('span', {}, r.title, r.note ? `, ${r.note}` : ''))); }
@@ -215,10 +214,11 @@ function drawPapers() {
   const f = found, close = () => el('button', { class: 'btn small', type: 'button', onclick: () => { found = null; draw(); } }, 'Close');
   keyed($('answer'), f ? [['a', f, () => el('article', { class: 'card answered' }, el('div', { class: 'top' }, el('p', {}, f.question),
     f.agenda ? [el('blockquote', {}, f.agenda.length ? `${cap(words(f.agenda.length, f.money ? 'bill' : 'thing'))} ${f.name}.` : `Nothing ${f.name}.`), el('ul', {}, agendaList(f))]
-      : f.answers.length ? [el('blockquote', {}, f.answers[0].said), source(f.answers[0])] : [el('blockquote', {}, 'I couldn’t find that.'), el('p', {}, f.papers ? 'I can only answer from your letters, dates, bills and lists.' : 'Add a letter or email, and I can answer questions about it.')],
-    f.answers.length > 1 ? el('ul', {}, el('li', { class: 'none' }, 'Other possible answers'), f.answers.slice(1).map(a => el('li', {}, a.said, ' ', source(a)))) : ''), el('div', { class: 'feet' }, close()))]] : []);
-  $('papers').hidden = !S.papers.length;
-  keyed($('paperList'), S.papers.slice(0, 8).map(p => [p.id, p, () => el('li', {}, el('button', { class: 'open', type: 'button', onclick: () => openPaper(p.id) }, p.title), el('span', { class: 'none' }, onDay(p.at)))]));
+      : f.answers.length ? [el('blockquote', {}, f.answers[0].said), source(f.answers[0])] : [el('blockquote', {}, f.papers ? 'Nothing you’ve added says.' : 'I don’t have a letter about that yet.'), el('p', {}, f.papers ? 'If it’s in a letter or email, add it and ask again.' : 'Add the letter or email it would be in, and ask again.')],
+    f.answers.length > 1 ? el('ul', {}, el('li', { class: 'none' }, 'Also'), f.answers.slice(1).map(a => el('li', {}, a.said, ' ', source(a)))) : '',
+    (f.related || []).length ? el('ul', {}, el('li', { class: 'none' }, 'Here’s what I do have on it'), f.related.map(a => el('li', {}, a.said, ' ', source(a)))) : ''), el('div', { class: 'feet' }, f.answers.length || f.agenda ? '' : el('button', { class: 'btn small', type: 'button', onclick: () => hand() }, 'Add a letter'), close()))]] : []);
+  keyed($('paperList'), S.papers.length ? S.papers.map(p => [p.id, p, () => el('li', {}, el('button', { class: 'open', type: 'button', onclick: () => openPaper(p.id) }, p.title), el('span', { class: 'none' }, onDay(p.at)))]) : [['none', 0, () => el('li', { class: 'none' }, 'No letters yet. Add one and I’ll keep it here, so you can ask about it later.')]]);
+  $('askPapers').hidden = !S.papers.length;
 }
 const openPaper = async id => { try { const p = await api('paper', { id }), d = $('sheet1'); $('paperHead').textContent = p.title; $('paperText').textContent = p.text; d.showModal(); d.scrollTop = 0; $('paperShut').onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
   $('paperDrop').onclick = () => { d.close(); act('forget', async () => { await api('paper/drop', { id }); if (found && found.answers.some(a => a.paper === id)) found = null; toast(`Deleted “${p.title}”. Anything you added from it is still here.`); }); }; } catch (e) { trouble(e.message); } };
@@ -228,9 +228,7 @@ function drawStart() {
   if (w) { if (!first) { first = firstPage(); $('first').replaceChildren(first); document.title = 'Welcome to Marley'; } return true; }
   if ($('first').firstChild) $('first').replaceChildren();
   drawTour(); drawIdeas(); drawYours();
-  // Only show what has something in it. A new account isn't a wall of empty boxes.
-  const used = S.links.some(l => !told0(l)), touring = tourAt() != null;
-  $('done').hidden = !used; $('money').hidden = touring && !S.desk.bill.some(b => !b.paid); $('settings').hidden = touring && !S.practice;
+  $('done').hidden = !S.links.some(l => !told0(l));
   $('learnedBox').hidden = !S.rules.length && !S.regrets.length;
   return false;
 }
