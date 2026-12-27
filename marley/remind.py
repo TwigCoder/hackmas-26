@@ -37,7 +37,7 @@ def items(m) -> list[tuple]:
     out += [("task", t, t["due"], t["time"]) for t in desk.list("task") if not t["done"] and t["due"]]
     out += [("bill", b, b["due"], "") for b in desk.list("bill") if not b["paid"] and b["due"]]
     events = desk.list("event") + ((getattr(m, "seen_world", None) or (0, None))[1] or {}).get("calendar", [])
-    return out + [("event", e, e["start"][:10], e["start"][11:]) for e in events]
+    return out + [("event", e, e["start"][:10], "" if e.get("allday") else e["start"][11:]) for e in say.expand(events, today, today + dt.timedelta(days=AHEAD["event"])) if e["start"][:10] >= today.isoformat()]
 
 
 def tell(m, kind: str, x: dict, day: dt.date, time: str, today: dt.date) -> str:

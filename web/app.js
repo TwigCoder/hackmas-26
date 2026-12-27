@@ -42,9 +42,10 @@ const world = /^#pretend\b/.test(location.hash) ? 'pretend' : '', invited = /^#h
 addEventListener('hashchange', () => { if (/^#(home|key)=/.test(location.hash) || /^#pretend\b/.test(location.hash) !== !!world) location.reload(); });
 let me = store.get('visitor');
 if (!me) { me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('visitor', me); }
+const heads = () => ({ 'Content-Type': 'application/json', 'X-Marley-Key': store.get('key') || '', 'X-Marley-Visitor': me, 'X-Marley-World': world, 'X-Marley-Lang': navigator.language || '', 'X-Marley-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || '' });
 async function api(path, body) {
-  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Marley-Key': store.get('key') || '', 'X-Marley-Visitor': me, 'X-Marley-World': world, 'X-Marley-Lang': navigator.language || '', 'X-Marley-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || '' } })
-    .catch(() => { throw Error('I can’t reach Marley right now. This page will reconnect by itself.'); });
+  let r; try { r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: heads() }); }
+  catch { const w = body && wait_(path, body); if (w) return w; const e = Error(offline ? 'That needs a connection. Try again when you’re back online.' : 'I can’t reach Marley right now. This page will reconnect by itself.'); e.away = true; throw e; }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(d.error || 'That didn’t work.');
   return d;
@@ -90,9 +91,10 @@ async function act(name, fn) {
   if (look) { const f = look; look = null; f(); }
 }
 const bring = id => { go('today'); look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
-const ask = (body, label) => act(label || 'ask', async () => {
-  const p = await api('propose', body);
+const ask = (body, label) => act(label || 'ask', async () => outcome(await api('propose', body)));
+async function outcome(p) {
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
+  if (p.status === 'ask') { found = await api('ask', { question: p.goal }); return void (look = () => scrollTo(0, 0)); }
   if (p.status === 'unsure') return void (look = () => unsure(p.goal));
   if (p.sure && !S.stopped) {  // you asked for exactly this, so it's done, and one press undoes it
     const d = await api('commit', { id: p.id, chosen: p.changes.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done').map(r => r.link), bad = d.results.find(r => r.status !== 'done');
@@ -102,13 +104,13 @@ const ask = (body, label) => act(label || 'ask', async () => {
   if (p.status === 'empty') toast(p.said || 'Nothing needs changing.');
   else if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); }
   else bring(p.id);
-});
+}
 
 // ---- what things are called, and what can be changed about them
 const LABEL = { event: 'Calendar', task: 'To-do', item: 'Shopping', bill: 'Bill', person: 'Birthday', note: 'Note', spend: 'Spending', thread: 'Email', draft: 'Draft', letter: 'Email', email: 'Email' };
 const REPEATS = [['', 'Doesn’t repeat'], ['day', 'Every day'], ['weekday', 'Every weekday'], ['week', 'Every week'], ['2 weeks', 'Every 2 weeks'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']];
 const FIELDS = {
-  event: [['title', 'What'], ['date', 'Date', 'date'], ['from', 'Starts', 'time'], ['to', 'Ends', 'time'], ['place', 'Where'], ['notes', 'Notes', 'long']],
+  event: [['title', 'What'], ['date', 'Date', 'date'], ['last', 'Last day, if longer', 'date'], ['from', 'Starts (blank for all day)', 'time'], ['to', 'Ends', 'time'], ['every', 'Repeats', 'repeat'], ['until', 'Until, if it stops', 'date'], ['place', 'Where'], ['notes', 'Notes', 'long']],
   task: [['title', 'What'], ['due', 'Date', 'date'], ['time', 'Time', 'time'], ['every', 'Repeats', 'repeat'], ['notes', 'Notes', 'long']],
   bill: [['title', 'What for'], ['amount', 'Amount', 'money'], ['due', 'Due', 'date'], ['every', 'Repeats', 'repeat']],
   person: [['name', 'Name'], ['birthday', 'Birthday', 'birthday'], ['notes', 'Gift ideas', 'long']],
@@ -119,7 +121,7 @@ const NEW = { event: 'Add to calendar', task: 'Add a to-do', bill: 'Add a bill',
 const cash = b => `${b.currency || ''}${Number(b.amount || 0).toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const clock = t => { const [h, m] = t.split(':').map(Number); return h === 12 && !m ? 'noon' : `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
 const longDay = iso => { const d = dayName(iso); return /^(Today|Tomorrow|Overdue)$/.test(d) ? d : new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== String(now().getFullYear()) && (new Date(iso.slice(0, 10)) - now()) / 864e5 > 200 ? { year: 'numeric' } : {}) }); };
-const hour = clock;
+const hour = clock, hours = e => e.allday ? '' : `, ${clock(e.start.slice(11))} to ${clock(e.end.slice(11))}`;
 const often = e => e ? (REPEATS.find(r => r[0] === e) || [0, `Every ${e}`])[1].toLowerCase() : '';
 const monthDay = b => new Date(`2028-${b.slice(-5)}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'long' });
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString([], { month: 'long' }));
@@ -128,7 +130,7 @@ const monthPick = (v, name) => el('select', { 'aria-label': `${name}, month` }, 
 
 /* One set of fields per kind of thing, used to add, to edit, and to correct a suggestion. */
 function fieldset(kind, v = {}, only) {
-  const got = kind === 'spend' && !v.date ? { ...v, date: dayOf(now()) } : kind === 'event' ? { ...v, date: (v.start || '').slice(0, 10), from: (v.start || '').slice(11), to: (v.end || '').slice(11) } : v, inputs = {};
+  const got = kind === 'spend' && !v.date ? { ...v, date: dayOf(now()) } : kind === 'event' ? { ...v, date: (v.start || '').slice(0, 10), last: (v.end || '').slice(0, 10) > (v.start || '').slice(0, 10) ? v.end.slice(0, 10) : '', from: v.allday ? '' : (v.start || '').slice(11), to: v.allday ? '' : (v.end || '').slice(11) } : v, inputs = {};
   const rows = FIELDS[kind].map(([f, label, type]) => {
     const id = `f-${kind}-${f}-${Math.random().toString(36).slice(2, 6)}`; let i;
     if (type === 'long') { i = el('textarea', { id, rows: '3' }); i.value = got[f] || ''; }
@@ -138,6 +140,7 @@ function fieldset(kind, v = {}, only) {
     else { i = el('input', { id, type: type === 'date' || type === 'time' ? type : 'text', inputmode: type === 'money' ? 'decimal' : null, autocomplete: 'off', maxlength: '200' }); i.value = type === 'money' ? (got[f] ? Number(got[f]).toFixed(2) : '') : got[f] || ''; }
     inputs[f] = i; return el('div', { class: 'f' + (type === 'long' || f === 'title' || f === 'name' ? ' wide' : '') }, el('label', { for: id }, label), i);
   });
+  if (inputs.until) { const i = inputs.until, box = rows[FIELDS[kind].findIndex(f => f[0] === 'until')], set = () => { box.hidden = !inputs.every.value; }; inputs.every.addEventListener('change', set); set(); }
   const read = () => {
     const out = {}, val = f => inputs[f].value.trim(), main = kind === 'person' ? 'name' : 'title', bad = (f, t) => { inputs[f].focus(); throw Error(t); };
     if (!val(main)) bad(main, 'Give it a name first.');
@@ -146,12 +149,12 @@ function fieldset(kind, v = {}, only) {
     if (kind === 'bill' || kind === 'spend') out.currency = v.currency || S.money.symbol;
     if (kind === 'person' && !out.birthday) bad('birthday', 'Choose the day and the month.');
     if (kind === 'task' && out.time && !out.due) out.due = dayOf(now());
-    if (kind === 'event') { if (!out.date) bad('date', 'Which day is it?'); const from = out.from || '09:00', h = Number(from.slice(0, 2)), last = (v.end || '').slice(0, 10) > (v.start || '').slice(0, 10) && out.date === (v.start || '').slice(0, 10) ? v.end.slice(0, 10) : out.date, to = out.to || (h < 23 ? `${String(h + 1).padStart(2, '0')}${from.slice(2)}` : '23:59'); if (last === out.date && to < from) bad('to', 'It can’t end before it starts.'); out.start = `${out.date} ${from}`; out.end = `${last} ${to}`; delete out.date; delete out.from; delete out.to; }
+    if (kind === 'event') { if (!out.date) bad('date', 'Which day is it?'); if (out.last && out.last < out.date) bad('last', 'It can’t end before it starts.'); if (!out.from && out.to) bad('from', 'What time does it start?'); const all = !out.from, from = out.from || '00:00', h = Number(from.slice(0, 2)), last = out.last || out.date, to = all ? '23:59' : out.to || (h < 23 ? `${String(h + 1).padStart(2, '0')}${from.slice(2)}` : '23:59'); if (last === out.date && to < from) bad('to', 'It can’t end before it starts.'); if (!out.every) out.until = ''; if (out.until && out.until < out.date) bad('until', 'It can’t stop before it starts.'); out.start = `${out.date} ${from}`; out.end = `${last} ${to}`; out.allday = all; ['date', 'last', 'from', 'to'].forEach(f => delete out[f]); }
     return out;
   };
   return { rows, read };
 }
-const changed = (kind, before, after) => Object.fromEntries(Object.entries(after).filter(([f, x]) => x !== (before[f] ?? (typeof x === 'number' ? 0 : ''))));
+const changed = (kind, before, after) => Object.fromEntries(Object.entries(after).filter(([f, x]) => x !== (before[f] ?? (typeof x === 'number' ? 0 : typeof x === 'boolean' ? false : ''))));
 
 // Never a dead end: say so, and offer the likeliest places for it.
 function unsure(text) {
@@ -160,14 +163,14 @@ function unsure(text) {
     el('div', { class: 'go' }, go('Make it a to-do', () => thing('task', null, { title: text }), true), go('Save as a note', () => thing('note', null, { title: text.slice(0, 70), text })), go('Add to shopping list', () => thing('item', null, { title: text })), go('Search for it', () => find(text)), el('button', { class: 'act', type: 'button', onclick: () => d.close() }, 'Cancel'))));
   d.onclick = e => { if (e.target === d) d.close(); }; d.showModal();
 }
-function thing(kind, row, start) {
+function thing(kind, row, start, day) {
   const d = $('thing'), form = fieldset(kind, row || start || {}),  wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
   const save = async e => { e.preventDefault(); fail(''); try {
     const v = form.read(); if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
     d.close(); await refresh(); toast(row ? 'Saved.' : 'Added.'); } catch (x) { fail(x.message); } };
-  const drop = async () => { try { const r = await api('do', { op: 'remove', target: row.ref, fields: {} }); d.close(); await refresh(); toast('Deleted.', 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); } catch (x) { fail(x.message); } };
+  const drop = async () => { try { const r = await api('do', { op: 'remove', target: row.ref, fields: {} }); d.close(); await refresh(); r.waiting ? toast('Deleted.') : toast('Deleted.', 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); } catch (x) { fail(x.message); } };
   d.replaceChildren(el('form', { onsubmit: save, novalidate: true }, el('h2', { id: 'thingHead' }, row ? `Edit ${{ event: 'event', task: 'to-do', bill: 'bill', person: 'birthday', note: 'note', item: 'item', spend: 'spending' }[kind]}` : NEW[kind]), el('div', { class: 'fields' }, form.rows), wrong,
-    el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel'), kind === 'bill' && row ? el('button', { class: 'act', type: 'button', onclick: () => { d.close(); write('cancel', row.title); } }, 'Write to cancel it') : '', row ? el('button', { class: 'act red', type: 'button', onclick: drop }, 'Delete') : '')));
+    el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel'), kind === 'bill' && row ? el('button', { class: 'act', type: 'button', onclick: () => { d.close(); write('cancel', row.title); } }, 'Write to cancel it') : '', kind === 'event' && row && row.every && day ? el('button', { class: 'act red', type: 'button', onclick: async () => { try { const r = await api('do', { op: 'update', target: row.ref, fields: { skip: [...(row.skip || []), day] } }); d.close(); await refresh(); toast(`Skipped ${longDay(day)}.`, 'Undo', () => takeBack(r.links || [r.link])); } catch (x) { fail(x.message); } } }, `Skip ${longDay(day)}`) : '', row ? el('button', { class: 'act red', type: 'button', onclick: drop }, row.every && kind === 'event' ? 'Delete them all' : 'Delete') : '')));
   d.firstChild.oninput = () => fail('');
   d.onclick = e => { if (e.target === d) d.close(); }; d.showModal(); const f = d.querySelector('input,textarea'); if (f && !row) f.focus();
 }
@@ -193,7 +196,7 @@ function details(p, c) {
   if (c.kind === 'thread') return out;
   if (c.op === 'remove') return out;
   if (mine(c)) {
-    if (c.kind === 'event') { const same = f.start.slice(0, 10) === f.end.slice(0, 10); if (c.op === 'update' && c.before && c.before.start !== f.start) out.push(el('div', {}, el('del', {}, `${longDay(c.before.start)}, ${clock(c.before.start.slice(11))}`))); add(same ? `${longDay(f.start)}, ${clock(f.start.slice(11))} to ${clock(f.end.slice(11))}` : `${longDay(f.start)} to ${longDay(f.end)}`, f.place ? `, ${f.place}` : ''); }
+    if (c.kind === 'event') { const same = f.start.slice(0, 10) === f.end.slice(0, 10); if (c.op === 'update' && c.before && c.before.start !== f.start) out.push(el('div', {}, el('del', {}, `${longDay(c.before.start)}${c.before.allday ? '' : `, ${clock(c.before.start.slice(11))}`}`))); add(f.every ? `${cap(often(f.every))} from ` : '', same ? `${f.every ? longDay(f.start).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase()) : longDay(f.start)}${hours(f)}` : `${longDay(f.start)} to ${longDay(f.end)}`, f.until ? `, until ${longDay(f.until)}` : '', f.place ? `, ${f.place}` : ''); }
     else if (c.kind === 'task') { const t = [f.due && (longDay(f.due) === 'Overdue' ? 'Overdue' : f.every ? `Starts ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}` : `Due ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}`), f.time && `at ${clock(f.time)}`].filter(Boolean).join(' '), e = often(f.every); if (t || e) add([t, e].filter(Boolean).join(', ')); if (f.notes && !/^For: /.test(f.notes)) add(f.notes); }
     else if (c.kind === 'bill') add([cash(f), often(f.every), f.due && `due ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}`].filter(Boolean).join(', '));
     else if (c.kind === 'item') { if (f.for && f.for !== p.goal) add(`For ${f.for}`); }
@@ -211,7 +214,7 @@ function details(p, c) {
   return out;
 }
 const nameOf = c => { const f = c.after || c.before || {}; return (c.before && (c.before.title || c.before.name)) || f.title || f.name || f.path || f.tool || c.text; };
-const reason = c => { const q = /^It says: ([\s\S]+)$/.exec(c.why || ''); if (!q) return /^(You |So I can)/.test(c.why || '') ? '' : c.why || ''; const m = /^(.*?)((?:\. | (?=I took |No time )).*)?$/s.exec(q[1]) || [0, q[1], '']; return [`“${m[1].trim()}”`, m[2] ? m[2].replace(/^\. /, ' ') : '']; };
+const reason = c => { const q = /^It says: ([\s\S]+)$/.exec(c.why || ''); if (!q) return /^(You |So I can)/.test(c.why || '') ? '' : c.why || ''; const m = /^(.*?)((?:\. | (?=I took |No time |I worked out )).*)?$/s.exec(q[1]) || [0, q[1], '']; return [`“${m[1].trim()}”`, m[2] ? m[2].replace(/^\. /, ' ') : '']; };
 function editor(p, c) {
   const wrong = el('p', { class: 'flag', role: 'alert', hidden: true }), done = () => { editing = null; draw(); }; let read, rows;
   if (mine(c)) { const f = fieldset(c.kind, c.after || c.fields); rows = f.rows; read = () => changed(c.kind, c.after || c.fields, f.read()); }
@@ -251,9 +254,9 @@ const approve = (p, chosen, verb) => act('commit', async () => {
 });
 function card(p) {
   if (p.status === 'question') {
-    const send = a => act('answer', () => api('answer', { id: p.id, answer: a })), own = el('input', { type: 'text', 'aria-label': 'Your answer', placeholder: 'Or type an answer' });
+    const send = a => act('answer', async () => outcome(await api('answer', { id: p.id, answer: a }))), own = el('input', { type: 'text', 'aria-label': 'Your answer', placeholder: 'Or type an answer' });
     return el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, p.question.text), el('p', {}, `About: ${p.goal.split('\n')[0]}`)),
-      el('form', { class: 'feet answer', onsubmit: e => { e.preventDefault(); if (own.value.trim()) send(own.value.trim()); } }, p.question.options.map(o => el('button', { class: 'btn', type: 'button', onclick: () => send(o) }, o)), own));
+      el('form', { class: 'feet answer', onsubmit: e => { e.preventDefault(); if (own.value.trim()) send(own.value.trim()); } }, p.question.options.map(o => el('button', { class: 'btn', type: 'button', onclick: () => send(o) }, o)), own, el('button', { class: 'btn' }, 'Send')));
   }
   const order = ['event', 'bill', 'task', 'item'], set = pick(p), rest = p.given ? left(p).slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.n - b.n) : left(p), chosen = rest.filter(c => set.has(c.n)), n = chosen.length, did = made(p).size, out = rest.length - n, all = n === rest.length;
   const flagged = rest.some(c => c.flags.some(f => !f.soft)), many = rest.some(c => c.flags.some(f => f.kind === 'many')), verb = chosen.every(c => c.op === 'create') ? 'Add' : 'Approve';
@@ -333,7 +336,7 @@ const undoLast = () => { const g = runs().find(r => r.links.some(canUndo)); if (
 const takeBack = (ids, said) => act('undo', async () => { const d = (await api('undo', { ids })).results, bad = d.find(x => x.status !== 'undone'); bad ? toast(bad.status === 'conflict' ? 'Someone else has changed that since, so I left it alone.' : 'That couldn’t be undone.') : toast(said || 'Undone.'); });
 
 const events = () => [...S.desk.event, ...(W && W.calendar || [])];
-const tickBox = (row, label, fields, text) => el('button', { class: 'box', type: 'button', disabled: !!busy, 'aria-label': label, onclick: e => act('tick', async () => { const r = await api('do', { op: 'update', target: row.ref, fields }); toast(r.next ? `Done. Next one ${inText(r.next)}.` : text, 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); }) });
+const tickBox = (row, label, fields, text) => el('button', { class: 'box', type: 'button', disabled: !!busy, 'aria-label': label, onclick: e => act('tick', async () => { const r = await api('do', { op: 'update', target: row.ref, fields }); r.waiting ? toast(text) : toast(r.next ? `Done. Next one ${inText(r.next)}.` : text, 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); }) });
 const opens = (kind, row, ...kids) => el('button', { class: 'open', type: 'button', title: 'Edit', onclick: () => thing(kind, row) }, ...kids);
 
 // ---- the margin
@@ -401,15 +404,15 @@ function drawBrief() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawReminders(); drawBrief(); drawScan();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawReminders(); drawBrief(); drawScan(); drawAi(); drawInstall();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
 let turn = 0;
 async function refresh() {
   const mine = ++turn;
-  try { const [s, w] = await Promise.all([api('state'), api('world')]); if (mine !== turn) return; S = s; W = w; if (lost) { lost = false; trouble(''); } draw(); }
-  catch (e) { if (mine === turn) { lost = true; if (S && !wants()) trouble(e.message); else if (!S) { $('first').replaceChildren(el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('p', { class: 'big', role: 'alert' }, e.message))); setTimeout(refresh, 3000); } } }
+  try { const [s, w] = await Promise.all([api('state'), api('world')]); if (mine !== turn) return; S = s; W = w; if (offline || queued.length) { if (queued.length) { queued.forEach(q => apply(S, q)); draw(); return sendQueue(); } setOffline(false); } if (lost) { lost = false; trouble(''); } draw(); keepState(); }
+  catch (e) { if (mine === turn) { if (e.away && (S ? !wants() && !world : openKept())) { setOffline(true); return draw(); } lost = true; if (S && !wants()) trouble(e.message); else if (!S) { $('first').replaceChildren(el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('p', { class: 'big', role: 'alert' }, e.message))); setTimeout(refresh, 3000); } } }
 }
 let lost = false;
 
@@ -455,7 +458,7 @@ function remind() {
   if (!S || !('Notification' in window) || Notification.permission !== 'granted') return;
   const t = dayOf(now()), clock = now().toTimeString().slice(0, 5);
   const soon = new Date(+now() + 30 * 6e4), upto = `${dayOf(soon)} ${soon.toTimeString().slice(0, 5)}`, at = `${t} ${clock}`;
-  for (const e of events()) if (e.start > at && e.start <= upto && !told.has(e.ref + e.start)) { told.add(e.ref + e.start); new Notification(e.title, { body: `Starts at ${hour(e.start.slice(11))}${e.place ? `, ${e.place}` : ''}`, tag: e.ref }); }
+  for (const [day, xs] of Object.entries(between(t, dayOf(soon)))) for (const { row: e, at: from } of xs.filter(x => x.kind === 'event' && x.at)) if (`${day} ${from}` > at && `${day} ${from}` <= upto && !told.has(e.ref + day)) { told.add(e.ref + day); new Notification(e.title, { body: `Starts at ${hour(from)}${e.place ? `, ${e.place}` : ''}`, tag: e.ref }); }
   for (const x of S.desk.task) { if (!x.done && x.time && x.due === t && x.time <= clock && x.time >= `${String(Math.max(0, now().getHours() - 1)).padStart(2, '0')}:00` && !told.has(x.ref + t)) { told.add(x.ref + t); new Notification(x.title, { body: 'A reminder from Marley', tag: x.ref }); } }
 }
 setInterval(remind, 20000);

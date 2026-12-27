@@ -11,7 +11,7 @@ from ..world import CLEAN, App, Refused
 
 ALL = {"create": CLEAN, "update": CLEAN, "remove": CLEAN}
 SHAPE = {"task": {"title": "", "done": False, "due": "", "time": "", "every": "", "notes": ""},
-         "event": {"title": "", "start": "", "end": "", "place": "", "notes": "", "with": []},
+         "event": {"title": "", "start": "", "end": "", "place": "", "notes": "", "with": [], "allday": False, "every": "", "until": "", "skip": []},
          "note": {"title": "", "text": ""},
          "item": {"title": "", "got": False, "for": ""},
          "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False},
@@ -31,6 +31,7 @@ def check(kind: str, fields: dict, whole: dict) -> None:
     if fields.get("due"): date(fields["due"])
     if kind == "spend" and "date" in fields: date(fields["date"])
     if kind == "spend" and "group" in fields and fields["group"] not in GROUPS: raise Refused("Choose a category.")
+    if fields.get("until"): date(fields["until"])
     if fields.get("time") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(fields["time"])):
         raise Refused("That isn't a real time.")
     if fields.get("every") and not ALLOWED.fullmatch(str(fields["every"])):

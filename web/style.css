@@ -412,3 +412,10 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 .remind li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:11px 0;border-top:1px solid var(--rule)}.remind li>.icon{color:var(--k)}.remind small{display:block;color:var(--soft);font-size:16px}.remind .open{font-weight:500}
 .remind .side{gap:8px}.remind .btn{background:var(--raised)}.remind .btn.main{background:var(--btn)}
 @media(max-width:620px){.remind{padding:14px 16px 6px}.remind li{grid-template-columns:22px minmax(0,1fr)}.remind .side{grid-column:2}}
+
+.say.soft{background:transparent;border-color:var(--rule);color:var(--soft)}
+#scanGist,#paperGist{margin:0 0 12px;font-size:18px}#paperGist{padding:0 0 12px;border-bottom:1px solid currentColor}
+.tweaks{margin:0 0 12px}.where{margin:4px 0 0}.where summary{font:inherit;padding:4px 0;color:var(--soft)}
+.steps{margin:0;padding-left:22px}.steps li{margin:0 0 8px}.steps .btn{margin:4px 0 0 -22px}
+.f[hidden]{display:none}#paperList small{display:block;color:var(--soft)}
+#scanGist{padding:0 24px}

@@ -151,6 +151,14 @@ def spent(g: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
     return f"{symbol}{amount:,.2f} added to Money, under {group}."
 
 
+def month_end(text: str, now: dt.datetime) -> str:
+    """"until June" means to the end of it."""
+    m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", text, re.I)
+    if not m: return ""
+    n = "jan feb mar apr may jun jul aug sep oct nov dec".split().index(m.group(1).lower()) + 1
+    return (say.following(dt.date(now.year + (n < now.month), n, 1), "month") - dt.timedelta(days=1)).isoformat()
+
+
 def tick(world: Rehearsal, row: dict, now: dt.datetime, us: bool) -> str:
     """Done, paid or got. Something that repeats moves on to its next date."""
     if row.get("every"):
@@ -220,6 +228,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
 
 
 PER = r"(?:a|per|every|each|/)\s*(week|month|quarter|year)|(weekly|monthly|quarterly|yearly|annually)"
+MEET = re.compile(r"\b(practice|lesson|class|club|training|rehearsal|game|match|session|meeting|appointment|therapy|yoga|pilates|gym|swim(?:ming)?|soccer|football|basketball|baseball|tennis|ballet|dance|gymnastics|piano|violin|guitar|choir|band|scouts|church|service|mass|tutoring|book club|poker|bowling|brunch|lunch|dinner|date night|standup|shift|school|daycare|party)\b", re.I)
 VERB = re.compile(r"(?:call|ring|phone|text|email|message|book|order|clean|wash|fix|repair|mow|feed|walk|water|check|return|renew|sign|send|post|mail|pay|print|pack|cook|bake|make|find|get|take|bring|drop|pick|collect|fill|finish|start|read|write|update|replace|change|charge|vacuum|iron|fold|empty|unload|load|sort|tidy|organi[sz]e|paint|hang|build|install|set up|sell|donate|visit|ask|tell|look|research|review|submit|register|sign up|schedule|arrange|plan|buy|remember|decorate|wrap|thank|invite|help|study|practi[cs]e|do|go)\b", re.I)
 SHOP = re.compile(r"\b(milk|bread|eggs?|butter|cheese|yogh?urt|cream|flour|sugar|salt|pepper|rice|pasta|noodles|cereal|oats|oatmeal|coffee|tea|juice|water|soda|beer|wine|apples?|bananas?|oranges?|lemons?|limes?|grapes|berries|strawberries|blueberries|avocados?|tomato(?:es)?|potato(?:es)?|onions?|garlic|carrots?|lettuce|spinach|broccoli|cucumbers?|peppers|mushrooms?|corn|beans|lentils|tofu|chicken|beef|pork|ham|bacon|sausages?|fish|salmon|tuna|shrimp|soup|sauce|ketchup|mayo|mustard|oil|vinegar|honey|jam|peanut butter|chips|crisps|crackers|cookies|biscuits|chocolate|candy|snacks|ice cream|pizza|diapers|nappies|wipes|toilet paper|paper towels|tissues|napkins|soap|shampoo|conditioner|toothpaste|toothbrush(?:es)?|deodorant|razors?|detergent|bleach|sponges?|foil|trash bags|bin bags|batteries|light ?bulbs?|dog food|cat food|cat litter|stamps|candles|loaf|loaves|dozen|bagels?|rolls|tortillas?|salad|fruit|vegetables|veggies|cake|medicine|ibuprofen|bandages|sunscreen)\b", re.I)
 
@@ -269,14 +278,18 @@ def shopping(world: Rehearsal, parts: list[str]) -> str:
     return "On your shopping list." if world.changes else "That's already on the list."
 
 
-def event(world: Rehearsal, calendar: str, what: str, day: str, clock: str, us: bool, why: str, last: str = "", until: str = "") -> str:
-    at = clock or "09:00"; end = until if until > at else add_hour(at)
+def event(world: Rehearsal, calendar: str, what: str, day: str, clock: str, us: bool, why: str, last: str = "", until: str = "", every: str = "", stop: str = "") -> str:
+    at = clock or "00:00"; end = until if until > at else add_hour(at) if clock else "23:59"
     what = re.sub(r"^((?!who|what|it|he|she|i\b)[\w-]+) has (?:an? |the |his |her )?", r"\1's ", what, flags=re.I)
     what = re.sub(r"\s+(?:is|are) (?:coming|arriving|here|happening)(?: round| over)?$", "", what, flags=re.I)
-    what = re.sub(r"\s+(?:on|at|from|for|this|next)$|^(?:the|my|our|a|an)\s+|^(?:i|we) have (?:an? |the )?", "", what, flags=re.I).strip(" ,-")
-    busy = [e for e in world.list(calendar, "event") if e["start"] < f"{day} {end}" and e["end"] > f"{day} {at}"] if clock and not last else []
-    world.change("create", f"{calendar}:event", {"title": cap(what), "start": f"{day} {at}", "end": f"{last or day} {end}"}, why)
-    return f"{cap(what)}, {say.day(day, us)}{f' to {say.day(last, us)}' if last else f' from {say.clock(clock)} to {say.clock(end)}' if until and clock else f' at {say.clock(clock)}' if clock else ''}." + (f" It overlaps with {busy[0]['title']}." if busy else " You're free then." if clock and not last and why == "You asked for it" else "" if clock or last else " You didn't say a time, so I put 9am.")
+    what = re.sub(r"\s+(?:on|at|from|for|this|next|is|are)$|^(?:the|my|our|a|an)\s+|^(?:i|we) have (?:an? |the )?", "", what, flags=re.I).strip(" ,-")
+    d = dt.date.fromisoformat(day)
+    busy = [e for e in say.expand(world.list(calendar, "event"), d, d) if not e.get("allday") and e["start"] < f"{day} {end}" and e["end"] > f"{day} {at}"] if clock and not last else []
+    more = {**({} if clock else {"allday": True}), **({"every": every} if every else {}), **({"until": stop} if stop else {})} if calendar == "desk" else {}
+    if calendar != "desk" and not clock: at, end = "09:00", "10:00"
+    world.change("create", f"{calendar}:event", {"title": cap(what), "start": f"{day} {at}", "end": f"{last or day} {end}", **more}, why)
+    said = f"{cap(what)}, {say.how_often(every) + ' from ' if every else ''}{say.day(day, us)}{f' to {say.day(last, us)}' if last else f' from {say.clock(clock)} to {say.clock(end)}' if until and clock else f' at {say.clock(clock)}' if clock else ''}{f', until {say.day(stop, us)}' if stop else ''}."
+    return said + (f" It overlaps with {busy[0]['title']}." if busy else " You're free then." if clock and not last and not every and why == "You asked for it" else "")
 
 
 def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: bool = False) -> str | None:
@@ -326,6 +339,9 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
         return f"I'll remind you on {say.day(start, us, year=start.year != now.year)}, which leaves {'six months' if early == 180 else 'a month'} to sort it out." if start > now.date() else "That's close, so I've made it due today."
     if (again := say.repeats(g, now.date())) and not re.search(r"\bbill\b.*[£$€]|birthday", g, re.I):
         left, every, first, hint = again
+        stop = ""
+        if e := re.search(r"\s*,?\s*\b(?:until|till|through|ending(?: on)?|ends(?: on)?)\s+(.+)$", left, re.I):  # "every Tuesday until June 12"
+            stop, left = when(e.group(1), now, us)[1] or month_end(e.group(1), now), left[:e.start()]
         what, day, clock = when(re.sub(r"^(?:please\s+)?(?:remind me (?:to|about)|remember to|i need to)\s+", "", left, flags=re.I), now, us)
         if m := re.search(r"\bon the (\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\b", what, re.I):
             n = int(m.group(1)); what = (what[:m.start()] + what[m.end():]).strip()
@@ -337,6 +353,8 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
             first = first or now.date()
             if clock and first == now.date() and clock <= f"{now:%H:%M}": first = say.following(first, every)  # too late for today's
             due = day or first.isoformat()
+            if MEET.search(what) and not VERB.match(what) and not re.match(r"(?:please\s+)?(?:remind|remember|don't forget)", g, re.I):
+                return event(world, calendar, what, due, clock, us, "You told me about it", every=every, stop=stop)
             world.change("create", "desk:task", {"title": cap(what), "due": due, "time": clock, "every": every}, "You asked for a reminder")
             return f"I'll remind you {say.how_often(every)}{' at ' + say.clock(clock) if clock else ''}, starting {'today' if due == now.date().isoformat() else 'tomorrow' if due == (now.date() + dt.timedelta(days=1)).isoformat() else say.day(due, us)}."
     m = re.match(r"(.+?)(?:'s|s'|s’|’s)?\s+birthday\s*(?:is|:)?\s*(?:on\s+)?(.+)$", g, re.I)

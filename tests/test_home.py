@@ -115,7 +115,7 @@ def test_calendar_file(bare):
     ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20300105T150000Z\r\nDTEND:20300105T160000Z\r\nSUMMARY:Choir\\, big\r\n  hall\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20300106\r\nSUMMARY:Bin day\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20100101T100000Z\r\nSUMMARY:Old\r\nEND:VEVENT\r\nEND:VCALENDAR"
     bare.set_zone("America/New_York")
     p = bare.give("c.ics", ics)
-    assert [(c["fields"]["title"], c["fields"]["start"]) for c in p["changes"]] == [("Choir, big hall", "2030-01-05 10:00"), ("Bin day", "2030-01-06 09:00")]
+    assert [(c["fields"]["title"], c["fields"]["start"]) for c in p["changes"]] == [("Choir, big hall", "2030-01-05 10:00"), ("Bin day", "2030-01-06 00:00")]
 
 @pytest.mark.parametrize("name,text,data,kind", [("a.jpg", "", "aGk=", "image/jpeg"), ("a.zip", "", "UEsDBAAAAAA=", "application/zip"), ("x.csv", "hello", "", ""), ("", " ", "", ""), ("a.txt", "", "%%%", "text/plain"), ("c.ics", "BEGIN:VCALENDAR\nEND:VCALENDAR", "", "")])
 def test_things_it_cannot_read(bare, name, text, data, kind):
@@ -341,7 +341,7 @@ SAYS = [  # (what people type, what it should do) at 2pm on Saturday 26 December
     ("Remind me in 2 weeks to call the doctor", "create task Call the doctor 2027-01-09"), ("remind me in a month to book the dentist", "create task Book the dentist 2027-01-26"),
     ("i need to wash the car fri", "create task Wash the car 2027-01-01"), ("book flights for vacation", "create task Book flights for vacation"),
     ("netflix is $15.49 a month", "create bill Netflix 15.49 month"), ("i pay $1,200 rent on the 1st of every month", "create bill Rent 1200.0 2027-01-01 month"),
-    ("car insurance renews on feb 20", "create task Renew car insurance 2027-01-21"), ("picnic saturday", "create event Picnic 2027-01-02 09:00"),
+    ("car insurance renews on feb 20", "create task Renew car insurance 2027-01-21"), ("picnic saturday", "create event Picnic 2027-01-02 00:00"),
     ("Mia's recital march 4 at 6", "create event Mia's recital 2027-03-04 18:00"), ("the spare key is under the blue pot", "create note The spare key is under the blue pot"),
     ("move the dentist to friday", "update event 2027-01-08 14:00>2027-01-01 14:00"), ("push the dentist to 4pm", "update event 2027-01-08 14:00>2027-01-08 16:00"),
     ("cancel the dentist", "remove event"), ("delete call mom", "remove task"), ("I paid the electric bill", "update bill paid|create spend Electric bill 84"), ("got the batteries", "update item got"),
@@ -349,7 +349,7 @@ SAYS = [  # (what people type, what it should do) at 2pm on Saturday 26 December
     ("add bananas to the list", "create item Bananas"), ("library books due jan 5", "create task Library books 2027-01-05"), ("spotify 11.99/month", "create bill Spotify 11.99 month"),
     ("owe Dave $20", "create task Pay Dave $20"), ("remember that Ana is allergic to peanuts", "create note Ana is allergic to peanuts"), ("change electric bill to $70", "update bill 70.0"),
     ("order new glasses next week", "create task Order new glasses 2026-12-28"), ("6pm yoga", "create event Yoga 2026-12-26 18:00"), ("the plumber is coming thursday between 9 and 12", "create event Plumber 2026-12-31 09:00"),
-    ("clean the garage this weekend", "create task Clean the garage 2026-12-26"), ("bake cookies by new year's eve", "create task Bake cookies 2026-12-31"), ("great aunt visits friday", "create event Great aunt visits 2027-01-01 09:00"),
+    ("clean the garage this weekend", "create task Clean the garage 2026-12-26"), ("bake cookies by new year's eve", "create task Bake cookies 2026-12-31"), ("great aunt visits friday", "create event Great aunt visits 2027-01-01 00:00"),
     ("take vitamins twice a day", "create task Take vitamins 2026-12-27 09:00 day|create task Take vitamins 2026-12-27 21:00 day"), ("rename batteries to AA batteries", "update item AA batteries"), ("clear my shopping list", "remove item"),
     ("Leo has a haircut tuesday 3-4pm", "create event Leo's haircut 2026-12-29 15:00"), ("spent $40 on groceries", "create spend Groceries 40.0"), ("I spent 12.50 at Starbucks yesterday", "create spend Starbucks 12.5"), ("lunch was $14", "create spend Lunch 14.0"), ("bought shoes for $80", "create spend Shoes 80.0"),
     ("cancel netflix", "draft cancel Netflix subscription"), ("tell the landlord the sink is leaking", "draft repair sink is leaking"), ("i want a refund for the shoes i bought", "draft refund shoes")]

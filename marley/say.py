@@ -70,3 +70,64 @@ def next_due(due: str, every: str, today: dt.date) -> str:
 
 def how_often(every: str) -> str:
     return f"every {every}" if every else ""
+
+
+# -- events that repeat ----------------------------------------------------------------
+def days_of(e: dict, a: dt.date, b: dt.date) -> list[dt.date]:
+    """The days between a and b that this event starts on, or is still running from."""
+    first, last = dt.date.fromisoformat(e["start"][:10]), dt.date.fromisoformat(e["end"][:10])
+    span, every = last - first, e.get("every", "")
+    if not every: return [first] if first <= b and last >= a else []
+    end, skip, out, d = min(b, dt.date.fromisoformat(e["until"])) if e.get("until") else b, set(e.get("skip") or []), [], first
+    n, unit = (int(every.split()[0]), every.split()[1].rstrip("s")) if " " in every else (1, every)
+    if unit in ("day", "week") and a - span > first:  # straight to about now
+        step = n * (7 if unit == "week" else 1); d = first + dt.timedelta(days=(a - span - first).days // step * step)
+    for _ in range(5000):
+        if d > end: break
+        if d + span >= a and d.isoformat() not in skip: out.append(d)
+        d = following(d, every, first.day)
+    return out
+
+
+def expand(events: list[dict], a: dt.date, b: dt.date) -> list[dict]:
+    """Every occurrence between two days, each as an event of its own."""
+    out = []
+    for e in events:
+        first = dt.date.fromisoformat(e["start"][:10])
+        for d in days_of(e, a, b):
+            by = d - first
+            out.append({**e, "start": d.isoformat() + e["start"][10:], "end": (dt.date.fromisoformat(e["end"][:10]) + by).isoformat() + e["end"][10:]})
+    return sorted(out, key=lambda e: e["start"])
+
+
+def times(e: dict) -> str:
+    return "" if e.get("allday") else f"{clock(e['start'][11:])} to {clock(e['end'][11:])}"
+
+
+def later(at: str) -> str:
+    """An hour on, without running into tomorrow."""
+    return f"{int(at[:2]) + 1:02d}:{at[3:]}" if at < "23:00" else "23:59"
+
+
+def symbol_in(text: str, near: str = "") -> str:
+    m = re.search(r"[£$€]", near) or re.search(r"[£$€]", text)
+    return m.group(0) if m else ""
+
+
+def told(changes: list[dict], us: bool) -> str:
+    """What was just done, from what was actually done."""
+    out, got = [], [c["fields"]["title"].lower() for c in changes if c["op"] == "create" and c["kind"] == "item"]
+    for c in changes:
+        f, b, x = c["fields"], c.get("before") or {}, c.get("after") or {}
+        name = b.get("title") or b.get("name") or f.get("title") or f.get("name") or ""
+        when = lambda e: f"{day(e['start'][:10], us)}{'' if e.get('allday') else ' at ' + clock(e['start'][11:])}"
+        if c["op"] == "create" and c["kind"] == "item": continue
+        if c["op"] == "create" and c["kind"] == "event": out.append(f"{name}, {how_often(f['every']) + ' from ' if f.get('every') else ''}{when(f)}")
+        elif c["op"] == "create" and c["kind"] == "person": out.append(f"{name}'s birthday, {day('2028-' + f['birthday'][-5:], us).split(' ', 1)[1]}")
+        elif c["op"] == "create": out.append(name + (f", {how_often(f['every'])}" if f.get("every") else "") + (f", {day(f['due'], us)}" if f.get("due") else "") + (f" at {clock(f['time'])}" if f.get("time") else ""))
+        elif "start" in f: out.append(f"{name} is now {when(x)}")
+        elif any(f.get(k) for k in ("done", "got", "paid")): out.append(f"{name} is {'paid' if f.get('paid') else 'done' if f.get('done') else 'off the list'}")
+        else: out.append(f"Changed {name}")
+    if got: out.append(f"{', '.join(got[:-1]) + ' and ' + got[-1] if len(got) > 1 else got[0]} on the shopping list")
+    said = ". ".join(o[:1].upper() + o[1:] for o in out)
+    return said + "." if said else ""

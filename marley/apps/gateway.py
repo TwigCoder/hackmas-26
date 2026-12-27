@@ -69,7 +69,7 @@ class Http:
     def __init__(self, base: str, headers: dict | None = None):
         self.base, self.headers = base.rstrip("/"), headers or {}
 
-    def __call__(self, method: str, path: str, body=None, headers: dict | None = None, raw: bool = False):
+    def __call__(self, method: str, path: str, body=None, headers: dict | None = None, raw: bool = False, timeout: int = 60):
         data = None if body is None else json.dumps(body).encode()
         safe = method in ("GET", "PUT", "PATCH", "DELETE")
         wait = 0.5
@@ -77,7 +77,7 @@ class Http:
             request = urllib.request.Request(self.base + path, data=data, method=method, headers={
                 "Content-Type": "application/json", "User-Agent": "marley", **self.headers, **(headers or {})})
             try:
-                with urllib.request.urlopen(request, timeout=60) as r:
+                with urllib.request.urlopen(request, timeout=timeout) as r:
                     text = r.read().decode()
                     return (text, dict(r.headers)) if raw else (json.loads(text) if text.strip() else None)
             except urllib.error.HTTPError as e:

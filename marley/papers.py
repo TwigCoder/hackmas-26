@@ -11,6 +11,7 @@ import hashlib
 import re
 import time
 
+from .ai import Away
 from . import money, reader, say
 from .memory import MemoryError_
 from .mind import similar
@@ -42,7 +43,7 @@ def keep(m, title: str, text: str) -> str:
 
 def listed(m) -> list[dict]:
     rows = [m.journal.get(n) for n in m.journal.names("papers/")]
-    return sorted(({k: r[k] for k in ("id", "title", "at")} for r in rows), key=lambda r: -r["at"])
+    return sorted(({**{k: r[k] for k in ("id", "title", "at")}, "gist": r.get("gist", "")} for r in rows), key=lambda r: -r["at"])
 
 
 def forget(m, _id: str) -> None:
@@ -76,8 +77,8 @@ def agenda(m, q: str) -> dict | None:
     a, b, rows, desk = span[0].isoformat(), span[1].isoformat(), [], m.apps["desk"]
     bills = re.search(r"\b(bills?|pay)\b", q, re.I)
     if not bills:
-        events = desk.list("event") + (m.apps["calendar"].list("event") if "calendar" in m.apps else [])
-        rows += [{"when": e["start"][:10], "time": e["start"][11:], "kind": "event", "title": e["title"], "note": e.get("place", "")} for e in events if e["start"][:10] <= b and e["end"][:10] >= a]
+        events = say.expand(desk.list("event") + (m.apps["calendar"].list("event") if "calendar" in m.apps else []), *span)
+        rows += [{"when": e["start"][:10], "time": "" if e.get("allday") else e["start"][11:], "kind": "event", "title": e["title"], "note": e.get("place", "")} for e in events if e["start"][:10] <= b and e["end"][:10] >= a]
         rows += [{"when": t["due"], "time": t.get("time", ""), "kind": "task", "title": t["title"], "note": ""} for t in desk.list("task") if not t["done"] and t["due"] and (a <= t["due"] <= b or t["due"] < a == today.isoformat())]
         for p in desk.list("person"):
             for y in {span[0].year, span[1].year}:
@@ -97,10 +98,14 @@ def yours(m) -> list[dict]:
     if "calendar" in m.apps:
         try: events = events + m.apps["calendar"].list("event")
         except Exception: pass  # your calendar being away shouldn't stop him answering
+    now = m.clock().date()
     for e in sorted(events, key=lambda e: e["start"]):
-        if e["end"][:10] >= today:
-            same = e["start"][:10] == e["end"][:10]
-            add(f"{e['title']} is on {day(e['start'])}, {say.clock(e['start'][11:])} to {say.clock(e['end'][11:])}" + (f" at {e['place']}" if e.get("place") else "") + "." if same else f"{e['title']} is from {day(e['start'])} to {day(e['end'])}.", "date", e["title"], e["ref"])
+        soon = say.expand([e], now, now + dt.timedelta(days=400 if e.get("every") else 4000))
+        if not soon: continue
+        x, where = soon[0], f" at {e['place']}" if e.get("place") else ""
+        same, at = x["start"][:10] == x["end"][:10], f", {say.times(x)}" if say.times(x) else ""
+        if e.get("every"): add(f"{e['title']} is {say.how_often(e['every'])}{at}{where}, next on {day(x['start'])}" + (f", until {day(e['until'])}" if e.get("until") else "") + ".", "date", e["title"], e["ref"])
+        else: add(f"{e['title']} is on {day(x['start'])}{at}{where}." if same else f"{e['title']} is from {day(x['start'])} to {day(x['end'])}{where}.", "date", e["title"], e["ref"])
     for t in desk.list("task"):
         if not t["done"]: add(f"To do: {t['title']}" + (f", by {day(t['due'])}" if t["due"] else "") + (f", every {t['every']}" if t.get("every") else "") + ".", "task", t["title"], t["ref"])
     for b in desk.list("bill"):
@@ -167,6 +172,21 @@ def ask(m, question: str) -> dict:
         if scores is not None:
             how = "meaning"
             m.journal.set("asked", {today: spent.get(today, 0) + 1})
+    if m.brain.on and rows:
+        marks = scores or _plain(q, [r["text"] for r in rows])
+        order = [n for n in sorted(range(len(rows)), key=lambda n: -marks[n]) if marks[n] > 0]
+        likely = list(dict.fromkeys(rows[n]["paper"] for n in order if rows[n]["kind"] == "paper"))[:3]
+        order = [n for n in order if rows[n]["kind"] != "paper"][:12] + [n for n in order if rows[n]["kind"] == "paper"][:12]
+        # The likeliest letters go in whole, because the answer is often a line away from the words you used.
+        have = {rows[n]["said"] for n in order}
+        for p in likely:
+            more = [r for r in papers.values() if r["paper"] == p and r["said"] not in have][:16]
+            rows, order = rows + more, order + list(range(len(rows), len(rows) + len(more)))
+        try: told = m.brain.answer(q, [rows[n] for n in order])
+        except Away: told = None
+        if told:
+            used = [{k: v for k, v in rows[order[n]].items() if k != "text"} for n in told["used"]]
+            return {"question": q, "told": told["said"], "answers": used, "related": [] if used else near(q, rows), "how": "ai", "papers": len(listed(m))}
     least = ANSWERS
     if scores is None:
         scores, least = _plain(q, [r["text"] for r in rows]), 0.09

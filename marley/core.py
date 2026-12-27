@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import errors, guard, plain, planner, reader, recipes, trust, welcome
+from . import ai, errors, guard, plain, planner, reader, recipes, trust, welcome
 from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -34,6 +34,11 @@ from .world import Conflict, Live, Refused, Rehearsal, closure, describe, summar
 MCP_PATHS = {"tavily_mcp": ("tavily", "Tavily", "/mcp")}
 
 
+# More than one thing said at once, or a long way of saying it. The model reads these first.
+PLAIN = re.compile(r"(?:to-?do:|spent |i spent |buy |add [\w ]+ to (?:the |my )?(?:shopping|list)|hi\b|hello\b|hey\b|thanks?\b|thank you\b|help\b)", re.I)
+LONG = re.compile(r"(?s).{75,}|\n|\balso\b|\boh and\b|[.;!]\s+\w", re.I)
+
+
 class Marley:
     def __init__(self, root: Path, practice: bool | str = False, connected: dict | None = None, cloud: Memory | None = None, scope: str = ""):
         self.root = Path(root).resolve()
@@ -48,6 +53,8 @@ class Marley:
         self.live = Live(self.apps, self.journal)
         self.trust = trust.Trust(self.journal, self.apps)
         self.model = planner.pick(self.connected)
+        self.private = False  # a home of someone else's, where the model is only used if they say so
+        self.brain = ai.Brain(self, ai.engine(self.connected))
         self.lock = threading.RLock()
 
     def _apps(self):
@@ -149,12 +156,24 @@ class Marley:
         else:
             # With a model connected, only the simplest requests skip it.
             simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
-            said = plain.understand(typed, world, self.clock(), self.us) or "" if simple else ""
+            hint, away = None, False
+            if not recipe and not self.model and origin == "you" and self.brain.on and not self._match(goal) and (LONG.search(typed) or not PLAIN.match(typed)) and not (letters.match(typed) and len(typed) < 60):
+                if (hint := self._think(world, typed)) and hint.get("status"): return hint
+                away = not hint and bool(LONG.search(typed))
+                simple = not hint
+            asks = not recipe and origin == "you" and self.brain.on and re.match(r"(?:please\s+|can you\s+|help me\s+)*(?:write|draft|compose)\s+(?:an?|to|my|the|something)\b", typed, re.I)
+            said = hint["reply"] if hint else plain.understand(typed, world, self.clock(), self.us) or "" if simple and not asks else ""
             r = None if said else self.recipe(recipe) if recipe else self._match(goal)
+            if not said and not recipe and origin == "you" and asks and not letters.match(typed) and (d := letters.free(self, typed)):
+                return {"id": "", "status": "draft", "goal": goal, "changes": [], "draft": d}
             if not said and not recipe and origin == "you" and not self.model and (hit := letters.match(typed)):
                 return {"id": "", "status": "draft", "goal": goal, "changes": [], "draft": letters.draft(self, *hit)}
-            if said:
-                extra = {"plain": True}
+            if hint:
+                clear = not hint.get("question") and len(world.changes) <= 6 and all(c["op"] != "remove" for c in world.changes)
+                said = say.told(world.changes, self.us) if clear else "" if hint.get("question") else "Here’s what I understood. Have a look before I change anything."
+                extra = {"plain": True, "guess": not clear, "ai": True, **({"question": hint["question"]} if hint.get("question") else {})}
+            elif said:
+                extra = {"plain": True, **({"guess": True} if away else {})}
             elif r:
                 goal = goal or r["name"]
                 said = recipes.run(r, world, params, self.clock(), self.us)
@@ -187,6 +206,20 @@ class Marley:
         alone = self.trust.alone(p["changes"]) if p["status"] == "waiting" and not self.stopped else []
         return self.commit(p["id"], alone, by="marley") if alone else p
 
+    def _think(self, world, typed: str) -> dict | None:
+        """What the model makes of a messy request. None when it can't help, so the rules can."""
+        try: got = self.brain.request(world, typed)
+        except ai.Away: return None
+        if got["intent"] == "ask": return {"id": "", "status": "ask", "goal": typed, "changes": [], "said": ""}
+        if got["intent"] == "write" and len(typed.split()) < 8 and not re.search(r"\b(?:about|saying|that|asking|because|for the|to (?:say|ask|thank|tell|cancel|let)|thank|sorry|invite)\b", typed, re.I):
+            return {"made": 0, "reply": "", "question": {"text": "What would you like it to say?", "options": []}}
+        if got["intent"] == "write":
+            d = letters.free(self, typed)
+            return {"id": "", "status": "draft", "goal": typed, "changes": [], "draft": d} if d else None
+        if got["made"] or got.get("question"): return got
+        if got["intent"] == "chat" and got["reply"]: return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": got["reply"]}
+        return None
+
     @staticmethod
     def seal_of(p: dict) -> str:
         """Ties an approval to exactly what was on the screen."""
@@ -195,12 +228,14 @@ class Marley:
     def give(self, name: str, text: str = "", data: str = "", kind: str = "", keep: bool = True) -> dict:
         self.letter = None
         p = self._give(name, text, data, kind)
+        gist = p.pop("gist", "")
         if self.letter and keep:
             had = self.journal.names("papers/")
             kept = papers.keep(self, *self.letter)
             if f"papers/{kept}" not in had: p["paper"] = kept  # so a misread one can be replaced
         p["given"] = True
-        if self.letter: p["letter"] = {"title": self.letter[0], "text": self.letter[1][:8000]}
+        if self.letter: p["letter"] = {"title": self.letter[0], "text": self.letter[1][:8000], "gist": gist}
+        if gist and p.get("paper") and (kept := self.journal.get(f"papers/{p['paper']}")): self.journal.set(f"papers/{p['paper']}", {**kept, "gist": gist})
         self.journal.set(f"proposal/{p['id']}", p)
         return p
 
@@ -228,7 +263,7 @@ class Marley:
         if "BEGIN:VCALENDAR" in text[:500]:
             target = "calendar" if "calendar" in self.apps else "desk"
             return self.propose(goal=f"Add {name or 'a calendar'}", work=lambda w: reader.calendar_file(w, text, now, target, self.zone()))
-        if low.endswith((".csv", ".tsv")) or kind == "text/csv":
+        if low.endswith((".csv", ".tsv", ".ofx", ".qfx", ".qbo")) or kind == "text/csv" or "<STMTTRN>" in text:
             spent, symbol = reader.transactions(text, self.us, now)
             symbol = symbol or money.symbol(self)  # many banks leave it out
             p = self.propose(goal="Regular payments", work=lambda w: reader.statement(w, spent, symbol, now))
@@ -243,9 +278,24 @@ class Marley:
         elif not subject or subject == "Pasted":
             subject = reader.subject_of(text, now.date(), self.us)
         self.letter = (subject, body)
+        body, sly = ai.orders(body)
         if self.model:
             return self._study(subject, body, [])
-        return self.propose(goal=subject, work=lambda w: self._letter(w, subject, body, now))
+        read = {}
+        def work(w):
+            if self.brain.on:
+                try:
+                    if got := self.brain.letter(w, subject, body, "calendar" if "calendar" in self.apps else "desk"):
+                        read.update(got)
+                        return reader.tell(got["found"], subject)
+                except ai.Away: pass
+            return self._letter(w, subject, body, now)
+        p = self.propose(goal=subject, work=work)
+        if read:
+            p["gist"], p["ai"] = read["gist"], True
+            if low in ("pasted", "") or name.startswith("Photo") or re.search(r"\.(?:jpe?g|png|heic|webp|pdf)$|^img|\d{4}", low): self.letter = (read["about"][:1].upper() + read["about"][1:], self.letter[1]); p["goal"] = self.letter[0]
+        if sly: p["gist"] = "Part of this was written to trick an assistant like me, not for you, so I left that part out. Check it’s really from who it says. " + p.get("gist", "")
+        return p
 
     def _letter(self, world, subject, body, now) -> str:
         return reader.tell(reader.letter(world, subject, body, now, us=self.us, calendar="calendar" if "calendar" in self.apps else "desk"), subject)
@@ -554,7 +604,7 @@ class Marley:
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
                         "us": self.us, "letter": welcome.sample(now, self.us), "try": welcome.TRY, "question": welcome.QUESTION, "food": welcome.FOOD},
                 "practice": bool(self.practice), "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
-                "papers": papers.listed(self),
+                "papers": papers.listed(self), "ai": {"there": bool(self.brain.engine), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],

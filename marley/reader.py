@@ -6,12 +6,14 @@ left out. With a model connected, letters go to the model and this is the fallba
 from __future__ import annotations
 
 import csv
+import html
 import datetime as dt
 import io
 import re
 from collections import defaultdict
 
 from . import say
+from .say import days_of, following
 from .money import MOVED, group_of, key_of
 from .world import Refused, Rehearsal
 
@@ -91,7 +93,7 @@ def sentences(text: str) -> list[str]:
         # A list with a date on each line is several things, not one long sentence.
         listed = n + 1 < len(lines) and DATES.search(line) and DATES.search(lines[n + 1]) and not re.search(r"\b(by|on|to|from|and|before|until|the|is|of)\s*$", line, re.I)
         flat += "\n\n" if listed else "\n"
-    parts = re.split(r"\n\s*\n|\n(?=\s*[-•*])|\n(?=Please\b)|(?<=[.!?])\s+(?=[A-Z£$€])", flat)
+    parts = re.split(r"\n\s*\n|\n(?=\s*[-•*])|\n(?=Please\b)|(?<=[.!?])(?<!\bMs\.)(?<!\bMr\.)(?<!\bDr\.)(?<!\bSt\.)(?<!\bMrs\.)(?<!\b[A-Z]\.)\s+(?=[A-Z£$€])", flat)
     return [re.sub(r"\s+", " ", p).strip(" -•*") for p in parts if p.strip()]
 
 
@@ -222,11 +224,11 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
                 follow = said[at + 1] if at + 1 < len(said) else ""
                 if not times and follow and not DATES.search(follow):  # "The trip is on Friday. Buses leave at 8:45."
                     times = [clock_of(c) for c in CLOCK.finditer(follow)]
-                start = times[0] if times else "09:00"
+                start = times[0] if times else "00:00"
                 end = times[1] if len(times) > 1 and (times[1] > start or span) else f"{min(int(start[:2]) + 1, 23):02d}:{start[3:]}"
-                if span and not times: end = "17:00"
-                events.append(({"title": subject, "start": f"{d} {start}", "end": f"{last} {end}"}, name_of(s, a, z),
-                               f"It says: {short(s, 120)}{guess}" + ("" if times else " No time was given, so I put 9am.")))
+                if not times: end = "23:59"
+                events.append(({"title": subject, "start": f"{d} {start}", "end": f"{last} {end}", **({} if times else {"allday": True})}, name_of(s, a, z),
+                               f"It says: {short(s, 120)}{guess}" + ""))
         b = BRING.search(s)
         if b and not re.search(r"\b(back|together|forward)\b", b.group(1)):
             for thing in re.split(r",|\band\b|&", b.group(1)):
@@ -272,41 +274,80 @@ def tell(found: dict, subject: str) -> str:
 EVERY = (("week", 7, 1), ("month", 30.4, 4), ("quarter", 91, 7), ("year", 365, 12))
 
 
+CODES = {"USD": "$", "CAD": "$", "AUD": "$", "NZD": "$", "GBP": "£", "EUR": "€"}
+PAID_CARD = re.compile(r"payment.{0,12}thank|thank you|^autopay|directpay|online payment|(?:mobile|online|electronic|web|ach) (?:pymt|payment|pmt)|payment received|^payment\b|ach deposit|direct debit received", re.I)
+EARNED = re.compile(r"payroll|salary|wages|direct dep|gehalt|\bdeposit\b|interest paid", re.I)
+MOMENT = re.compile(r"^\s*(\d{4}-\d\d-\d\d|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\b")
+CASH = re.compile(r"^\s*[(+-]?\s*[£$€]?\s*-?[\d.,]*\d[.,]\d\d\)?-?\s*$")
+
+
+def _amount(c: str) -> float | None:
+    c = c.strip()
+    neg = "-" in c or c.startswith("(")
+    n = re.sub(r"[^\d.,]", "", c)
+    n = n.replace(".", "").replace(",", ".") if re.search(r",\d\d$", n) else n.replace(",", "")
+    try: return -float(n) if neg else float(n)
+    except ValueError: return None
+
+
+def _outgoing(rows: list[tuple]) -> list[tuple]:
+    """Banks show money going out as a minus. Most cards show it as a plus, and your payment to the card as the minus."""
+    ups, downs = [r for r in rows if r[2] > 0], [r for r in rows if r[2] < 0]
+    if ups and downs:  # whichever way the shopping goes, leaving out wages and payments to the card
+        real = lambda side: sum(not PAID_CARD.search(r[1]) and not EARNED.search(r[1]) for r in side)
+        rows = ups if real(ups) > real(downs) else downs
+    return sorted((d, w, abs(v)) for d, w, v in rows if v)
+
+
+def ofx(text: str) -> tuple[list, str]:
+    """The files that banks call Quicken, Money or OFX."""
+    rows = []
+    for block in re.findall(r"<STMTTRN>(.*?)(?=<STMTTRN>|</STMTTRN>|</BANKTRANLIST>)", text, re.S | re.I):
+        f = {k.upper(): html.unescape(v.strip()) for k, v in re.findall(r"<(\w+)>([^<\r\n]*)", block)}
+        v, m = _amount(f.get("TRNAMT", "")), re.match(r"(\d{4})(\d\d)(\d\d)", f.get("DTPOSTED", ""))
+        if v and m: rows.append((dt.date(*map(int, m.groups())), f.get("NAME") or f.get("MEMO") or f.get("TRNTYPE", "Payment"), v))
+    if not rows: raise Refused("I couldn't read any payments in that file")
+    code = re.search(r"<CURDEF>\s*(\w{3})", text, re.I)
+    return sorted((d, w, -v) for d, w, v in rows if v < 0), CODES.get(code[1].upper(), "") if code else ""  # a minus is always money out here
+
+
 def transactions(text: str, us: bool, now: dt.datetime) -> tuple[list, str]:
     """([(day, what, amount)], currency) for the money going out."""
+    if "<STMTTRN>" in text.upper(): return ofx(text)
+    top, head = None, []
     for mark in ",;\t":
         rows = [r for r in csv.reader(io.StringIO(text), delimiter=mark) if any(c.strip() for c in r)]
-        top = next((i for i, r in enumerate(rows[:15]) if any(re.search(r"date", c, re.I) for c in r) and len(r) > 2), None)
-        if top is not None: break
+        top = next((i for i, r in enumerate(rows[:25]) if len(r) > 2 and any(re.search(r"\bdate|datum|buchungstag|fecha", c, re.I) for c in r) and not any(CASH.match(c) for c in r)), None)
+        if top is not None:
+            head = [c.strip().lower() for c in rows[top]]
+            break
+        if rows and len(rows[0]) > 2 and MOMENT.match(rows[0][0]) and any(CASH.match(c) for c in rows[0]):  # no headings at all
+            at = next(n for n, c in enumerate(rows[0]) if CASH.match(c))
+            words = max(range(len(rows[0])), key=lambda n: sum(ch.isalpha() for ch in rows[0][n]))
+            head, top = ["date" if n == 0 else "amount" if n == at else "description" if n == words else "" for n in range(len(rows[0]))], -1
+            break
     if top is None:
         raise Refused("I need a statement with a row of headings that includes a date")
-    head = [c.strip().lower() for c in rows[top]]
-    def col(*names): return next((i for n in names for i, h in enumerate(head) if re.search(n, h)), None)
-    when, what = col(r"^(transaction |posting |posted )?date", r"date"), col(r"descr|merchant|payee|name|details|narrative|reference|memo")
-    out, amount = col(r"debit|paid out|money out|withdraw"), col(r"^amount|amount|value")
+    def col(*names, no=r"^$"): return next((i for n in names for i, h in enumerate(head) if re.search(n, h) and not re.search(no, h)), None)
+    when = col(r"^trans(?:action|\.)? date", r"^date$", r"^(?:posting |posted |post )?date", r"date|datum|buchungstag|fecha")
+    what = col(r"^(?:transaction )?description", r"merchant|payee|beg[uü]+e?nstigter", r"^name", r"descr", r"narrative|verwendungszweck|concepto", r"memo", r"details|reference", no=r"amt|amount")
+    out = col(r"^debit|debit amount|paid out|money out|withdraw", no=r"card|date")
+    amount = col(r"^amount", r"^gross", r"amount|betrag|importe|montant|value", no=r"local|summary|date|credit amount|foreign")
     if what is None or (out is None and amount is None):
         raise Refused("I couldn't tell which columns hold the description and the amount")
-    def money(c):
-        c = c.strip()
-        neg = c.startswith("(") or c.startswith("-") or c.endswith("-")
-        n = re.sub(r"[^\d.,]", "", c)
-        n = n.replace(".", "").replace(",", ".") if re.search(r",\d\d$", n) else n.replace(",", "")
-        try: return -float(n) if neg else float(n)
-        except ValueError: return None
-    spent, sign, symbol = [], [], (re.search(r"[£$€]", text) or [""])[0]
+    coin, state = col(r"^currency|w[aä]+e?hrung"), col(r"^status$")
+    found, symbol = [], (re.search(r"[£$€]", text) or [""])[0]
     for r in rows[top + 1:]:
         if len(r) <= max(when, what, out or 0, amount or 0): continue
+        if state is not None and re.match(r"(?:pending|denied|failed|cancel|reversed)", r[state].strip(), re.I): continue
         m = DATES.search(r[when])
         d = m and date_of(m, now.date(), us)
-        v = money(r[out]) if out is not None and r[out].strip() else money(r[amount]) if amount is not None and out is None else None
-        if d and v:
-            spent.append((d, r[what].strip(), v))
-            sign.append(v < 0)
-    if not spent:
+        v = _amount(r[out]) if out is not None and r[out].strip() else _amount(r[amount]) if amount is not None and out is None else None
+        if coin is not None and not symbol: symbol = CODES.get(r[coin].strip().upper(), "")
+        if d and v: found.append((d, re.sub(r"^(?:purchase|recurring payment) authorized on \d\d/\d\d ", "", r[what].strip(), flags=re.I) or "Payment", v if out is None else abs(v)))
+    if not found:
         raise Refused("I couldn't read any payments in that file")
-    if out is None and any(sign):  # negatives are money going out
-        spent = [(d, w, -v) for d, w, v in spent if v < 0]
-    return sorted((d, w, abs(v)) for d, w, v in spent), symbol
+    return _outgoing(found) if out is None else sorted(found), symbol
 
 
 def statement(world: Rehearsal, spent: list, symbol: str, now: dt.datetime) -> str:
@@ -338,11 +379,27 @@ def statement(world: Rehearsal, spent: list, symbol: str, now: dt.datetime) -> s
                 count += 1
                 break
     if not count:
-        return f"I added {len(spent)} payments to Money. None of them is a new regular payment."
-    return f"I added {len(spent)} payments to Money, and found {count} regular {'payment' if count == 1 else 'payments'}, about {symbol}{total:,.0f} a month in all." + (f" {'. '.join(rises[:3])}." if rises else "")
+        return f"I added {len(spent)} payment{'s' * (len(spent) != 1)} to Money. None of them is a new regular payment."
+    return f"I added {len(spent)} payment{'s' * (len(spent) != 1)} to Money, and found {count} regular {'payment' if count == 1 else 'payments'}, about {symbol}{total:,.0f} a month in all." + (f" {'. '.join(rises[:3])}." if rises else "")
 
 
 # -- calendar files -----------------------------------------------------------------------
+def rule(text: str, start: dt.datetime) -> dict:
+    """A calendar file's repeat rule, in Marley's words. One it can't say exactly is kept as the nearest."""
+    r = dict(x.split("=", 1) for x in text.strip().upper().split(";") if "=" in x)
+    unit, n, days = {"DAILY": "day", "WEEKLY": "week", "MONTHLY": "month", "YEARLY": "year"}.get(r.get("FREQ", "")), r.get("INTERVAL", "1"), r.get("BYDAY", "").split(",")
+    if not unit or not n.isdigit(): return {}
+    every = "weekday" if unit == "week" and set(days) >= {"MO", "TU", "WE", "TH", "FR"} and len(days) == 5 else unit if n == "1" else "quarter" if (unit, n) == ("month", "3") else f"{min(int(n), 99)} {unit}s"
+    if every.endswith(" years"): every = "year"
+    out = {"every": every}
+    if m := re.match(r"(\d{4})(\d\d)(\d\d)", r.get("UNTIL", "")): out["until"] = "-".join(m.groups())
+    elif r.get("COUNT", "").isdigit() and int(r["COUNT"]) < 1000:
+        d = start.date()
+        for _ in range(int(r["COUNT"]) - 1): d = following(d, every, start.day)
+        out["until"] = d.isoformat()
+    return out
+
+
 def calendar_file(world: Rehearsal, text: str, now: dt.datetime, target: str, zone) -> str:
     text = re.sub(r"\r?\n[ \t]", "", text)
     have = {(e["title"].lower(), e["start"]) for e in world.list(target, "event")}
@@ -364,14 +421,22 @@ def calendar_file(world: Rehearsal, text: str, now: dt.datetime, target: str, zo
             return t, False
         start, whole = stamp("DTSTART")
         if not start: continue
-        end = (stamp("DTEND")[0] if not whole else None) or start + dt.timedelta(hours=1)
-        title = re.sub(r"\\([,;nN\\])", lambda m: " " if m.group(1) in "nN" else m.group(1), got.get("SUMMARY", ("", "Untitled"))[1]).strip()
-        if end < now or (title.lower(), f"{start:%Y-%m-%d %H:%M}") in have:
+        close = stamp("DTEND")[0]
+        if whole: start, end = start.replace(hour=0), ((close - dt.timedelta(days=1)) if close and close > start else start).replace(hour=23, minute=59)
+        else: end = close or start + dt.timedelta(hours=1)
+        clean = lambda n: re.sub(r"\\([,;nN\\])", lambda m: " " if m.group(1) in "nN" else m.group(1), got.get(n, ("", ""))[1]).strip()
+        title, fields = clean("SUMMARY") or "Untitled", {}
+        if "RRULE" in got: fields = rule(got["RRULE"][1], start)
+        if fields and (gone := re.findall(r"^EXDATE[^:]*:(.+)$", block, re.M)): fields["skip"] = [f"{x[:4]}-{x[4:6]}-{x[6:8]}" for g in gone for x in g.strip().split(",") if re.match(r"\d{8}", x)][:100]
+        e = {"title": title, "start": f"{start:%Y-%m-%d %H:%M}", "end": f"{end:%Y-%m-%d %H:%M}", **({"allday": True} if whole else {}), **fields}
+        if place := clean("LOCATION"): e["place"] = place[:200]
+        if not days_of(e, now.date(), now.date() + dt.timedelta(days=1500)) or (not fields and end < now) or (title.lower(), e["start"]) in have or "RECURRENCE-ID" in got:
             old += 1
             continue
-        if added < 100:
-            world.change("create", f"{target}:event", {"title": title, "start": f"{start:%Y-%m-%d %H:%M}", "end": f"{end:%Y-%m-%d %H:%M}"}, "All day" if whole else "From the calendar file")
+        if added < 400:
+            have.add((title.lower(), e["start"]))
+            world.change("create", f"{target}:event", e if target == "desk" else {k: e[k] for k in ("title", "start", "end")}, "From the calendar file")
             added += 1
     if not added and not old:
         raise Refused("There are no events in that calendar file")
-    return f"{added} upcoming {'event' if added == 1 else 'events'}." + (f" I left out {old} that are over or already there." if old else "") + (" Repeating events appear once." if "RRULE" in text else "")
+    return f"{added} upcoming {'event' if added == 1 else 'events'}." + (f" I left out {old} that are over or already there." if old else "")

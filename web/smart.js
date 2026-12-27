@@ -1,0 +1,94 @@
+'use strict';
+/* What the AI adds (whether it may read, and rewriting a letter), then using Marley with no
+   signal and as an app. Everything else works without any of this. */
+
+function changing(sub, body, look0, fail) {
+  let was = null; const row = el('div', { class: 'go tweaks' });
+  const run = async (b, how) => { fail(''); const all = [...row.children]; all.forEach(x => { x.disabled = true; }); const t = b.textContent; b.textContent = 'Changing';
+    try { const v = await api('revise', { subject: sub.value, body: body.value, change: how }); was = [sub.value, body.value]; sub.value = v.subject; body.value = v.body; look0(); back.hidden = false; } catch (x) { fail(x.message); }
+    b.textContent = t; all.forEach(x => { x.disabled = false; }); };
+  const back = el('button', { class: 'act', type: 'button', hidden: true, onclick: () => { [sub.value, body.value] = was; look0(); back.hidden = true; } }, 'Undo that');
+  row.append(...[['Shorter', 'Make it shorter'], ['Friendlier', 'Make it warmer and friendlier'], ['Firmer', 'Make it firmer but still polite'], ['Simpler words', 'Use simpler words']].map(([t, how]) => el('button', { class: 'btn small', type: 'button', onclick: e => run(e.currentTarget, how) }, t)), back);
+  return row;
+}
+
+const setAi = on => act('ai', async () => { await api('ai', { on }); toast(on ? 'AI is on. You can turn it off in Settings.' : 'AI is off. I’ll read things with my own rules.'); });
+const AI_SAYS = 'It reads your letters more carefully, understands you however you put things, and writes for you. To do that, the words you type, your lists and the text of your letters go to Google’s Gemini, which may use them to improve its services. Your photos stay on this device.';
+function drawAi() {
+  const a = S.ai, first = a.there && !a.chosen && !world && tourAt() == null && view === 'today';
+  keyed($('aiAsk'), first ? [['a', busy, () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', {}, 'Turn on AI?'), el('p', {}, AI_SAYS)), el('div', { class: 'feet' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => setAi(true) }, 'Turn it on'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => setAi(false) }, 'Not now')))]] : []);
+  $('aiBox').hidden = !a.there;
+  keyed($('aiSet'), a.there ? [['s', [a.on, a.left, a.trouble, busy], () => el('div', {}, el('p', { class: 'lead' }, AI_SAYS),
+    a.on && a.trouble ? el('p', { class: 'hint' }, 'It didn’t answer last time, so I used my own rules. I’ll keep trying.') : a.on && a.left < 10 ? el('p', { class: 'hint' }, a.left ? `${cap(words(a.left, 'more use'))} today, then I’ll use my own rules until tomorrow.` : 'That’s all for today. I’ll use my own rules until tomorrow.') : '',
+    el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => setAi(!a.on) }, a.on ? 'Turn AI off' : 'Turn AI on'))]] : []);
+}
+
+// ---- no signal: show what we had, and keep what you do until we're back
+const KEPT = 'kept-state', TODO = 'to-send';
+let offline = false, queued = (() => { try { return JSON.parse(store.get(TODO) || '[]'); } catch { return []; } })();
+const saveQueue = () => store.set(TODO, JSON.stringify(queued));
+let keptAt = 0;
+function keepState() { if (world || Date.now() - keptAt < 15000) return; keptAt = Date.now(); store.set(KEPT, JSON.stringify({ me, at: keptAt, s: { ...S, links: [], proposals: [], tour: null } })); }
+function forgetKept() { store.set(KEPT, ''); queued = []; saveQueue(); }
+function apply(s, q) {  // the same change, made to the copy on this phone
+  const kind = q.target.replace(/^desk:/, '').split('/')[0], list = s.desk[kind]; if (!list) return;
+  if (q.op === 'create') { if (!list.some(x => x.ref === q.ref)) list.push({ got: false, done: false, paid: false, due: '', time: '', every: '', notes: '', for: '', text: '', amount: 0, currency: s.money.symbol, ...q.fields, ref: q.ref }); }
+  else { const i = list.findIndex(x => x.ref === q.target); if (i >= 0) q.op === 'remove' ? list.splice(i, 1) : Object.assign(list[i], q.fields); }
+}
+/* Called when the network fails. Returns an answer if this can wait, or nothing if it can't. */
+function wait_(path, body) {
+  if (!S || world) return;
+  if (path === 'propose' && body.goal && !asking(body.goal)) { const t = cap(body.goal.replace(/^to-do: /, '')); path = 'do'; body = { op: 'create', target: 'desk:task', fields: { title: t.slice(0, 200) } }; }
+  else if (path !== 'do' || !/^desk:/.test(body.target) || /^desk:\w+\/off-/.test(body.target)) return;
+  const q = { ...body, ref: `desk:${body.target.replace(/^desk:/, '').split('/')[0]}/off-${Date.now()}-${queued.length}` };
+  queued.push(q); saveQueue(); apply(S, q); setOffline(true);
+  return { link: '', links: [], waiting: true, status: 'empty', id: '', changes: [], said: 'Saved on this phone. I’ll sort it out when you’re back online.' };
+}
+function setOffline(on) { offline = on; const n = queued.length; $('offline').hidden = !on && !n; $('offline').textContent = on ? `No connection. This is what you had last time${n ? `, and ${words(n, 'change')} will be saved when you’re back` : ''}.` : n ? 'Saving what you did while you were offline.' : ''; }
+let sending = false;
+async function sendQueue() {
+  if (sending || !queued.length) return setOffline(false); sending = true; let lost_ = 0;
+  try {
+    while (queued.length) {
+      const { ref, ...q } = queued[0];
+      const r = await fetch('/api/do', { method: 'POST', headers: heads(), body: JSON.stringify(q) });
+      if (r.status === 429 || r.status >= 500) break;
+      if (!r.ok) lost_++;  // it was changed or deleted somewhere else, and that wins
+      queued.shift(); saveQueue();
+    }
+  } catch { return setOffline(true); } finally { sending = false; }
+  setOffline(false); if (!queued.length) toast(lost_ ? `Back online. ${cap(words(lost_, 'change'))} didn’t fit any more, because something else had changed.` : 'Back online, and everything’s saved.'); refresh();
+}
+function openKept() {
+  try { const k = JSON.parse(store.get(KEPT) || 'null'); if (!k || k.me !== me || world) return false; S = k.s; S.now = new Date().toISOString(); queued.forEach(q => apply(S, q)); W = W || {}; setOffline(true); draw(); return true; } catch { return false; }
+}
+addEventListener('online', () => refresh());
+
+// ---- on your phone's home screen
+const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+// An iPhone gives the installed copy its own empty storage, so the page it saves has to carry the key.
+if (apple) document.querySelector('link[rel=manifest]').href = 'apple.webmanifest';
+let canInstall = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); canInstall = e; if (S) draw(); });
+addEventListener('appinstalled', () => { canInstall = null; if (S) draw(); });
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => { /* works without it */ });
+function drawInstall() {
+  const way = installed || world ? '' : apple ? 'apple' : canInstall ? 'ask' : /Android/.test(navigator.userAgent) ? 'menu' : '';
+  $('installBox').hidden = !way;
+  keyed($('install'), way ? [['i', [way, busy], () => el('div', {}, el('p', { class: 'lead' }, 'It opens like any other app, and your lists work without a signal.'),
+    way === 'ask' ? el('button', { class: 'btn', type: 'button', onclick: async () => { const e = canInstall; canInstall = null; await e.prompt(); draw(); } }, 'Install Marley')
+      : way === 'apple' ? el('ol', { class: 'steps' }, el('li', {}, 'Press the button below, so the app opens your account.'), el('li', {}, 'Tap Share in Safari, then Add to Home Screen.'), el('button', { class: 'btn', type: 'button', onclick: () => { history.replaceState(null, '', `${location.pathname}#home=${me}`); toast('Ready. Now tap Share, then Add to Home Screen.'); } }, 'Get ready'))
+        : el('p', {}, 'Open your browser’s menu and choose Add to Home screen.'))]] : []);
+}
+
+// ---- something shared to Marley from another app
+async function shared() {
+  if (!/[?&]shared\b/.test(location.search)) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const c = await caches.open('marley-shared'), files = []; let text = '';
+    for (const k of await c.keys()) { const r = await c.match(k), name = decodeURIComponent(r.headers.get('X-Name') || ''); if (name) files.push(new File([await r.blob()], name, { type: r.headers.get('Content-Type') })); else text = await r.text(); }
+    await caches.delete('marley-shared');
+    if (files.length) giveFiles(files); else if (text.trim()) text.length > 160 || text.trim().includes('\n') ? giveText(text) : ask({ goal: text.trim() });
+  } catch { trouble('That didn’t come through. Try adding it here instead.'); }
+}

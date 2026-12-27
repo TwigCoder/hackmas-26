@@ -31,11 +31,11 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import money, remind, ics, letters, papers, welcome
+from . import ai, money, remind, ics, letters, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
-TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json"}
+TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 EXAMPLE = {"check": "python3 manage.py report", "commands": [
     "rm -f db.sqlite3 && python3 manage.py migrate", "python3 manage.py migrate", "python3 manage.py break"]}
 VISITORS = 60  # open at once; the rest wait on disk
@@ -115,7 +115,8 @@ class Homes:
             (root / name).mkdir(parents=True, exist_ok=True)
         self.rooms: OrderedDict[str, Marley] = OrderedDict()
         self.lock = threading.Lock()
-        self.connected = connectors()
+        self.connected, self.looked = connectors(), time.time()
+        self.engine = ai.engine(self.connected)
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
         self.made: list[float] = []
         self.erased: dict[str, float] = {}
@@ -171,7 +172,8 @@ class Homes:
                 if shelf.get("chain") != chain:
                     shelf.set("chain", chain); shelf.set("copied", 0)
             m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
-            m.model = None
+            m.model, m.private = None, not pretend
+            m.brain.engine = self.engine
             if new and not pretend and cloud and time.time() - self.erased.get(name, 0) > 900:
                 try:
                     m.back = m.mind.restore()
@@ -221,6 +223,10 @@ class Homes:
     def clock(self):
         while True:
             time.sleep(20)
+            if not self.engine and time.time() - self.looked > 120:  # connected since we started
+                self.looked, self.connected = time.time(), connectors() or self.connected
+                self.engine = ai.engine(self.connected)
+                for m in list(self.rooms.values()): m.brain.engine = self.engine
             for name, m in list(self.rooms.items()):
                 try:
                     if name.startswith("homes/"): m.tick()
@@ -280,6 +286,14 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/money/drop":
         m.journal.drop(f"money/{str(b.get('id', ''))[:40]}"); m.mind.wake.set()
         return 200, money.summary(m)
+    if path == "/api/ai":
+        m.journal.set("ai", bool(b.get("on")))
+        return 200, {}
+    if path == "/api/revise":
+        return 200, letters.revise(m, str(b.get("subject", ""))[:200], str(b.get("body", ""))[:8000], str(b.get("change", ""))[:300])
+    if path == "/api/draft" and b.get("kind") == "other":
+        if not (d := letters.free(m, str(b.get("about", ""))[:1500])): raise Refused("I couldn't write that one just now. Try again in a minute, or start from one of the others.")
+        return 200, d
     if path == "/api/draft":
         if b.get("kind") not in letters.KINDS: raise Refused("I don't know that kind of letter")
         return 200, letters.draft(m, b["kind"], str(b.get("about", "")) or "this")
@@ -405,7 +419,7 @@ def handler(room):
                 zipped = script and small.is_file() and "gzip" in self.headers.get("Accept-Encoding", "")
                 return self.send(200, (small if zipped else f).read_bytes(), "text/javascript" if script else "application/octet-stream", "max-age=604800", zipped)
             name = "index.html" if path == "/" else path.lstrip("/")
-            if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg|webmanifest)", name) or not (HOME / "web" / name).is_file():
+            if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg|png|webmanifest)", name) or not (HOME / "web" / name).is_file():
                 return self.json(404, {"error": "Not found"})
             f = HOME / "web" / name
             self.send(200, f.read_bytes(), TYPES[f.suffix], "max-age=86400" if f.suffix == ".woff2" else "no-store")

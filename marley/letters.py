@@ -5,6 +5,8 @@ import datetime as dt
 import re
 
 from . import papers, plain, say
+from .ai import Away
+from .world import Refused
 
 KINDS = {
     "cancel": "Cancel something", "refund": "Ask for a refund", "repair": "Report a problem at home",
@@ -24,7 +26,7 @@ NUMBER = re.compile(r"\b(account|reference|ref|policy|membership|customer|order|
 
 def match(goal: str) -> tuple[str, str] | None:
     g = plain.tidy(goal)
-    if len(g) > 160 or "\n" in g:
+    if len(g) > 90 or "\n" in g:
         return None
     for kind, pattern in ASK:
         if m := pattern.match(g):
@@ -34,13 +36,10 @@ def match(goal: str) -> tuple[str, str] | None:
 
 def known(m, about: str) -> dict:
     """What your own letters say that would help: who wrote, the number to quote, how to do it."""
-    words = {w for w in re.findall(r"[a-z]{4,}", about.lower())} - {"membership", "subscription", "policy", "account", "service"}
-    best, score = None, 0
-    for n in m.journal.names("papers/"):
-        p = m.journal.get(n)
-        low = (p["title"] + " " + p["text"]).lower()
-        hits = sum(w in low for w in words)
-        if hits > score: best, score = p, hits
+    rows = m.mind.all("paper")
+    marks = papers._plain(about, [r["text"] for r in rows]) if rows else []
+    top = max(zip(marks, rows), key=lambda x: x[0], default=(0, None))
+    best = m.journal.get(f"papers/{top[1]['paper']}") if top[0] > 0.12 else None
     if not best:
         return {}
     out = {"paper": best["id"], "title": best["title"]}
@@ -86,5 +85,33 @@ def draft(m, kind: str, about: str) -> dict:
     else:
         subject = f"Complaint about {about}"
         body = f"I'm writing to complain about {about}.{quote}\n\nWhat happened: [a sentence or two, with dates].\n\nTo put this right, I'd like [what you want them to do]. Please reply within 14 days."
-    return {"kind": kind, "about": about, "to": to, "subject": subject, "body": f"Hello{' ' + to if to else ''},\n\n{body}\n\nThank you,\n{me}", "says": extra, "from": facts.get("title", ""), "paper": facts.get("paper", ""),
+    body = f"Hello{' ' + to if to else ''},\n\n{body}\n\nThank you,\n{me}"
+    if m.brain.on:
+        try:
+            if better := m.brain.write(f"{KINDS[kind]}: {about}", passages(m, about) + [f"A plain version to improve on:\n{body}"]):
+                subject, body, to = better["subject"], better["body"], to or better["to"]
+        except Away: pass
+    return {"kind": kind, "about": about, "to": to, "subject": subject, "body": body, "says": extra, "from": facts.get("title", ""), "paper": facts.get("paper", ""),
             "chase": f"Check for a reply about {about}"[:70], "again": (today + dt.timedelta(days=14)).isoformat()}
+
+
+def passages(m, about: str) -> list[str]:
+    """The parts of your own letters that a new one might need."""
+    papers_ = [r for r in m.mind.all("paper")]
+    marks = sorted(zip(papers._plain(about, [r["text"] for r in papers_]), range(len(papers_))), reverse=True)[:6] if papers_ else []
+    return [papers_[n]["text"][:700] for s, n in marks if s > 0.05]
+
+
+def free(m, want: str) -> dict | None:
+    """Any letter at all, for when the ready-made kinds don't fit. Needs the model."""
+    try: got = m.brain.write(want, passages(m, want))
+    except Away: return None
+    return got and {"kind": "other", "about": want, **got, "says": "", "from": "", "paper": "", "chase": f"Check for a reply: {got['subject']}"[:70], "again": (m.clock().date() + dt.timedelta(days=14)).isoformat()}
+
+
+def revise(m, subject: str, body: str, change: str) -> dict:
+    """The same letter, said differently."""
+    try: got = m.brain.write("The same letter, changed", [], {"subject": subject, "body": body}, change)
+    except Away: got = None
+    if not got: raise Refused("I couldn't change it just now. Your letter is as you left it.")
+    return got

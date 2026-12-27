@@ -35,15 +35,22 @@ function nextOn(iso, every, dom) {
 /* Everything with a date between two days, repeats included. `ahead` marks a repeat that hasn't come round yet. */
 function between(a, b) {
   const out = {}, put = (iso, x) => { if (iso >= a && iso <= b) (out[iso] = out[iso] || []).push(x); };
-  for (const e of events()) for (let d = e.start.slice(0, 10), n = 0; d <= e.end.slice(0, 10) && n < 60; d = plus(d, 1), n++) put(d, { kind: 'event', row: e, title: e.title, at: n ? '' : e.start.slice(11), own: e.ref.startsWith('desk'), key: e.ref + d, more: n > 0 });
+  for (const e of events()) {
+    const first = e.start.slice(0, 10), long = Math.round((at12(e.end) - at12(e.start)) / 864e5), stop = e.until && e.until < b ? e.until : b, m = /^(\d+ )?(day|week)s?$/.exec(e.every || ''), step = m ? (parseInt(m[1]) || 1) * (m[2] === 'week' ? 7 : 1) : 0;
+    let d = first; if (step && plus(a, -long) > first) d = plus(first, Math.floor(Math.round((at12(plus(a, -long)) - at12(first)) / 864e5) / step) * step);
+    for (let k = 0; k < 3000 && d <= stop; k++) {
+      if (!(e.skip || []).includes(d)) for (let i = d, n = 0; n <= long && n < 60; i = plus(i, 1), n++) put(i, { kind: 'event', row: e, title: e.title, at: n || e.allday ? '' : e.start.slice(11), own: e.ref.startsWith('desk'), key: e.ref + i, more: n > 0, day: d, last: plus(d, long) });
+      if (!e.every) break; d = nextOn(d, e.every, at12(first).getDate());
+    }
+  }
   const run = (kind, x) => { if (!x.due) return; let d = x.due; const dom = at12(d).getDate(); put(d, { kind, row: x, title: x.title, at: x.time || '', own: true, key: x.ref + d }); for (let n = 0; x.every && n < 400; n++) { d = nextOn(d, x.every, dom); if (d > b) break; put(d, { kind, row: x, title: x.title, at: x.time || '', own: true, key: x.ref + d, ahead: true }); } };
   S.desk.task.filter(x => !x.done).forEach(x => run('task', x)); S.desk.bill.filter(x => !x.paid).forEach(x => run('bill', x));
   for (const p of S.desk.person) if (p.birthday) for (let y = Number(a.slice(0, 4)); y <= Number(b.slice(0, 4)); y++) { const md = p.birthday.slice(-5), iso = md === '02-29' && new Date(y, 1, 29).getMonth() !== 1 ? `${y}-02-28` : `${y}-${md}`; put(iso, { kind: 'person', row: p, title: `${p.name}’s birthday`, at: '', own: true, key: p.ref + y }); }
   const order = ['person', 'event', 'task', 'bill']; for (const k in out) out[k].sort((x, y) => (x.at || (x.kind === 'event' || x.kind === 'person' ? '' : '~')) < (y.at || (y.kind === 'event' || y.kind === 'person' ? '' : '~')) ? -1 : (x.at || '') === (y.at || '') ? order.indexOf(x.kind) - order.indexOf(y.kind) : 1);
   return out;
 }
-const chip = x => el(x.own ? 'button' : 'span', { class: `chip k-${x.kind}${x.ahead ? ' ahead' : ''}`, type: x.own ? 'button' : null, draggable: x.own && !x.ahead && !x.more && x.kind !== 'person' ? 'true' : null, title: x.title,
-  onclick: x.own ? e => { e.stopPropagation(); thing(x.kind, x.row); } : null, ondragstart: e => { e.dataTransfer.setData('text/marley', JSON.stringify([x.kind, x.row.ref])); e.dataTransfer.effectAllowed = 'move'; } },
+const chip = x => el(x.own ? 'button' : 'span', { class: `chip k-${x.kind}${x.ahead ? ' ahead' : ''}`, type: x.own ? 'button' : null, draggable: x.own && !x.ahead && !x.more && x.kind !== 'person' && !(x.kind === 'event' && x.row.every) ? 'true' : null, title: x.title,
+  onclick: x.own ? e => { e.stopPropagation(); thing(x.kind, x.row, null, x.day); } : null, ondragstart: e => { e.dataTransfer.setData('text/marley', JSON.stringify([x.kind, x.row.ref])); e.dataTransfer.effectAllowed = 'move'; } },
   icon(x.kind), el('span', {}, el('span', { class: 'hid' }, `${LABEL[x.kind]}: `), x.at ? el('time', {}, clock(x.at)) : '', x.at ? ' ' : '', x.title, x.kind === 'bill' ? el('i', {}, ` ${cash(x.row).replace(/\.00$/, '')}`) : ''));
 const moveTo = (kind, ref, day) => act('move', async () => {
   const row = S.desk[kind].find(x => x.ref === ref); if (!row) return;
@@ -111,7 +118,7 @@ function drawCalendar() {
   const list = seen(picked);
   $('dayHead').textContent = `${picked === t ? 'Today, ' : ''}${at12(picked).toLocaleDateString([], { weekday: picked === t ? undefined : 'long', day: 'numeric', month: 'long' })}`;
   keyed($('dayList'), list.length ? list.map(x => [x.key, [x, busy], () => el('li', { class: x.kind === 'task' && !x.ahead ? 'tick' : 'lead-icon' }, x.kind === 'task' && !x.ahead ? tickBox(x.row, `Done: ${x.title}`, { done: true }, 'Done.') : el('span', { class: `k-${x.kind}` }, icon(x.kind)),
-    el(x.own ? 'button' : 'span', { class: x.own ? 'open' : '', type: x.own ? 'button' : null, onclick: x.own ? () => thing(x.kind, x.row) : null }, x.title, small(x.kind === 'event' ? (x.row.start.slice(0, 10) === x.row.end.slice(0, 10) ? `${clock(x.row.start.slice(11))} to ${clock(x.row.end.slice(11))}` : `Until ${longDay(x.row.end)}`) + (x.row.place ? `, ${x.row.place}` : '') : x.kind === 'bill' ? `${cash(x.row)}${x.row.every ? `, ${often(x.row.every)}` : ''}` : x.kind === 'person' ? x.row.notes || 'Birthday' : [x.at && clock(x.at), often(x.row.every)].filter(Boolean).join(', '))))]) : none('Nothing on this day.'));
+    el(x.own ? 'button' : 'span', { class: x.own ? 'open' : '', type: x.own ? 'button' : null, onclick: x.own ? () => thing(x.kind, x.row, null, x.day) : null }, x.title, small(x.kind === 'event' ? [x.last === x.day ? (x.row.allday ? '' : hours(x.row).slice(2)) : `Until ${longDay(x.last)}`, often(x.row.every), x.row.place].filter(Boolean).join(', ') || 'All day' : x.kind === 'bill' ? `${cash(x.row)}${x.row.every ? `, ${often(x.row.every)}` : ''}` : x.kind === 'person' ? x.row.notes || 'Birthday' : [x.at && clock(x.at), often(x.row.every)].filter(Boolean).join(', '))))]) : none('Nothing on this day.'));
   for (const b of document.querySelectorAll('[data-on]')) b.onclick = () => { const k = b.dataset.on; thing(k, null, k === 'event' ? { start: `${picked} 09:00`, end: `${picked} 10:00` } : { due: picked }); };
   $('toPhone').hidden = !!S.practice || !(S.desk.event.length + S.desk.task.length + S.desk.bill.length + S.desk.person.length);
 }
@@ -179,7 +186,7 @@ $('give2').onclick = () => hand(); $('write2').onclick = () => write();
 for (const b of document.querySelectorAll('[data-statement]')) b.onclick = () => $('file').click();
 
 // ---- off we go
-if (invited && invited[1] !== me) arrival(invited[1]); else { if (invited) history.replaceState(null, '', location.pathname); refresh(); }
+if (invited && invited[1] !== me) arrival(invited[1]); else { if (invited) history.replaceState(null, '', location.pathname); refresh().then(shared); }
 if (!(invited && invited[1] !== me))
 setInterval(() => { if (!busy && !undoing && !editing && !document.hidden) refresh(); }, 4000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && S) refresh(); });

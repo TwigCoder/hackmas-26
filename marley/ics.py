@@ -4,6 +4,8 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from . import say
+
 
 def _line(name: str, value: str) -> str:
     """Calendar files allow 75 bytes a line. Longer ones carry on after a space."""
@@ -21,11 +23,11 @@ def _text(s: str) -> str:
     return re.sub(r"([\\;,])", r"\\\1", str(s)).replace("\n", "\\n")
 
 
-def _event(ref, title, start, end=None, before="-PT1H", notes="", place="", yearly=False, every="") -> list[str]:
+def _event(ref, title, start, end=None, before="-PT1H", notes="", place="", yearly=False, every="", until="", skip=()) -> list[str]:
     whole = isinstance(start, dt.date) and not isinstance(start, dt.datetime)
     stamp = (lambda d: f";VALUE=DATE:{d:%Y%m%d}") if whole else (lambda d: f":{d:%Y%m%dT%H%M%S}")
     end = end or start + (dt.timedelta(days=1) if whole else dt.timedelta(minutes=15))
-    rows = ["BEGIN:VEVENT", _line("UID", ref.replace("/", "-").replace(":", "-") + "@marley"), f"DTSTAMP:{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}",
+    rows = ["BEGIN:VEVENT", _line("UID", ref.replace("/", "-").replace(":", "-") + "@marley"), f"DTSTAMP:{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}", f"SEQUENCE:{int(dt.datetime.now().timestamp()) // 60 - 29_000_000}",
             "DTSTART" + stamp(start), "DTEND" + stamp(end), _line("SUMMARY", _text(title))]
     if notes: rows.append(_line("DESCRIPTION", _text(notes)))
     if place: rows.append(_line("LOCATION", _text(place)))
@@ -35,6 +37,9 @@ def _event(ref, title, start, end=None, before="-PT1H", notes="", place="", year
         n, unit = (every.split() if " " in every else ("1", every))
         if unit == "quarter": n, unit = "3", "month"
         rows.append("RRULE:FREQ=" + {"day": "DAILY", "week": "WEEKLY", "month": "MONTHLY", "year": "YEARLY"}[unit.rstrip("s")] + (f";INTERVAL={n}" if n != "1" else ""))
+    if every and until: rows[-1] += f";UNTIL={until.replace('-', '')}" + ("" if whole else "T235959")
+    for d in skip if every else ():
+        d = dt.date.fromisoformat(d); rows.append("EXDATE" + stamp(d if whole else dt.datetime.combine(d, start.time())))
     return rows + ["BEGIN:VALARM", "ACTION:DISPLAY", _line("DESCRIPTION", _text(title)), f"TRIGGER:{before}", "END:VALARM", "END:VEVENT"]
 
 
@@ -47,8 +52,10 @@ def calendar(desk: dict, now: dt.datetime) -> tuple[str, int]:
         rows.extend(_event(*a, **k))
     for e in desk["event"]:
         start, end = dt.datetime.fromisoformat(e["start"]), dt.datetime.fromisoformat(e["end"])
-        if end >= now:
-            add(e["ref"], e["title"], start, end if end > start else None, notes=e.get("notes", ""), place=e.get("place", ""))
+        if not say.expand([e], today, today + dt.timedelta(days=4000)) or (not e.get("every") and end < now): continue
+        more = {k: e.get(k, "") for k in ("notes", "place", "every", "until")}
+        if e.get("allday"): add(e["ref"], e["title"], start.date(), end.date() + dt.timedelta(days=1), before="-PT15H", skip=e.get("skip") or (), **more)
+        else: add(e["ref"], e["title"], start, end if end > start else None, skip=e.get("skip") or (), **more)
     for t in desk["task"]:
         if t["done"] or not t["due"] or t["due"] < today.isoformat():
             continue

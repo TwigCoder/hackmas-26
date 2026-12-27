@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from . import say
 from .world import Refused, Rehearsal
 
 # name, minutes, tags, what to buy
@@ -39,7 +40,7 @@ def dinners(world: Rehearsal, now: dt.datetime, days: int = 5, diet: str = "", a
     pool = [m for m in MEALS if (not diet or m[2] in DIETS[diet]) and not any(b in (m[0] + " " + m[3]).lower() for b in found)]
     if len(pool) < days:
         raise Refused("Not enough of the dinners I know fit that. Try fewer days.")
-    events, had = world.list(cal(world), "event"), {e["title"].lower() for e in world.list("desk", "event")}
+    events, had = say.expand(world.list(cal(world), "event"), now.date(), now.date() + dt.timedelta(days=days + 1)), {e["title"].lower() for e in world.list("desk", "event")}
     first = now.date() + dt.timedelta(days=now.hour >= 17)
     busy_days, bought = [], {i["title"].lower() for i in world.list("desk", "item") if not i["got"]}
     turn = first.toordinal() // 7
@@ -47,7 +48,7 @@ def dinners(world: Rehearsal, now: dt.datetime, days: int = 5, diet: str = "", a
     last_kind = ""
     for n in range(days):
         day = first + dt.timedelta(days=n)
-        busy = next((e for e in events if e["start"][:10] == day.isoformat() and e["start"][11:] < "21:00" and e["end"][11:] > "16:30" and not e["title"].startswith("Dinner:")), None)
+        busy = next((e for e in events if not e.get("allday") and e["start"][:10] == day.isoformat() and e["start"][11:] < "21:00" and e["end"][11:] > "16:30" and not e["title"].startswith("Dinner:")), None)
         if any(e["title"].startswith("Dinner:") and e["start"][:10] == day.isoformat() for e in events + world.list("desk", "event")):
             continue
         fits = [m for m in pool if (m[1] <= 25 if busy else m[1] > 20)] or pool
