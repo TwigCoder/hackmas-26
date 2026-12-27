@@ -26,7 +26,8 @@ function firstPage() {
     el('h1', {}, 'Snap the letter. Skip the paperwork.'),
     el('p', { class: 'big' }, 'I’m Marley. Show me the mail, a school flyer or a bank statement, and I’ll fill in your calendar, your to-do list and where the money goes.'),
     el('label', { class: 'field' }, el('span', {}, 'What’s your first name?'), name), el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Get started'), el('button', { class: 'act', type: 'button', onclick: () => { location.hash = 'tour'; } }, 'Take the tour first')),
-    el('p', { class: 'fine' }, `Only this browser can open your account. ${S.pinecone.connected ? 'What you add is saved here and backed up to the owner’s Pinecone database.' : 'What you add is saved on the computer running Marley.'} I never spend money or send anything myself.`));
+    signedIn() ? '' : el('p', { class: 'have' }, 'Already have an account? ', el('button', { class: 'act', type: 'button', onclick: () => openSign('in') }, 'Sign in')),
+    el('p', { class: 'fine' }, `${S.pinecone.connected ? 'What you add is saved here and backed up to the owner’s Pinecone database.' : 'What you add is saved on the computer running Marley.'} I never spend money or send anything myself.`));
   const people = el('div', { class: 'people' }, personRow()), chip = f => el('button', { type: 'button', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); } }, f);
   const diets = S.you.food.slice(0, 3).map(chip), avoid = S.you.food.slice(3).map(chip);
   diets.forEach(b => b.addEventListener('click', () => diets.forEach(x => { if (x !== b) x.setAttribute('aria-pressed', 'false'); })));
@@ -48,16 +49,20 @@ function firstPage() {
     if (again) ai.querySelector('h1').focus({ preventScroll: true });
   };
   brain();
-  const two = el('form', { class: 'step', hidden: true, onsubmit: e => { e.preventDefault(); done(false, two.querySelector('.main')); } }, el('h1', { tabindex: '-1' }, 'Three quick things'),
+  const two = el('form', { class: 'step', hidden: true, onsubmit: e => { e.preventDefault(); keep(false, two.querySelector('.main')); } }, el('h1', { tabindex: '-1' }, 'Three quick things'),
     el('p', { class: 'big' }, 'All optional. Change them any time.'),
     el('h2', {}, 'Birthdays to remember'), el('p', { class: 'hint' }, 'I’ll remind you in time to get a present.'), people, el('button', { class: 'act', type: 'button', onclick: () => { people.append(personRow()); people.lastElementChild.querySelector('input').focus(); } }, 'Add another'),
     el('h2', {}, 'Food'), el('p', { class: 'hint' }, 'I’ll use this when you ask me to plan dinners.'), el('div', { class: 'chips' }, el('div', { role: 'group', 'aria-label': 'Diet' }, el('span', {}, 'Diet'), diets), el('div', { role: 'group', 'aria-label': 'Allergies' }, el('span', {}, 'Allergies'), avoid)), el('h2', {}, el('label', { for: 'mytown' }, 'Your town')), el('p', { class: 'hint' }, 'So I can warn you when the weather could spoil a plan.'), el('input', { type: 'text', id: 'mytown', class: 'town', autocomplete: 'address-level2', maxlength: '80', placeholder: S.you.us ? 'Austin, Texas' : 'Leeds' }), wrong,
-    el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Continue'), el('button', { class: 'btn', type: 'button', onclick: e => done(true, e.currentTarget) }, 'Skip'), el('button', { class: 'act', type: 'button', onclick: () => go(1) }, 'Back')));
+    el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Continue'), el('button', { class: 'btn', type: 'button', onclick: e => keep(true, e.currentTarget) }, 'Skip'), el('button', { class: 'act', type: 'button', onclick: () => go(1) }, 'Back')));
   const town = two.querySelector('#mytown');
   two.addEventListener('input', () => fail(''));
+  // Last, somewhere to keep it. Anyone can carry on without.
+  let skipped = false;
+  const four = signForm('up', async () => { newKey(); await done(skipped, four.querySelector('.main')); }, [el('button', { class: 'btn', type: 'button', onclick: e => done(skipped, e.currentTarget) }, 'Not now'), el('button', { class: 'act', type: 'button', onclick: () => go(2) }, 'Back')]); four.hidden = true;
+  const keep = (skip, b) => { fail(''); if (!skip) { try { peopleIn(people); } catch (e) { return fail(e.message); } } skipped = skip; if (!S.account || signedIn()) return done(skip, b); go(3); };
   const side = el('div', { class: 'show' }, paper(S.you.letter, true));
-  const go = n => { [one, ai, two].forEach((x, i) => { x.hidden = i !== n; }); side.hidden = n !== 0; (n ? [one, ai, two][n].querySelector('h1') : name).focus({ preventScroll: true }); scrollTo(0, 0); };
-  return el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('div', { class: 'two' }, el('div', {}, one, ai, two), side));
+  const go = n => { [one, ai, two, four].forEach((x, i) => { x.hidden = i !== n; }); side.hidden = n !== 0; (n ? [one, ai, two, four][n].querySelector('h1') : name).focus({ preventScroll: true }); scrollTo(0, 0); };
+  return el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('div', { class: 'two' }, el('div', {}, one, ai, two, four), side));
 }
 
 // A link from another device. Never followed without asking, in case someone else sent it.
@@ -203,17 +208,17 @@ function wireHand() {
 }
 
 // ---- your account
-let erasing = false, copyHome = () => {};
+let erasing = false;
 function drawYours() {
   const on = S.home, link = (t, go) => el('li', {}, el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: go }, t));
   $('yours').hidden = !!world; $('back').hidden = !!world; if (world) return;
-  const lasting = on && !store.get('kept') && new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size >= 3;
-  keyed($('back'), lasting && view === 'today' ? [['b', busy, () => el('div', { class: 'back' }, el('h2', {}, 'Save your private link'), el('p', {}, 'Your account only opens in this browser. Keep the link somewhere safe so you can always get back in, or share it with someone you live with.'), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', onclick: () => copyHome() }, 'Copy my link'), el('button', { class: 'act', type: 'button', onclick: () => { store.set('kept', 'no'); draw(); } }, 'Not now')))]] : []);
+  const lasting = on && !signedIn() && !store.get('kept') && new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size >= 3;
+  keyed($('back'), lasting && view === 'today' ? [['b', busy, () => el('div', { class: 'back' }, el('h2', {}, 'Create your account'), el('p', {}, 'Right now this only opens in this browser. With an email and password you can open it on any device.'), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', onclick: () => openSign('up') }, 'Create an account'), el('button', { class: 'act', type: 'button', onclick: () => { store.set('kept', 'no'); draw(); } }, 'Not now')))]] : []);
   keyed($('yourList'), [
-    ...(on ? [['device', busy, () => link('Copy my private link', copyHome = async () => { const url = `${location.origin}/#home=${me}`; try { await navigator.clipboard.writeText(url); store.set('kept', '1'); draw(); toast('Link copied. Anyone with it can open your account, so be careful who you share it with.'); } catch { trouble(`Your private link: ${url}`); } })]] : []),
+    ...(on ? accountRows() : []),
     ['tour', busy, () => link('Take the tour', () => { location.hash = 'tour'; })],
     ['save', busy, () => link('Download my data', () => act('save', async () => { save(new Blob([JSON.stringify(await api('export', {}), null, 2)], { type: 'application/json' }), 'marley.json'); }))],
-    ...(on ? [['erase', [erasing, busy], () => erasing ? el('li', { class: 'erase' }, el('p', {}, 'This permanently deletes everything, including the backup.'), el('div', { class: 'go' }, el('button', { class: 'btn small danger', type: 'button', disabled: !!busy, onclick: () => act('erase', async () => { await api('erase', {}); forgetKept(); erasing = false; first = null; found = null; told.clear(); picks.clear(); open.clear(); look = () => scrollTo(0, 0); }) }, 'Delete everything'), el('button', { class: 'btn small', type: 'button', onclick: () => { erasing = false; draw(); } }, 'Cancel'))) : link('Delete everything', () => { erasing = true; draw(); })]] : [])]);
+    ...(on ? [['erase', [erasing, busy], () => erasing ? el('li', { class: 'erase' }, el('p', {}, signedIn() ? 'This permanently deletes your account and everything in it, including the backup.' : 'This permanently deletes everything, including the backup.'), el('div', { class: 'go' }, el('button', { class: 'btn small danger', type: 'button', disabled: !!busy, onclick: () => act('erase', async () => { await api('erase', {}); forgetKept(); store.set('account', ''); newKey(); erasing = false; first = null; found = null; told.clear(); picks.clear(); open.clear(); look = () => scrollTo(0, 0); }) }, 'Delete everything'), el('button', { class: 'btn small', type: 'button', onclick: () => { erasing = false; draw(); } }, 'Cancel'))) : link('Delete everything', () => { erasing = true; draw(); })]] : [])]);
 }
 
 // ---- questions
@@ -247,6 +252,7 @@ function drawStart() {
   if (w) { if (!first) { first = firstPage(); $('first').replaceChildren(first); document.title = 'Welcome to Marley'; } return true; }
   if ($('first').firstChild) $('first').replaceChildren();
   drawTour(); drawIdeas(); drawYours();
+  $('tour').hidden = !world && view !== 'today';
   $('done').hidden = !S.links.some(l => !told0(l));
   $('learnedBox').hidden = !S.rules.length && !S.regrets.length && !S.lessons.length;
   return false;

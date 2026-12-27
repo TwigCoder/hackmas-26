@@ -18,7 +18,7 @@ You only need Python 3.10 or later:
 2. A five-minute tour. The Parkers move in with a full week, six bills, five letters and three months of spending. There's a clash, rain on a match, a bill that jumped and a price that went up. You sort them out with a pointer to each step, then start your own (`family.py`).
 3. Paste a real letter onto the page, or type `take the trash out every Tuesday` in the box at the top.
 
-Every visitor gets a separate account, kept between visits and opened only by a long random key in their browser. **Settings** has a private link for opening it on another device, a download of everything, and a way to delete it all.
+Anyone can start without signing up. An email and password then keep what they've added and open it on any device, with a code by email for a forgotten password. **Settings** has sign out here or everywhere, a download of everything, and a way to delete it all. Passwords are stored as scrypt hashes, sign-ins as SHA-256 in an HttpOnly cookie, and guessing is rate limited (`accounts.py`).
 
 `./scripts/try.sh mine` runs the owner's Marley instead, which can use connected apps.
 
@@ -51,6 +51,7 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
 | "vets tuesday at 3, we're out of milk, and mia's recital moved to the 16th", then "actually make it 4" | Each thing goes where it belongs | Gemini |
 | "Plan a study schedule for my midterm on Jan 20 and final on Jan 22" | Every session up to the last exam, each with what to cover | Gemini |
+| "Plan a picnic next week after Tuesday, the first day it won't rain" | Reads the forecast, skips wet days and days you're busy, and says why it chose that one | Gemini |
 | "Just plan me a relaxing Sunday" | Say "just" or "surprise me" to skip the questions | Gemini |
 | "Clean up my to-do list" | Takes off what's finished or there twice, and moves late ones to today | Nothing |
 | "Find a cheap place to eat near me" | Places nearby from OpenStreetMap, open then, with a link | Nothing |
@@ -103,7 +104,7 @@ It asks first, because Google may use what's sent on the free tier. Each account
 
 When you ask for something, Marley does it, on your own lists and calendar, and shows you what it did with one box to change it and one button to undo it. Anything that would reach another person is written for you and left for you to send. If you'd rather see everything first, choose **Show me first** in Settings.
 
-A plan can't hand the thinking back: steps like "choose recipes" or "make a guest list" are refused in code (`LAZY` in `ai.py`), and every dish is checked against what you leave out (`meals.py`). A plan can't claim it booked, sent or ordered anything either (`DONE`).
+A plan can't hand the thinking back: steps like "choose recipes" or "make a guest list" are refused in code (`LAZY` in `ai.py`), and every dish is checked against what you leave out (`meals.py`). A plan can't claim it booked, sent or ordered anything either (`DONE`). The day and time aren't left to the AI: `fit.py` picks the day from the forecast and your calendar, moves anything that overlaps, and the plan lists what was checked. Names of places you didn't mention are left out.
 
 What Marley knows about you and your people (`know.py`) is on the Lists page, one line each, with **Forget** beside it. It's copied to Pinecone, so "somewhere for Priya" can find "can't stand spicy food".
 
@@ -180,7 +181,7 @@ A whole-machine rewind creates an odd problem: it erases Marley's record of what
 | Use | How |
 |---|---|
 | Answers questions about your own papers | Full-text and embeddings fused over each passage, then your dates, bills and lists join them and the reranker picks what answers. With AI on, Gemini puts the answer in a sentence from those lines, and you can see them |
-| Keeps a backup | The hash-linked history and a snapshot of the desk are copied as you go. If a restore is ever needed, your private link finds them, and everything can still be undone |
+| Keeps a backup | The hash-linked history and a snapshot of the desk are copied as you go. If a restore is ever needed, signing in finds them, and everything can still be undone |
 | Knows "raincoat" is like the "waterproof coat" you undid | Embeddings, with a cut-off set from real measurements |
 | Survives a whole-Sprite rewind | The history is sealed and read back before every restore |
 | Matches an error to a fix that worked | Fused search, reranked, weighted by track record |

@@ -2,9 +2,11 @@
 /* The questions before a plan, the plan once it's in place, and what I know about people. */
 
 let asking_ = null, learnt_ = [], planWrong = '';
+const given_ = new Map();  // what you've picked, kept while the page redraws
 const heardOf = r => { if (r && r.learned && r.learned.length) learnt_ = r.learned; };
 const whose = w => w === 'You' ? 'You' : w;
 function askForm(f, goal, had, done) {
+  const key_ = `${f.what}|${goal}|${f.fields.map(x => x.id + x.label).join()}`; had = given_.get(key_) || had;
   const picked = Object.fromEntries(f.fields.map(x => [x.id, String((had || {})[x.id] ?? x.value ?? '')])), id = n => `q-${f.what}-${n}`, keep = el('input', { type: 'checkbox', id: id('keep'), checked: true });
   const one = x => { const box = el('div', { class: 'opts', role: 'radiogroup', 'aria-labelledby': id(x.id) }), opts = x.options.map(o => Array.isArray(o) ? o : [o, o]), own = el('input', { type: 'text', 'aria-label': `${x.label}, something else`, placeholder: 'Something else', maxlength: '80' });
     const set = v => { picked[x.id] = v; [...box.querySelectorAll('[role=radio]')].forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === v))); };
@@ -13,8 +15,11 @@ function askForm(f, goal, had, done) {
     own.hidden = !own.value; const more = el('button', { type: 'button', class: 'other', 'aria-expanded': String(!own.hidden), onclick: () => { own.hidden = false; more.setAttribute('aria-expanded', 'true'); own.focus(); } }, 'Other'); 
     return el('div', { class: 'q' }, el('p', { id: id(x.id) }, x.label), el('div', { class: 'optrow' }, box, more), own); };
   const text = x => { const i = el('input', { type: 'text', id: id(x.id), placeholder: x.hint || '', maxlength: '120' }); i.value = picked[x.id]; i.oninput = () => { picked[x.id] = i.value.trim(); }; return el('div', { class: 'q' }, el('label', { for: id(x.id) }, x.label), i); };
-  return el('form', { class: 'qform', onsubmit: e => { e.preventDefault(); done(picked, keep.checked); } }, f.fields.map(x => x.kind === 'text' ? text(x) : one(x)), f.remembers ? el('label', { class: 'keep' }, keep, ' Remember this for next time') : '',
-    el('div', { class: 'go' }, el('button', { class: 'btn main', disabled: !!busy }, busy === 'plan' ? 'Planning' : ['meals', 'scheme', 'meet'].includes(f.what) ? 'Plan it' : 'Update it'), el('button', { class: 'act', type: 'button', onclick: () => { asking_ = null; draw(); } }, 'Cancel')));
+  given_.set(key_, picked); if (given_.size > 12) given_.delete(given_.keys().next().value);
+  const whole = el('form', { class: 'qform', 'aria-busy': busy === 'plan' ? 'true' : null, onsubmit: e => { e.preventDefault(); done(picked, keep.checked); } }, f.fields.map(x => x.kind === 'text' ? text(x) : one(x)), f.remembers ? el('label', { class: 'keep' }, keep, ' Remember this for next time') : '',
+    el('div', { class: 'go' }, el('button', { class: 'btn main', disabled: !!busy }, busy === 'plan' ? 'Working on it' : ['meals', 'scheme', 'meet'].includes(f.what) ? 'Plan it' : 'Update it'), el('button', { class: 'act', type: 'button', onclick: () => { given_.delete(key_); asking_ = null; draw(); } }, 'Cancel')));
+  if (busy === 'plan') whole.querySelectorAll('button,input').forEach(x => { x.disabled = true; });
+  return whole;
 }
 const answerForm = (f, goal, instead) => (a, remember) => act('plan', async () => {
   const labels = f.what === 'meals' ? a : Object.fromEntries(f.fields.filter(x => a[x.id]).map(x => [x.label, a[x.id]])), r = await api('plan', { what: f.what, meal: f.meal, from: f.from, goal, answers: labels, remember, instead });
@@ -27,8 +32,9 @@ function planCard(p) {
   const row = r => el('li', {}, el('div', {}, opens(r.kind, r.x, r.x.title.replace(/^(Lunch|Dinner|Breakfast): /, '')), r.x.notes ? el('details', { class: 'where' }, el('summary', {}, (r.x.notes.match(/^\d+ minutes/) || ['Details'])[0]), el('p', { class: 'steps' }, r.x.notes.replace(/^\d+ minutes\n?/, ''))) : ''), el('span', { class: 'none' }, r.kind === 'event' ? `${longDay(r.x.start.slice(0, 10))}${r.x.allday ? '' : ' ' + clock(r.x.start.slice(11))}` : r.x.due ? longDay(r.x.due) : r.kind === 'bill' ? cash(r.x) : ''), off(r));
   return el('article', { class: 'card answered plan' }, el('div', { class: 'top' }, el('p', {}, p.goal.split('\n')[0]), el('blockquote', {}, p.said && !/^Here’s/.test(p.said) ? `Done. ${p.said}` : 'Done. It’s all in place.'),
     p.assumed ? el('p', {}, p.assumed) : '', p.unsure.length ? el('ul', { class: 'unsure' }, p.unsure.map(u => el('li', {}, u))) : '',
+    (p.checked || []).length ? el('div', { class: 'checked' }, el('h3', {}, 'What I checked'), el('ul', {}, p.checked.map(c => el('li', {}, c)))) : '',
     events.length ? el('ul', { class: 'prows' }, events.map(row)) : '', rest.length ? el('ul', { class: 'prows' }, rest.map(row)) : '',
-    items.length ? el('details', { class: 'where shop' }, el('summary', {}, `Shopping, ${items.length} ${items.length === 1 ? 'thing' : 'things'}`), el('ul', { class: 'prows' }, items.map(r => el('li', {}, el('div', {}, r.x.title, r.x.for ? el('small', {}, r.x.for) : ''), el('span', {}), off(r))))) : '',
+    items.length ? el('details', { class: 'where shop' }, el('summary', {}, `Shopping, ${items.length} ${items.length === 1 ? 'thing' : 'things'}`), el('button', { class: 'act', type: 'button', onclick: () => go('shopping') }, 'Open the shopping list'), el('ul', { class: 'prows' }, items.map(r => el('li', {}, el('div', {}, r.x.title, r.x.for ? el('small', {}, r.x.for) : ''), el('span', {}), off(r))))) : '',
     el('form', { class: 'inline change', onsubmit: e => { e.preventDefault(); const t = box.value.trim(); if (t) planDo(t); else box.focus(); } }, box, el('button', { class: 'btn', disabled: !!busy }, busy === 'plan' ? 'Changing it' : 'Change it')), planWrong ? el('p', { class: 'flag', role: 'alert' }, planWrong) : '',
     p.form ? el('details', { class: 'where' }, el('summary', {}, p.form.what === 'meals' ? 'Change the answers' : p.form.title), askForm(p.form, p.goal, null, answerForm(p.form, p.goal, p.form.what === 'meals'))) : ''),
     el('div', { class: 'feet' }, el('button', { class: 'btn small', type: 'button', disabled: !!busy, onclick: () => act('plan', () => api('plan/close', {})) }, 'Looks good'), el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => act('plan', async () => { await api('plan/undo', {}); toast('Taken back.'); }) }, 'Undo all of it')));

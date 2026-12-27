@@ -120,7 +120,7 @@ function drawInstall() {
   $('installBox').hidden = !way;
   keyed($('install'), way ? [['i', [way, busy], () => el('div', {}, el('p', { class: 'lead' }, 'It opens like any other app, and your lists work without a signal.'),
     way === 'ask' ? el('button', { class: 'btn', type: 'button', onclick: async () => { const e = canInstall; canInstall = null; await e.prompt(); draw(); } }, 'Install Marley')
-      : way === 'apple' ? el('ol', { class: 'steps' }, el('li', {}, 'Press the button below, so the app opens your account.'), el('li', {}, 'Tap Share in Safari, then Add to Home Screen.'), el('button', { class: 'btn', type: 'button', onclick: () => { history.replaceState(null, '', `${location.pathname}#home=${me}`); toast('Ready. Now tap Share, then Add to Home Screen.'); } }, 'Get ready'))
+      : way === 'apple' ? el('ol', { class: 'steps' }, signedIn() ? '' : el('li', {}, 'Press the button below, so the app opens your account.'), el('li', {}, 'Tap Share in Safari, then Add to Home Screen.'), signedIn() ? el('li', {}, 'Open Marley from your Home Screen and sign in.') : el('button', { class: 'btn', type: 'button', onclick: () => { history.replaceState(null, '', `${location.pathname}#home=${me}`); toast('Ready. Now tap Share, then Add to Home Screen.'); } }, 'Get ready'))
         : el('p', {}, 'Open your browser’s menu and choose Add to Home screen.'))]] : []);
 }
 

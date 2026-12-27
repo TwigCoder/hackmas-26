@@ -40,6 +40,8 @@ class Spare:
         except OSError: return "", ""
         return a, who
 
+    def address(self) -> str: return self._read()[0]
+
     def take(self, who: str) -> str:
         with self.lock:
             a, had = self._read()

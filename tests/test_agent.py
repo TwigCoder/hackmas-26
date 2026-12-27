@@ -149,3 +149,38 @@ def test_one_big_request_doesnt_change_the_others():
 def test_a_plan_never_says_its_booked(m):
     on(m, scheme={**PARTY, "reply": "I have picked a lovely restaurant and reserved it.", "events": [{**PARTY["events"][0], "notes": "A table for 10 has been requested. Bring the cake."}], "unsure": ["I chose an Italian place.", "I took it as 10 guests."]})
     p = m.propose("just plan mom's birthday"); assert p["said"] == "Here’s the plan." and m.apps["desk"].list("event")[0]["notes"] == "Bring the cake." and m.plan_state()["unsure"] == ["I took it as 10 guests."]
+
+# -- where a plan fits
+@pytest.mark.parametrize("said,a,b", [("a picnic next week after tuesday", "2026-12-30", "2027-01-03"), ("this weekend", "2027-01-02", "2027-01-03"), ("before friday", "2026-12-27", "2026-12-31"), ("on thursday if it's dry", "2026-12-31", "2026-12-31"), ("a dry day", "2026-12-27", "2027-01-05"), ("next week from wednesday", "2026-12-30", "2027-01-03")])
+def test_which_days_they_mean(said, a, b): from marley import fit; assert [str(d) for d in fit.span(said, NOW.date())] == [a, b]
+def _sky(monkeypatch, odds):
+    from marley import ahead
+    rows = [{"day": str(NOW.date() + dt.timedelta(days=n)), "kind": "rain" if o >= 40 else "clear", "hi": "50°F", "lo": "40°F", "odds": o, "wet": ""} for n, o in enumerate(odds)]
+    t = [f"{r['day']}T{h:02d}:00" for r in rows for h in range(24)]; monkeypatch.setattr(ahead, "hours", lambda m: {"time": t, "temperature_2m": [10] * len(t), "apparent_temperature": [9] * len(t), "precipitation_probability": [r["odds"] for r in rows for _ in range(24)], "precipitation": [0] * len(t), "weather_code": [0] * len(t), "wind_gusts_10m": [5] * len(t)}); monkeypatch.setattr(ahead, "days", lambda m, h, n=8: rows)
+PICNIC = {**PARTY, "reply": "I have put together a sunny picnic.", "events": [{"title": "Family picnic", "date": "2026-12-28", "time": "18:00", "minutes": 120, "notes": "Menu: egg sandwiches. It will be sunny."}], "tasks": [{"title": "Pack the basket", "date": "2027-01-03", "notes": ""}], "items": [{"title": f"Thing {n}", "for": ""} for n in range(6)], "unsure": ["I assumed Wednesday will be the first dry day.", "I took it as 4 people."]}
+ASK_PICNIC = "Create a plan for a picnic next week after Tuesday the first day it won't rain."
+def test_a_picnic_on_the_first_dry_free_day(m, monkeypatch):
+    m.journal.set("town", TOWN); _sky(monkeypatch, [0, 0, 0, 80, 10, 5, 0, 0, 0, 0]); m.do("create", "desk:event", {"title": "Work", "start": "2026-12-31 08:00", "end": "2026-12-31 18:00"}); m.do("create", "desk:event", {"title": "Lunch with Sam", "start": "2027-01-01 12:00", "end": "2027-01-01 13:00"})
+    on(m, scheme=PICNIC); p = m.propose(ASK_PICNIC, straight=True); e = next(e for e in m.apps["desk"].list("event") if "picnic" in e["title"]); s = " ".join(m.plan_state()["checked"])
+    assert e["start"] == "2027-01-01 13:00" and p["said"] == "Family picnic: Friday, January 1 at 1pm." and "80% chance of rain" in s and "no room" in s and "first dry day you’re free" in s and "sunny" not in e["notes"]
+    assert m.plan_state()["unsure"] == ["I took it as 4 people."] and m.apps["desk"].list("task")[0]["due"] <= "2027-01-01"
+def test_no_dry_day_says_so(m, monkeypatch): m.journal.set("town", TOWN); _sky(monkeypatch, [90, 90, 90, 90, 70, 60, 80, 90]); on(m, scheme=PICNIC); m.propose(ASK_PICNIC, straight=True); s = " ".join(m.plan_state()["checked"]); assert "No day is likely to stay dry" in s and "Friday" in s and m.apps["desk"].list("event")[0]["start"][:10] == "2027-01-01"
+def test_no_town_asks_for_it(m):
+    on(m, questions=ASKS, scheme=PICNIC); p = m.propose(ASK_PICNIC); assert p["form"]["fields"][0]["id"] == "town"
+    m.propose(ASK_PICNIC, straight=True); assert "I don’t know your town" in m.plan_state()["checked"][0]
+def test_a_plan_keeps_clear_of_what_is_on(m):
+    m.do("create", "desk:event", {"title": "Soccer", "start": "2027-01-23 17:00", "end": "2027-01-23 19:00"}); on(m, scheme=PARTY); m.propose("just plan the party"); e = next(e for e in m.apps["desk"].list("event") if "party" in e["title"])
+    assert not (e["start"] < "2027-01-23 19:00" and e["end"] > "2027-01-23 17:00") and "because you have Soccer" in m.plan_state()["checked"][0]
+def test_a_time_they_gave_stays(m): m.do("create", "desk:event", {"title": "Soccer", "start": "2027-01-23 17:00", "end": "2027-01-23 19:00"}); on(m, scheme=PARTY); m.propose("just plan the party at 6pm"); assert any(e["start"] == "2027-01-23 18:00" for e in m.apps["desk"].list("event")) and "overlaps Soccer" in m.plan_state()["checked"][0]
+def test_what_a_new_time_overlaps(m):
+    from marley import fit
+    a = m.do("create", "desk:event", {"title": "Soccer", "start": "2026-12-28 15:00", "end": "2026-12-28 16:00", "every": "week"}); m.do("create", "desk:event", {"title": "Dentist", "start": "2026-12-28 15:30", "end": "2026-12-28 16:30"}); ref = next(e["ref"] for e in m.apps["desk"].list("event") if e["title"] == "Dentist")
+    x = fit.clash(m, "2027-01-04 15:15", "2027-01-04 16:00", ref); assert [w["title"] for w in x["with"]] == ["Soccer"] and x["free"] == "16:00" and not fit.clash(m, "2026-12-28 16:00", "2026-12-28 17:00", ref)["with"]
+
+def test_places_nobody_mentioned_are_left_out(m):
+    on(m, scheme={**PARTY, "events": [{"title": "Half day hike at Eagle Peak Loop", "date": "2027-01-02", "time": "09:00", "minutes": 240, "place": "Eagle Peak", "notes": ""}, {"title": "Picnic at Hessel Park", "date": "2027-01-03", "time": "13:00", "minutes": 60, "place": "Hessel Park", "notes": ""}]})
+    m.propose("just plan a hike this weekend and a picnic at hessel park"); assert {(e["title"], e["place"]) for e in m.apps["desk"].list("event")} == {("Half day hike", ""), ("Picnic at Hessel Park", "Hessel Park")}
+def test_a_cold_picnic_says_when_its_warmer(m, monkeypatch):
+    from marley import ahead, fit
+    m.journal.set("town", TOWN); _sky(monkeypatch, [0] * 9); h = ahead.hours(m); h["temperature_2m"] = [16 if t.startswith("2027-01-01") else 5 for t in h["time"]]; monkeypatch.setattr(ahead, "hours", lambda m: h)
+    s = " ".join(fit.pick(m, ASK_PICNIC, [])["said"]); assert "dress warmly" in s and "Friday, January 1 is dry too" in s and "move it to Friday" in s

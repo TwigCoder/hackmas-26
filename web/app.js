@@ -47,7 +47,7 @@ async function api(path, body) {
   let r; try { r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: heads() }); }
   catch { const w = body && wait_(path, body); if (w) return w; const e = Error(offline ? 'That needs a connection. Try again when you’re back online.' : 'I can’t reach Marley right now. This page will reconnect by itself.'); e.away = true; throw e; }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw Error(d.error || 'That didn’t work.');
+  if (!r.ok) { const e = Error(d.error || 'That didn’t work.'); e.signin = !!d.signin; throw e; }
   return d;
 }
 
@@ -177,13 +177,20 @@ function unsure(text) {
 function thing(kind, row, start, day) {
   if (kind === 'event' && row) hit('cal');
   const d = $('thing'), form = fieldset(kind, row || start || {}),  wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
+  const over = el('div', { class: 'overlap', role: 'alert', hidden: true }), form_ = () => d.querySelector('form'); let okay = false;
   const save = async e => { e.preventDefault(); fail(''); try {
-    const v = form.read(); if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
+    const v = form.read();
+    if (kind === 'event' && !v.allday && v.start && !okay && (!row || row.start !== v.start || row.end !== v.end)) {
+      const c = await api('clash', { start: v.start, end: v.end, ref: row ? row.ref : '' });
+      if (c.with.length) { over.replaceChildren(el('p', {}, `That overlaps ${c.with.map(x => `${x.title}, ${clock(x.start.slice(11))} to ${clock(x.end.slice(11))}`).join(' and ')}.`), el('div', { class: 'go' }, c.free ? el('button', { class: 'btn small', type: 'button', onclick: () => { const t = d.querySelector('input[type=time]'); t.value = c.free; t.dispatchEvent(new Event('change', { bubbles: true })); over.hidden = true; d.querySelector('.btn.main').focus(); } }, `Use ${clock(c.free)}, you’re free then`) : el('p', { class: 'hint' }, 'There’s no other free time that day.'), el('button', { class: 'act', type: 'button', onclick: () => { okay = true; form_().requestSubmit(); } }, 'Save it anyway'))); over.hidden = false; const b = over.querySelector('button'); if (b) b.focus(); return; }
+    }
+    if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
     d.close(); await refresh(); toast(row ? 'Saved.' : 'Added.'); } catch (x) { fail(x.message); } };
   const drop = async () => { try { const r = await api('do', { op: 'remove', target: row.ref, fields: {} }); d.close(); await refresh(); r.waiting ? toast('Deleted.') : toast('Deleted.', 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); } catch (x) { fail(x.message); } };
   d.replaceChildren(el('form', { onsubmit: save, novalidate: true }, el('h2', { id: 'thingHead' }, row ? `Edit ${{ event: 'event', task: 'to-do', bill: 'bill', person: 'birthday', note: 'note', item: 'item', spend: 'spending' }[kind]}` : NEW[kind]), el('div', { class: 'fields' }, form.rows), row && kind === 'event' ? el('div', { class: 'go extra' }, row.place ? el('a', { class: 'btn small', href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(row.place + (S.town && !row.place.includes(',') ? `, ${S.town.name}, ${S.town.area}` : ''))}`, target: '_blank', rel: 'noopener noreferrer' }, 'Directions') : '', el('button', { class: 'btn small', type: 'button', onclick: () => tellOthers(row, day) }, 'Share')) : '', wrong,
     el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel'), kind === 'bill' && row ? el('button', { class: 'act', type: 'button', onclick: () => { d.close(); write('cancel', row.title); } }, 'Write to cancel it') : '', kind === 'event' && row && row.every && day ? el('button', { class: 'act red', type: 'button', onclick: async () => { try { const r = await api('do', { op: 'update', target: row.ref, fields: { skip: [...(row.skip || []), day] } }); d.close(); await refresh(); toast(`Skipped ${longDay(day)}.`, 'Undo', () => takeBack(r.links || [r.link])); } catch (x) { fail(x.message); } } }, `Skip ${longDay(day)}`) : '', row ? el('button', { class: 'act red', type: 'button', onclick: drop }, row.every && kind === 'event' ? 'Delete them all' : 'Delete') : '')));
-  d.firstChild.oninput = () => fail('');
+  d.firstChild.oninput = () => { fail(''); okay = false; over.hidden = true; };
+  form_().querySelector('.fields').after(over);
   d.onclick = e => { if (e.target === d) d.close(); }; d.showModal(); const f = d.querySelector('input,textarea'); if (f && !row) f.focus();
 }
 
@@ -383,7 +390,7 @@ function drawApps() {
 }
 
 function draw() {
-  if (!S) return;
+  if (!S || signing) return;
   if (wants()) return void drawStart();
   drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawAside(); drawPlan(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
   document.body.classList.toggle('stopped', !!S.stopped);
@@ -393,7 +400,7 @@ let turn = 0;
 async function refresh() {
   const mine = ++turn;
   try { const [s, w] = await Promise.all([api('state'), api('world')]); if (mine !== turn) return; S = s; W = w; if (offline || queued.length) { if (queued.length) { queued.forEach(q => apply(S, q)); draw(); return sendQueue(); } setOffline(false); } if (lost) { lost = false; trouble(''); } draw(); keepState(); }
-  catch (e) { if (mine === turn) { if (e.away && (S ? !wants() && !world : openKept())) { setOffline(true); return draw(); } lost = true; if (S && !wants()) trouble(e.message); else if (!S) { $('first').replaceChildren(el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('p', { class: 'big', role: 'alert' }, e.message))); setTimeout(refresh, 3000); } } }
+  catch (e) { if (mine === turn && signing) return; if (mine === turn && e.signin) { S = null; return openSign('in', e.message); } if (mine === turn) { if (e.away && (S ? !wants() && !world : openKept())) { setOffline(true); return draw(); } lost = true; if (S && !wants()) trouble(e.message); else if (!S) { $('first').replaceChildren(el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('p', { class: 'big', role: 'alert' }, e.message))); setTimeout(refresh, 3000); } } }
 }
 let lost = false;
 

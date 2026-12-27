@@ -2,13 +2,13 @@
 /* The five places things live: today, the calendar, lists, money and letters. */
 
 const ICONS = {
-  today: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', lists: 'M4 6l2 2 3-4M4 13l2 2 3-4M12 7h8M12 14h8M5 20h1M12 20h8', money: 'M3 6h18v13H3zM3 10h18M7 15h4',
+  today: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', shopping: 'M5 8h14l-1.4 12H6.400zM9 8V6a3 3 0 0 1 6 0v2', lists: 'M4 6l2 2 3-4M4 13l2 2 3-4M12 7h8M12 14h8M5 20h1M12 20h8', money: 'M3 6h18v13H3zM3 10h18M7 15h4',
   letters: 'M3 6h18v13H3zM3 7l9 7 9-7', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', event: 'M5 6h14v13H5zM5 10h14', task: 'M5 5h14v14H5zM8 12l3 3 5-6', bill: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', person: 'M4 20h16v-8H4zM4 15h16M12 12V8M12 5v1' };
 Object.assign(ICONS, { clear: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19', cloud: 'M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z', rain: 'M7 14h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 6.5 3.8 3.8 0 0 0 7 14zM8 17l-1 4M12.5 17l-1 4M17 17l-1 4', snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5', storm: 'M7 14h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 6.5 3.8 3.8 0 0 0 7 14zM13 13l-3 5h4l-2 4', fog: 'M4 8h16M4 12h16M7 16h10M9 20h6', warn: 'M12 3l10 18H2zM12 10v5M12 18v.5', gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7c-6 0-5-6 0 0M12 7c6 0 5-6 0 0', price: 'M3 17l6-6 4 4 8-9M15 6h6v6', pack: 'M6 8h12v13H6zM9 8V5a3 3 0 0 1 6 0v3M9 13h6' }); ICONS.ice = ICONS.snow;
 const icon = name => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'icon'); p.setAttribute('d', ICONS[name]); s.append(p); return s; };
 
 // ---- moving between them
-const VIEWS = [['today', 'Today'], ['calendar', 'Calendar'], ['lists', 'Lists'], ['money', 'Money'], ['letters', 'Letters'], ['settings', 'Settings']];
+const VIEWS = [['today', 'Today'], ['calendar', 'Calendar'], ['lists', 'To do'], ['shopping', 'Shopping'], ['money', 'Money'], ['letters', 'Letters'], ['settings', 'Settings']];
 const base = world ? `#${world}` : '', viewOf = () => { const v = location.hash.replace(/^#((pretend|tour)\/?)?/, ''); return VIEWS.some(x => x[0] === v) ? v : 'today'; };
 let view = viewOf();
 function go(v, then) {
@@ -59,7 +59,8 @@ const moveTo = (kind, ref, day) => act('move', async () => {
   const row = S.desk[kind].find(x => x.ref === ref); if (!row) return;
   const was = kind === 'event' ? row.start.slice(0, 10) : row.due; if (was === day) return;
   const by = Math.round((at12(day) - at12(was)) / 864e5), r = await api('do', { op: 'update', target: ref, fields: kind === 'event' ? { start: day + row.start.slice(10), end: plus(row.end, by) + row.end.slice(10) } : { due: day } });
-  toast(`Moved “${row.title}” to ${longDay(day).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}.`, 'Undo', () => act('undo', () => api('undo', { ids: r.links })));
+  const c = kind === 'event' && !row.allday ? await api('clash', { start: day + row.start.slice(10), end: plus(row.end, by) + row.end.slice(10), ref }) : { with: [] };
+  toast(`Moved “${row.title}” to ${longDay(day).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}.${c.with.length ? ` It overlaps ${c.with[0].title}.` : ''}`, 'Undo', () => act('undo', () => api('undo', { ids: r.links })));
 });
 const drops = day => ({ ondragover: e => { if ([...e.dataTransfer.types].includes('text/marley')) { e.preventDefault(); e.currentTarget.classList.add('over'); } }, ondragleave: e => e.currentTarget.classList.remove('over'), ondrop: e => { const d = e.dataTransfer.getData('text/marley'); e.currentTarget.classList.remove('over'); if (d) { e.preventDefault(); e.stopPropagation(); moveTo(...JSON.parse(d), day); } } });
 
@@ -100,7 +101,7 @@ function drawToday() {
   keyed($('todayShop'), shop.length ? shop.slice(0, 6).map(i => itemRow(i)) : none('The list is empty.'));
   keyed($('todayBills'), bills.length ? bills.slice(0, 4).map(billRow) : none('Nothing to pay in the next two weeks.'));
   const more = (id, n, text, v) => keyed($(id), n > 0 ? [['m', n, () => el('button', { class: 'act', type: 'button', onclick: () => go(v) }, text)]] : []);
-  more('moreTasks', openTasks().length - Math.min(soon.length, 6), 'All to-dos', 'lists'); more('moreShop', shop.length - 6, `All ${shop.length} items`, 'lists');
+  more('moreTasks', openTasks().length - Math.min(soon.length, 6), 'All to-dos', 'lists'); more('moreShop', shop.length - 6, `All ${shop.length} items`, 'shopping');
   const m = S.money.months[t.slice(0, 7)];
   keyed($('todaySpend'), m ? [['s', [m.total, S.money.budget], () => el('button', { class: 'open spendline', type: 'button', onclick: () => go('money') }, `${whole(m.total)} spent this month`, S.money.budget ? el('small', {}, `of ${whole(S.money.budget)}`) : '')]] : []);
 }
@@ -144,8 +145,8 @@ function drawLists() {
   const people = S.desk.person.filter(p => p.birthday).sort((a, b) => { const k = p => (p.birthday.slice(-5) < t.slice(5) ? '1' : '0') + p.birthday.slice(-5); return k(a) < k(b) ? -1 : 1; });
   keyed($('noteList'), S.desk.note.length ? S.desk.note.map(n => [n.ref, n, () => el('li', {}, opens('note', n, n.title, n.text && n.text !== n.title ? small(n.text.split('\n')[0].slice(0, 90)) : ''))]) : none('Anything worth remembering: a door code, a size, who’s allergic to what.'));
   const did = [...S.desk.task.filter(x => x.done).map(x => ['task', x, { done: false }]), ...S.desk.item.filter(x => x.got).map(x => ['item', x, { got: false }])].slice(-12).reverse();
-  $('doneBox').hidden = !did.length;
-  keyed($('doneList'), did.map(([k, x, back]) => [x.ref, [x, busy], () => el('li', {}, el('span', {}, x.title), el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Put back ${x.title}`, onclick: () => act('back', () => api('do', { op: 'update', target: x.ref, fields: back })) }, 'Put back'))]));
+  for (const [box, list, mine] of [['doneBox', 'doneList', did.filter(([k]) => k !== 'item')], ['gotBox', 'gotList', did.filter(([k]) => k === 'item')]]) { $(box).hidden = !mine.length;
+  keyed($(list), mine.map(([k, x, back]) => [x.ref, [x, busy], () => el('li', {}, el('span', {}, x.title), el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Put back ${x.title}`, onclick: () => act('back', () => api('do', { op: 'update', target: x.ref, fields: back })) }, 'Put back'))])); }
 }
 for (const f of document.querySelectorAll('[data-quick]')) f.onsubmit = e => {
   e.preventDefault(); const i = f.querySelector('input'), t = i.value.trim(); if (!t) return i.focus();

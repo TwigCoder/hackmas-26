@@ -14,7 +14,7 @@ import re
 import threading
 import time
 
-from . import know, reader, say
+from . import ahead, fit, know, reader, say
 from .apps.gateway import Http, Unreachable
 from .world import Refused, Rehearsal
 
@@ -500,7 +500,7 @@ class Brain:
             f"{week(m.clock())} Someone has asked you to plan something. Before you start, ask the few things whose answers would change the plan most. {SAFE}\n"
             "- 3 to 5 short questions, the most important first, in everyday words. Think of how many people, the budget, when, how much time they have, where, what they already have or know, how hard to push, and what to avoid.\n"
             "- options: 2 to 5 short likely answers each, specific to this. best: the one of them you'd guess, using what's known.\n"
-            "- Never ask what they've already said, what's already known, what an earlier answer settles, or what's on their calendar.",
+            "- Never ask what they've already said, what's already known, what an earlier answer settles, or what's on their calendar. Never ask about the weather, or which day when they've said how to choose it: the forecast and their calendar settle that.",
             f"They asked: {said[:1500]}\n<<<\nWhat's known:\n{know.lines(m, said) or 'nothing'}\nWhat they answered for earlier plans:\n{chr(10).join(f'{k} {v}' for k, v in (m.journal.get('prefs/plans') or {}).items()) or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} {e['title']}" for e in soon[:20]) or "nothing") + "\n>>>",
             O({"questions": L(O({"ask": T(), "options": L(T(), 5), "best": T()}), 5)}))
         out = []
@@ -514,6 +514,9 @@ class Brain:
     def scheme(self, world: Rehearsal, said: str) -> dict:
         """A whole plan, with the thinking already done."""
         m, now = self.m, self.m.clock(); soon = say.expand(world.list("desk", "event"), now.date(), now.date() + dt.timedelta(days=35)); known = know.lines(m, said); asked = said.split("Details:")[0]; whole = re.search(r"(?i)\b(?:plan|organi[sz]e|sort|arrange|map|help me with)\s+(?:out\s+)?(?:my|the|this|next|our|today|tomorrow)\b\s*(?:\w+\s+)?(?:day|week|weekend|month|schedule)?\s*(?:out)?\s*[.!?]*\s*$|\bto[- ]?dos?\b|\bchores\b|\berrands\b", asked)
+        sky = fit.sky(m) if fit.wants(asked) or whole else []; going, there_ = fit.trip(m, asked)
+        food = re.search(r"(?i)\b(?:picnic|party|bbq|barbecue|cookout|brunch|dinner|lunch|potluck|feast|date night)\b", asked); picked = fit.pick(m, asked, world.list("desk", "event"), 150)
+        weather = (("\nThe forecast where they live:\n" + "\n".join(f"{d['day']} {d['kind']}, {fit.described(d)}" for d in sky)) if sky else "") + (f"\nThe forecast for {going}:\n" + "\n".join(f"{d['day']} {d['kind']}, {fit.described(d)}" for d in there_) if there_ else "")
         rules_ = (
             f"{week(now)} Someone has asked you to plan something. Do the planning yourself and hand over a finished plan, the way a very good assistant would. {SAFE}\n"
             "- Never give them a step that is your job: no making a list, a menu or a schedule, no choosing, deciding, researching, brainstorming or gathering. Do it, and put the result in notes. If a party needs food, notes hold the actual menu and items hold the actual shopping. If an exam needs study, each session is an event with what to cover in it, in order. If guests must be told, the notes hold the message, ready to send.\n"
@@ -522,18 +525,22 @@ class Brain:
             + ("- Take every to-do they already have and give it a time of its own as an event on or before its due day, with room to rest, before adding anything of your own. Cover every day of it.\n" if whole else "") +
             "- For packing, put the whole packing list in the notes of one task called Pack for the trip. items are only for things they'd have to buy.\n"
             "- Don't add anything that's already on their calendar or lists.\n"
+            "- If there's food, name every dish in the notes of the event, and give every ingredient for all of them as items, with amounts for everyone. Never write only 'the prepared food'.\n"
             "- tasks: only things a person has to do with their own hands, like ordering the cake or sending the message, each on a sensible day before. Not more than 6.\n"
             "- items: exact things to buy with amounts for the number of people, like 'Vegetarian pizzas, 4 large'. Never 'party food' or 'snacks'.\n"
-            "- Use what's known about them and the people involved, and keep clear of what's on their calendar. Never put a price on anything they didn't. Never say anything is booked, sent or ordered: planning doesn't do that. Never state a forecast.\n"
+            "- Use what's known about them and the people involved, and keep clear of what's on their calendar. Never put a price on anything they didn't. Never say anything is booked, sent or ordered: planning doesn't do that. Never state a forecast. Never name a park, trail, restaurant, shop or address they didn't mention: say 'a trail nearby' instead.\n"
             "- unsure: up to 3 short things you took for granted, like 'I took it as 10 guests.' form: up to 4 short questions whose answers would really change this, each with 2 to 5 likely answers. Not things already known.\n"
             "- facts: anything they said that will still be true next month about someone, with who it's about (You for them).\n"
             "- reply: one short sentence on what the plan is, without saying please check.",
-            f"They asked: {said[:2000]}\n<<<\nWhat's known:\n{known or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} to {e['end'][11:]} {e['title']}" for e in soon[:40]) or "nothing") + ("\nTo do and to pay:\n" if whole else "\nAlready on their lists, not part of this plan:\n") + ("\n".join(f"{x['title']}{', due ' + x['due'] if x['due'] else ''}" for k in ("task", "bill") for x in world.list("desk", k) if not x.get("done") and not x.get("paid"))[:2500] or "nothing") + "\n>>>",
+            f"They asked: {said[:2000]}\n<<<\nWhat's known:\n{known or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} to {e['end'][11:]} {e['title']}" for e in soon[:40]) or "nothing") + ("\nTo do and to pay:\n" if whole else "\nAlready on their lists, not part of this plan:\n") + ("\n".join(f"{x['title']}{', due ' + x['due'] if x['due'] else ''}" for k in ("task", "bill") for x in world.list("desk", k) if not x.get("done") and not x.get("paid"))[:2500] or "nothing") + weather + "\n>>>" + (f"\nIt has already been worked out that this happens on {picked['day']} at {picked['at']}, from the forecast and their calendar. Use exactly that for the main event, and put everything that comes before it on or before that day." if picked and picked["day"] else ""),
             O({"reply": T(), "events": L(O({"title": T(), "date": T("YYYY-MM-DD"), "time": T("24-hour HH:MM, or empty"), "minutes": {"type": "integer"}, "place": T(), "notes": T()}, ["title", "date", "time", "minutes", "notes"]), 30), "tasks": L(O({"title": T(), "date": T("YYYY-MM-DD"), "notes": T()}), 8), "items": L(O({"title": T(), "for": T()}), 30),
                "unsure": L(T(), 3), "form": L(O({"label": T(), "options": L(T(), 5)}), 4), "until": T("the last day this plan has to reach, YYYY-MM-DD"), "facts": L(O({"who": T(), "fact": T()}), 5)}))
         ends = until(asked, now.date()); far = (ends - now.date()).days if ends and re.search(r"(?i)\b(?:study|exam|midterm|final|test|train|run|marathon|\d+k|learn|practi[cs]e|resolution|revise|habit|get (?:fit|better|in shape))\b", asked) else 0
         if 9 < far < 200: rules_ = (rules_[0], rules_[1] + f"\nThis goes on until {ends}, {far} days from now. Give at least {min(30, far // 7 * 3)} events, spread over all of it, the last within 3 days of {ends}. Every session is an event, not a task.", rules_[2])
         got = self.ask(*rules_)
+        if food and len(got.get("items") or []) < 5 and not re.search(r"(?i)\brestaurant|eat(?:ing)? out|order(?:ed|ing)? in|cater|takeout|take-out|out in town", said):
+            try: again = self.ask(rules_[0], rules_[1] + "\nLast time you left out the food. Name every dish in the notes, and list every ingredient as an item.", rules_[2]); got = again if len(again.get("items") or []) > len(got.get("items") or []) and again.get("events") else got
+            except Away: pass
         for _ in range(3):  # weeks of training or study come back a piece at a time
             ev = [x for x in got.get("events") or [] if isinstance(x, dict) and _date(x.get("date"))]; ends = ends or _date(got.get("until")); last = max((_date(x["date"]) for x in ev), default=None)
             if len(ev) < (2 if far else 4) or not ends or ends > now.date() + dt.timedelta(days=200) or (ends - last).days < 6 or len(ev) > 44: break
@@ -543,15 +550,28 @@ class Brain:
             if not new: break
             got["events"] = ev + new
         m.heard = facts(got, said); today, why, n = now.date(), f"You said: {_clean(asked, 90)}", 0
-        note = lambda x: _honest(re.sub(r"[ \t]+", " ", str(x.get("notes") or "")).strip()[:1200])
+        known_ = _flat(f"{said} {known}"); named = lambda s: re.sub(r"\s+(?:at|in|on|to)\s+(?:the\s+)?((?:[A-Z][\w'’]+)(?:\s+(?:of\s+|the\s+)?[A-Z][\w'’]+)+)", lambda x: x[0] if _flat(x[1]) in known_ else "", s)  # a made-up trail isn't somewhere to go
+        noweather = lambda s: " ".join(x for x in re.split(r"(?<=[.!?])[ ]+", s) if not fit.SKY.search(x)) if fit.wants(asked) else s  # the forecast speaks for itself
+        note = lambda x: noweather(_honest(re.sub(r"[ \t]+", " ", str(x.get("notes") or "")).strip()[:1200]))
         owed = {t["title"].lower() for k in ("task", "bill") for t in world.list("desk", k)}
+        checked, busy_, evs = list(picked["said"]) if picked else [], [], [x for x in got.get("events") or [] if isinstance(x, dict)]
+        if picked and picked["day"] and evs:  # the day and time come from the forecast and the calendar, not from the model
+            main = next((x for x in evs if ahead.OUT.search(f"{x.get('title')}")), max(evs, key=lambda x: x["minutes"] if isinstance(x.get("minutes"), int) else 0)); long = min(picked["minutes"], max(30, main["minutes"] if isinstance(main.get("minutes"), int) else 150))
+            main.update(date=picked["day"], time=picked["at"], minutes=long, main=True)
+            for x in [*evs, *(t for t in got.get("tasks") or [] if isinstance(t, dict))]:
+                if x is not main and (d := _date(x.get("date"))) and str(d) > picked["day"]: x["date"] = str(max(today, _date(picked["day"]) - dt.timedelta(days=1)))
         there = {(e["title"].lower(), e["start"][:10]) for e in world.list("desk", "event")}
         for x in (got.get("events") or [])[:48]:
-            if not isinstance(x, dict) or not (day := _date(x.get("date"))) or day < today or not (title := _clean(x.get("title"), 90)) or LAZY.match(title) or (title.lower(), str(day)) in there: continue
+            if not isinstance(x, dict) or not (day := _date(x.get("date"))) or day < today or not (title := named(_clean(x.get("title"), 90))) or LAZY.match(title) or (title.lower(), str(day)) in there: continue
             at = _time(x.get("time")); long = x.get("minutes") if isinstance(x.get("minutes"), int) and 10 <= x["minutes"] <= 900 else 60; found = ""
             if not at and long < 600: at = say.opening(world.list("desk", "event"), day, long, now, said); found = " You’re free then." if at else ""
+            elif at and long < 600 and (hits := fit.on(world.list("desk", "event"), str(day), at, fit._hm(at, long))):
+                new = "" if fit.TIMED.search(asked) else fit.free(world.list("desk", "event"), str(day), at, long, now)
+                if new: checked.append(f"I moved {_clean(title, 50)} from {say.clock(at)} to {say.clock(new)} on {say.day(day, m.us)}, because you have {hits[0]['title']}."); at = new
+                else: checked.append(f"{_clean(title, 50)} overlaps {hits[0]['title']} on {say.day(day, m.us)}" + (". You gave the time, so I left it." if fit.TIMED.search(asked) else ", and there’s no other room that day."))
+            if at: busy_.append(at)
             end = dt.datetime.fromisoformat(f"{day}T{at or '00:00'}") + dt.timedelta(minutes=long)
-            f = {"title": title[:1].upper() + title[1:], "start": f"{day} {at or '00:00'}", "end": f"{end:%Y-%m-%d %H:%M}" if at else f"{day} 23:59", **({} if at else {"allday": True}), "notes": note(x), "place": _clean(x.get("place"), 100)}
+            f = {"title": title[:1].upper() + title[1:], "start": f"{day} {at or '00:00'}", "end": f"{end:%Y-%m-%d %H:%M}" if at else f"{day} 23:59", **({} if at else {"allday": True}), "notes": note(x), "place": p if (p := _clean(x.get("place"), 100)) and (_flat(p) in known_ or re.fullmatch(r"(?i)home|at home|online|campus|library|the library", p)) else ""}
             world.change("create", "desk:event", f, why + found); n += 1
         for x in (got.get("tasks") or [])[:8]:
             if not isinstance(x, dict) or not (title := _clean(x.get("title"), 90)) or LAZY.match(title) or (title.lower() in owed) or (got.get("items") and re.match(r"(?i)(?:do (?:the |a )?)?grocer|(?:buy|get|pick up|shop for|purchase)\b.*\b(?:grocer\w*|ingredients|supplies|food|items|shopping)\b", title)): continue
@@ -565,7 +585,17 @@ class Brain:
                 if due > near + dt.timedelta(days=3): continue
                 for d in sorted((today + dt.timedelta(days=k) for k in range(1, 8)), key=lambda d: (d > due, abs((due - d).days - 1))):
                     if at := say.opening(world.list("desk", "event"), d, 60, now, t["title"]): world.change("create", "desk:event", {"title": t["title"], "start": f"{d} {at}", "end": f"{dt.datetime.fromisoformat(f'{d}T{at}') + dt.timedelta(hours=1):%Y-%m-%d %H:%M}", "notes": ""}, "It’s on your to-do list. You’re free then."); n += 1; break
-        return {"made": n, "reply": _honest(_clean(got.get("reply"), 260), "Here’s the plan."), "unsure": [_clean(u, 160) for u in got.get("unsure") or [] if _clean(u) and not DONE.search(u)][:3], "form": None if "Details:" in said else _again(got)}
+        if sky and not picked:  # outdoors, on a day they chose themselves
+            by = {d["day"]: d for d in sky}
+            for e in [c["fields"] for c in world.changes if c["op"] == "create" and c["kind"] == "event" and (ahead.OUT.search(c["fields"]["title"]) or ahead.OUT.search(asked))][:3]:
+                if d := by.get(e["start"][:10]): checked.append(f"Forecast for {e['title']}, {say.day(dt.date.fromisoformat(d['day']), m.us)}: {fit.described(d)}.")
+        elif fit.wants(asked) and not picked: checked.append("I don’t know your town, so I couldn’t check the weather. Add it in Settings." if not m.journal.get("town") and not m.made_up else "I couldn’t get the forecast just now.")
+        if there_:
+            last_ = until(asked, today); checked.append(f"I used the forecast for {going}." if not last_ or str(last_) <= there_[-1]["day"] else f"{going} is too far ahead for a full forecast.")
+        if busy_ and not any("moved" in c or "overlaps" in c for c in checked): checked.append("Your calendar: nothing else is on at " + ("that time." if len(busy_) == 1 else "those times."))
+        got["reply"] = noweather(str(got.get("reply") or "")); got["unsure"] = [u for u in got.get("unsure") or [] if noweather(str(u))]
+        if picked and picked["day"] and evs: got["reply"] = f"{named(_clean(main.get('title'), 60))}: {say.day(dt.date.fromisoformat(picked['day']), m.us)} at {say.clock(picked['at'])}."
+        return {"made": n, "checked": [c for c in checked if c][:8], "reply": _honest(_clean(got.get("reply"), 260), "Here’s the plan."), "unsure": [_clean(u, 160) for u in got.get("unsure") or [] if _clean(u) and not DONE.search(u)][:3], "form": None if "Details:" in said else _again(got)}
 
     def adjust(self, world: Rehearsal, goal: str, said: str, rows: list[dict]) -> dict:
         """Changes a plan that's already in place, the way they asked."""

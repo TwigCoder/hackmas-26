@@ -32,7 +32,8 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ahead, ai, alert, doorstep, family, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
+from .accounts import COOKIE, LASTS, Accounts
+from . import ahead, ai, alert, doorstep, family, fit, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -106,6 +107,10 @@ class Yours:
         return self.marley if hmac.compare_digest(given.encode(), self.key.encode()) else None
 
 
+class SignIn(Exception):
+    """Theirs, but only once they sign in."""
+
+
 class Homes:
     practice = True
 
@@ -114,6 +119,7 @@ class Homes:
         shutil.rmtree(root / "practice", ignore_errors=True)  # pretend households start fresh
         for name in ("practice", "homes"):
             (root / name).mkdir(parents=True, exist_ok=True)
+        self.accounts = Accounts(root)
         self.rooms: OrderedDict[str, Marley] = OrderedDict()
         self.lock = threading.Lock()
         self.connected, self.looked = connectors(), time.time()
@@ -132,12 +138,27 @@ class Homes:
         return hashlib.sha256(who.encode()).hexdigest()[:32]
 
     @staticmethod
-    def who(headers) -> tuple[str, str] | None:
-        """Whose key it is, and which of their homes: their own, the example, or the tour's."""
-        who, world = headers.get("X-Marley-Visitor", ""), headers.get("X-Marley-World")
-        return (who, world if world in ("pretend", "tour") else "") if re.fullmatch(r"[0-9a-f]{32}", who) else None
+    def token(headers) -> str:
+        """The sign-in their browser holds. Only with our own header beside it, which another site's page can't add."""
+        got = re.search(rf"(?:^|;\s*){COOKIE}=([\w-]+)", headers.get("Cookie") or "")
+        return got[1] if got and headers.get("X-Marley-Visitor") else ""
 
-    def folder(self, who: str, world: str) -> str: return {"pretend": "practice/", "tour": "practice/t-"}.get(world, "homes/") + self.name(who)
+    def who(self, headers) -> tuple[str, str] | None:
+        """Which home is theirs, and which side of it: their own, the example, or the tour's."""
+        who, world = headers.get("X-Marley-Visitor") or "", headers.get("X-Marley-World")
+        if token := self.token(headers):
+            if not (got := self.accounts.home(token)): raise SignIn("You’ve been signed out. Sign in to carry on.")
+            name = got[0]
+        elif not re.fullmatch(r"[0-9a-f]{32}", who): return None
+        elif self.accounts.taken(name := self.name(who)): raise SignIn("This has an account now. Sign in to open it.")
+        return name, world if world in ("pretend", "tour") else ""
+
+    def account(self, headers) -> dict:
+        """What the page needs to know about their account."""
+        got = self.accounts.home(self.token(headers))
+        return {"email": got[1] if got else "", "devices": self.accounts.devices(got[1]) if got else 0, "resets": bool(self.mail and self.spare.address())}
+
+    def folder(self, who: str, world: str) -> str: return {"pretend": "practice/", "tour": "practice/t-"}.get(world, "homes/") + who
 
     def shut(self, name: str) -> None:
         old = self.rooms.pop(name, None)
@@ -153,7 +174,7 @@ class Homes:
             return None
         who, world = asked
         name, pretend, trial, spare = self.folder(who, world), world == "pretend", world == "tour", bool(world)
-        own = self.get({k: headers.get(k, "") for k in ("X-Marley-Visitor", "X-Marley-Zone", "X-Marley-Lang")}) if trial and name not in self.rooms else None  # opened first: it says who you are
+        own = self.get({k: headers.get(k, "") for k in ("X-Marley-Visitor", "Cookie", "X-Marley-Zone", "X-Marley-Lang")}) if trial and name not in self.rooms else None  # opened first: it says who you are
         with self.lock:
             if name in self.rooms:
                 self.rooms.move_to_end(name)
@@ -174,11 +195,11 @@ class Homes:
             new = not path.exists()
             path.mkdir(parents=True, exist_ok=True)
             if not spare:
-                # Named after the key, so the same key finds its copy from any computer.
-                chain, shelf = "h-" + self.name(who), Journal(path / "journal.db")
+                # Named after the home, so the same one finds its copy from any computer.
+                chain, shelf = "h-" + who, Journal(path / "journal.db")
                 if shelf.get("chain") != chain:
                     shelf.set("chain", chain); shelf.set("copied", 0)
-            m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
+            m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{who[:12]}/")
             m.model, m.private, m.trial = None, not pretend, trial
             m.brain.engine, m.setup, m.mail = self.engine, self.setup, None if spare else self.mail
             m.spare = None if spare else self.spare
@@ -240,7 +261,7 @@ class Homes:
 
     def slow_down(self, headers) -> bool:
         """More than anyone could click, but enough to stop a loop."""
-        who, now = (self.who(headers) or ("", False))[0], time.time()
+        who, now = self.token(headers) or str(headers.get("X-Marley-Visitor") or "")[:64], time.time()
         with self.lock:
             if len(self.busy) > 5000: self.busy.clear()
             self.busy[who] = [t for t in self.busy.get(who, []) if t > now - 60] + [now]
@@ -258,6 +279,7 @@ class Homes:
             self.shut(name)
             self.erased[name] = time.time()  # Pinecone forgets a moment later; don't bring it back meanwhile
             shutil.rmtree(self.root / name, ignore_errors=True)
+        self.accounts.drop(name.rsplit("/", 1)[1]) if name.startswith("homes/") else None
 
     def post(self):
         c = next((c for p, c in self.connected.items() if "agentmail" in p), None)
@@ -280,7 +302,7 @@ class Homes:
     def sweep(self) -> None:
         """Homes nobody ever moved into. Never one that someone has used."""
         for d in (self.root / "homes").iterdir():
-            if f"homes/{d.name}" not in self.rooms and time.time() - d.stat().st_mtime > 86400 and not Journal(d / "journal.db").get("welcomed"):
+            if f"homes/{d.name}" not in self.rooms and time.time() - d.stat().st_mtime > 86400 and not self.accounts.taken(d.name) and not Journal(d / "journal.db").get("welcomed"):
                 shutil.rmtree(d, ignore_errors=True)
 
     def clock(self):
@@ -347,7 +369,9 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         if b.get("instead"): m.start_over()
         if b.get("what") == "meals": return 200, meals.answered(m, goal, {**a, "meal": str(b.get("meal", "dinner")), "from": b.get("from") or 0}, bool(b.get("remember")))
         if b.get("what") in ("scheme", "meet"):
-            a = {k: v for k, v in a.items() if v}; full = goal + "\n\nDetails:\n" + "\n".join(f"- {k}: {v}" for k, v in a.items())
+            a = {k: v for k, v in a.items() if v}
+            if t := a.pop("Which town are you in?", ""): ahead.set_town(m, t, 0)
+            full = goal + "\n\nDetails:\n" + "\n".join(f"- {k}: {v}" for k, v in a.items())
             if b["what"] == "scheme" and b.get("remember"): m.journal.set("prefs/plans", dict(list({**(m.journal.get("prefs/plans") or {}), **a}.items())[-24:]))
             return 200, m.propose(goal=full, straight=True) if b["what"] == "scheme" else meet.answered(m, goal, a)
         return 200, m.revise(". ".join(f"{k} {v}" for k, v in a.items() if v))
@@ -435,6 +459,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, {"results": m.undo(b["ids"], str(b.get("reason", ""))[:300], bool(b.get("force")))}
     if path == "/api/town":
         return 200, ahead.set_town(m, str(b.get("name", "")), int(b["pick"]) if str(b.get("pick", "")).isdigit() else None)
+    if path == "/api/clash": return 200, fit.clash(m, str(b.get("start", "")), str(b.get("end", "")), str(b.get("ref", "")))
     if path == "/api/ahead/seen":
         ahead.seen(m, str(b.get("key", ""))[:20]); return 200, {}
     if path == "/api/first":
@@ -482,14 +507,34 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     return 404, {"error": "Not found"}
 
 
+def account(room: Homes, headers, do: str, b: dict) -> tuple[dict, str | None]:
+    """Signing up, in and out. Returns what to say, and the sign-in for their browser to hold ("" to let go of it)."""
+    a, token = room.accounts, room.token(headers); here = a.home(token)
+    if do == "up":
+        if here: raise Refused("You already have an account.")
+        if not (who := room.who({k: headers.get(k) or "" for k in ("X-Marley-Visitor", "Cookie")})): raise Refused("Reload the page and try again.")
+        room.get({k: headers.get(k) or "" for k in ("X-Marley-Visitor", "Cookie", "X-Marley-Zone", "X-Marley-Lang")}); return {}, a.make(b.get("email"), b.get("password"), who[0])
+    if do == "in": return {}, a.enter(b.get("email"), b.get("password"))
+    if do == "out": a.leave(token); return {}, ""
+    if do == "forgot": a.forgot(b.get("email"), room.mail, room.spare.address()); return {}, None
+    if do == "reset": return {}, a.reset(b.get("email"), b.get("code"), b.get("password"))
+    if not here: raise SignIn("Sign in first.")
+    if do == "password": a.change(token, b.get("old"), b.get("password")); return {}, None
+    if do == "others": a.leave_others(token); return {}, None
+    raise Refused("I don’t know how to do that.")
+
+
 def handler(room):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, *a): pass
 
-        def send(self, status: int, body: bytes, kind: str = "application/json", cache: str = "no-store", zipped: bool = False):
+        def send(self, status: int, body: bytes, kind: str = "application/json", cache: str = "no-store", zipped: bool = False, hold: str | None = None):
             self.send_response(status)
+            if hold is not None:
+                safe = "; Secure" if "https" in (self.headers.get("X-Forwarded-Proto") or "") else ""
+                self.send_header("Set-Cookie", f"{COOKIE}={hold}; Path=/; Max-Age={LASTS if hold else 0}; HttpOnly; SameSite=Lax{safe}")
             for k, v in {"Content-Type": kind, "Content-Length": str(len(body)), "Cache-Control": cache, "X-Content-Type-Options": "nosniff",
                          "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
                          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}.items():
@@ -499,10 +544,10 @@ def handler(room):
             self.end_headers()
             self.wfile.write(body)
 
-        def json(self, status: int, value):
+        def json(self, status: int, value, hold: str | None = None):
             body = json.dumps(value).encode()
             small = len(body) > 2000 and "gzip" in (self.headers.get("Accept-Encoding") or "")
-            self.send(status, gzip.compress(body, 3) if small else body, zipped=small)
+            self.send(status, gzip.compress(body, 3) if small else body, zipped=small, hold=hold)
 
         def api(self, method: str, path: str):
             try:
@@ -513,9 +558,12 @@ def handler(room):
                 raw = self.rfile.read(size) if size else b"{}"
                 if room.practice and method == "POST" and room.slow_down(self.headers):
                     return self.json(429, {"error": "That's a lot at once. Try again in a minute."})
+                if room.practice and method == "POST" and path.startswith("/api/account/"):
+                    said, hold = account(room, self.headers, path.rsplit("/", 1)[1], b if isinstance(b := json.loads(raw), dict) else {})
+                    return self.json(200, said, hold)
                 if room.practice and path == "/api/erase" and method == "POST" and room.who(self.headers):
                     room.erase(self.headers)
-                    return self.json(200, {})
+                    return self.json(200, {}, "")
                 if room.practice and path == "/api/rounds" and method == "POST":
                     if not (k := room.wake.key()) or not hmac.compare_digest(self.headers.get("X-Marley-Rounds", "").encode(), k.encode()): return self.json(401, {"error": "Not for you."})
                     return self.json(200, room.rounds())
@@ -530,9 +578,12 @@ def handler(room):
                 body = json.loads(raw)
                 if not isinstance(body, dict):
                     raise Refused("Send an object")
-                self.json(*answer(m, room, method, path, body))
+                status, value = answer(m, room, method, path, body)
+                if room.practice and isinstance(value, dict) and "links" in value and "you" in value: value = {**value, "account": room.account(self.headers)}
+                self.json(status, value)
                 if room.practice and method == "POST": room.stir.set()  # plans changed, so the alarm might have to move
             except (BrokenPipeError, ConnectionResetError): self.close_connection = True  # they closed the page
+            except SignIn as e: self.json(401, {"error": str(e), "signin": True})
             except (Refused, MemoryError_, Broken) as e:
                 self.json(409, {"error": str(e)})
             except (KeyError, TypeError, ValueError) as e:

@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ahead, ai, alert, doorstep, errors, family, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
+from . import ahead, ai, alert, doorstep, errors, family, fit, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
 from . import know, meals, meet, money, receipts, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -174,7 +174,7 @@ class Marley:
         d = {**self.commit(p["id"], clear, p["seal"], by="you" if len(clear) == len(p["changes"]) else "marley"), **{k: p[k] for k in ("learned", "assumed") if p.get(k)}}
         if big:
             if p["said"].startswith("Here’s"): d["said"] = p["said"] = p.get("reply") or "It’s all in place."
-            self.journal.set("plan", {"id": p["id"], "runs": [p["id"]], "goal": p["goal"], "said": p["said"], "assumed": p.get("assumed", ""), "unsure": p.get("unsure") or [], "form": p.get("form"), "at": time.time()}); d = {**d, "plan": True}
+            self.journal.set("plan", {"id": p["id"], "runs": [p["id"]], "goal": p["goal"], "said": p["said"], "assumed": p.get("assumed", ""), "unsure": p.get("unsure") or [], "checked": p.get("checked") or [], "form": p.get("form"), "at": time.time()}); d = {**d, "plan": True}
         return d
 
     def plan_rows(self, plan: dict) -> list[dict]:
@@ -243,6 +243,7 @@ class Marley:
             if origin == "you" and not recipe and self.brain.on and not self.trial and not straight and "Details:" not in typed and PLANS.search(typed) and not re.search(r"(?i)\bjust (?:plan|do|pick)\b|\bsurprise me\b|\bno questions\b", typed):
                 try: asks = self.brain.questions(typed)
                 except ai.Away: asks = []
+                if fit.wants(typed) and not self.journal.get("town"): asks = [{"id": "town", "label": "Which town are you in?", "kind": "text", "hint": "So I can check the weather", "value": ""}, *asks[:4]]
                 if asks: return {"id": "", "status": "form", "goal": typed, "changes": [], "said": "", "form": {"what": "scheme", "title": "Before I plan this", "remembers": True, "fields": asks}}
             if origin == "you" and not recipe and (each := say.split(typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": each}
             # With a model connected, only the simplest requests skip it.
@@ -262,7 +263,7 @@ class Marley:
             if hint:
                 clear = not hint.get("question") and not hint.get("ideas") and len(world.changes) <= 8 and all(c["op"] != "remove" for c in world.changes)
                 said = say.told(world.changes, self.us) if clear else "" if hint.get("question") else "Here’s a plan. Untick anything you don’t need." if hint.get("ideas") else "Here’s what I understood. Have a look before I change anything."
-                extra = {"plain": True, "guess": not clear, "ai": True, "reply": hint.get("reply", ""), "unsure": hint.get("unsure") or [], "ideas": bool(hint.get("ideas")), **({"form": hint["form"]} if hint.get("form") else {}), **({"question": hint["question"]} if hint.get("question") else {})}
+                extra = {"plain": True, "guess": not clear, "ai": True, "reply": hint.get("reply", ""), "unsure": hint.get("unsure") or [], "ideas": bool(hint.get("ideas")), "checked": hint.get("checked") or [], **({"form": hint["form"]} if hint.get("form") else {}), **({"question": hint["question"]} if hint.get("question") else {})}
             elif said:
                 extra = {"plain": True, **({"guess": True} if away else {})}
             elif r:

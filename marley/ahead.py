@@ -69,12 +69,15 @@ def made_up(m) -> dict:
 def hours(m) -> dict | None:
     if m.made_up: return made_up(m)
     t = m.journal.get("town")
-    if not t: return None
-    k = (t["lat"], t["lon"])
+    return hours_at(t["lat"], t["lon"]) if t else None
+
+
+def hours_at(lat: float, lon: float) -> dict:
+    k = (lat, lon)
     with _lock:
         had = _kept.get(k)
         if had and time.time() - had[0] < FRESH: return had[1]
-        got = _get(FORECAST, latitude=t["lat"], longitude=t["lon"], hourly="temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_gusts_10m", forecast_days=8, timezone="auto")["hourly"]
+        got = _get(FORECAST, latitude=lat, longitude=lon, hourly="temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_gusts_10m", forecast_days=14, timezone="auto")["hourly"]
         if len(_kept) > 500: _kept.clear()
         _kept[k] = (time.time(), got)
         return got
@@ -103,9 +106,9 @@ def sum_up(m, h: dict, at: list[int]) -> tuple[set, str]:
     return tags, " and ".join(out[:2])
 
 
-def days(m, h: dict) -> list[dict]:
+def days(m, h: dict, n: int = 8) -> list[dict]:
     out = []
-    for d in sorted({t[:10] for t in h["time"]})[:8]:
+    for d in sorted({t[:10] for t in h["time"]})[:n]:
         at = [n for n, t in enumerate(h["time"]) if t.startswith(d) and h["temperature_2m"][n] is not None]; lit = [n for n in at if "08" <= h["time"][n][11:13] <= "20"] or at
         if not at: continue
         kinds = [KIND.get(h["weather_code"][n], "cloud") for n in lit]; odds = max(h["precipitation_probability"][n] or 0 for n in lit)
