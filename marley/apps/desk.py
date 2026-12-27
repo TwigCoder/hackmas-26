@@ -10,11 +10,11 @@ from ..money import GROUPS
 from ..world import CLEAN, App, Refused
 
 ALL = {"create": CLEAN, "update": CLEAN, "remove": CLEAN}
-SHAPE = {"task": {"title": "", "done": False, "due": "", "time": "", "every": "", "notes": ""},
-         "event": {"title": "", "start": "", "end": "", "place": "", "notes": "", "with": [], "allday": False, "every": "", "until": "", "skip": []},
+SHAPE = {"task": {"title": "", "done": False, "due": "", "time": "", "every": "", "notes": "", "alert": ""},
+         "event": {"title": "", "start": "", "end": "", "place": "", "notes": "", "with": [], "allday": False, "every": "", "until": "", "skip": [], "alert": ""},
          "note": {"title": "", "text": ""},
          "item": {"title": "", "got": False, "for": ""},
-         "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False},
+         "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False, "alert": ""},
          "spend": {"title": "", "amount": 0, "currency": "", "date": "", "group": "Other"},
          "person": {"name": "", "birthday": "", "notes": ""}}
 
@@ -34,6 +34,8 @@ def check(kind: str, fields: dict, whole: dict) -> None:
     if fields.get("until"): date(fields["until"])
     if fields.get("time") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(fields["time"])):
         raise Refused("That isn't a real time.")
+    if fields.get("alert") and not re.fullmatch(r"none|\d{1,5}", str(fields["alert"])):
+        raise Refused("Choose when to be told.")
     if fields.get("every") and not ALLOWED.fullmatch(str(fields["every"])):
         raise Refused("I can't repeat something that often.")
     if kind in ("bill", "spend") and "amount" in fields and not (isinstance(fields["amount"], (int, float)) and 0 <= fields["amount"] < 1e9):

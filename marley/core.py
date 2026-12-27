@@ -14,7 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import ahead, ai, alert, doorstep, errors, family, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
-from . import money, remind, letters, papers, say
+from . import know, meals, meet, money, receipts, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -38,6 +38,9 @@ PLAIN = re.compile(r"(?:to-?do:|spent |i spent |buy |add [\w ]+ to (?:the |my )?
 LONG = re.compile(r"(?s).{75,}|\n|\balso\b|\boh and\b|[.;!]\s+\w", re.I)
 
 
+PLANS = re.compile(r"(?i)\b(?:plan(?!s\b| b\b)|organi[sz]e|arrange|prepare (?:me )?for|prep for|(?:get|getting) (?:me )?ready for|help (?:me )?(?:with|plan|study|prepare|pack|get)|study (?:plan|for)|throw(?:ing)? (?:a|an))\b")
+
+
 class Marley:
     def __init__(self, root: Path, practice: bool | str = False, connected: dict | None = None, cloud: Memory | None = None, scope: str = ""):
         self.root = Path(root).resolve()
@@ -56,6 +59,7 @@ class Marley:
         self.posting, self.giving = threading.RLock(), threading.RLock()
         self.trial = False  # the tour's own home, deleted at the end
         self.spare = None  # an inbox that's already there, when the key can't make one
+        self.heard: list = []  # facts the AI noticed in what you typed
         self.wakes = False  # whether the Sprite can wake itself, so I can write to you at the right minute
         self.mail = None  # AgentMail, when it's connected
         self.private = False  # a home of someone else's, where the model is only used if they say so
@@ -144,7 +148,72 @@ class Marley:
             raise MemoryError_("Pinecone isn't connected, and a rewind would forget changes made to other apps")
 
     # -- rehearsing ----------------------------------------------------------------------
-    def propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
+    def propose(self, goal: str = "", *a, **k) -> dict:
+        """Something you asked for, and anything worth remembering that you said on the way."""
+        said = goal.strip(); mine = k.get("origin", "you") == "you" and not k.get("work") and not k.get("recipe") and not (a and a[0]) and bool(said) and not self.practice
+        self.heard = []; learned = [x for w, f in know.catch(said) if (x := know.add(self, w, f))] if mine and not re.match(r"(?i)(?:note|remember)\b", said) else []
+        if mine and know.only(said) and not re.match(r"(?i)(?:note|remember)\b", said):
+            back = " and ".join(dict.fromkeys(x["who"] if x["who"] != know.YOU else "you" for x in learned))
+            return {"id": "", "status": "empty", "goal": said, "changes": [], "said": f"I’ll remember that about {back}." if back else "I know that already.", "learned": learned}
+        p = self._propose(goal, *a, **k)
+        for w, f in self.heard:
+            if x := know.add(self, w, f): learned.append(x)
+        if learned: p = {**p, "learned": learned}; p.get("id") and self.journal.set(f"proposal/{p['id']}", p)
+        return self.carry_out(p) if mine or k.get("origin", "you") == "you" and p.get("recipe") else p
+
+    def heard_from(self, got: dict, text: str) -> list: return ai.facts(got, text)
+
+    # -- doing it, then letting you change it ----------------------------------------------------
+    def carry_out(self, p: dict) -> dict:
+        """You asked, so it's done, and it's all yours to change afterwards. What reaches anyone else, or can't be taken back, still waits for you."""
+        if p["status"] != "waiting" or p.get("sure") or self.made_up or self.stopped or self.journal.get("first") is False: return p
+        if not (p.get("ai") or p.get("recipe")) or len(p["changes"]) > 60 or any(c["app"] != "desk" for c in p["changes"]) or sum(c["op"] == "remove" for c in p["changes"]) > 3: return p
+        clear = [c["n"] for c in p["changes"] if not any(not f.get("soft") for f in c["flags"])]
+        if not clear: return p
+        big = bool(p.get("form") or p.get("recipe") or len(p["changes"]) > 3)
+        d = {**self.commit(p["id"], clear, p["seal"], by="you" if len(clear) == len(p["changes"]) else "marley"), **{k: p[k] for k in ("learned", "assumed") if p.get(k)}}
+        if big:
+            if p["said"].startswith("Here’s"): d["said"] = p["said"] = p.get("reply") or "It’s all in place."
+            self.journal.set("plan", {"id": p["id"], "runs": [p["id"]], "goal": p["goal"], "said": p["said"], "assumed": p.get("assumed", ""), "unsure": p.get("unsure") or [], "form": p.get("form"), "at": time.time()}); d = {**d, "plan": True}
+        return d
+
+    def plan_rows(self, plan: dict) -> list[dict]:
+        """What's still there from it, whatever has been changed since."""
+        out, seen = [], set()
+        for l in sorted(self.journal.links().values(), key=lambda l: l["seq"]):
+            if l["run"] in plan["runs"] and l["op"] == "create" and l["status"] == "done" and l["ref"] not in seen and (row := self.apps["desk"].read(l["ref"])):
+                seen.add(l["ref"]); out.append({"link": l["id"], "kind": l["kind"], "ref": l["ref"], "row": row})
+        return out
+
+    def plan_state(self) -> dict | None:
+        plan = self.journal.get("plan")
+        if not plan or plan["at"] < time.time() - 2 * 86400 or not (rows := self.plan_rows(plan)): return None
+        return {**{k: v for k, v in plan.items() if k != "runs"}, "rows": [{k: r[k] for k in ("link", "kind", "ref")} for r in rows]}
+
+    def revise(self, said: str) -> dict:
+        """"Swap Tuesday", "no tofu", "make it for four": the same plan, changed in place."""
+        plan = self.journal.get("plan"); said = " ".join(said.split())[:600]
+        if not plan or not (rows := self.plan_rows(plan)): raise Refused("That plan isn't here any more.")
+        if not said: raise Refused("What should I change?")
+        if self.stopped: raise Refused("Marley is paused. Press Resume first.")
+        if not self.brain.on: raise Refused("I need the AI on to change it in words. You can still edit each thing yourself.")
+        self.heard = []; world = Rehearsal(self.apps, said)
+        try: got = self.brain.adjust(world, plan["goal"], said, rows)
+        except ai.Away: raise Refused("I couldn’t change it just now. Try again in a minute.")
+        learned = [x for w, f in [*know.catch(said), *self.heard] if (x := know.add(self, w, f))]
+        if not world.changes: return {"said": got["reply"] or "I couldn’t see what to change.", "learned": learned, "changed": 0}
+        p = self.settle(world, said, got["reply"], {"plain": True, "guess": True, "ai": True}); d = self.commit(p["id"], None, p["seal"])
+        self.journal.set("plan", {**plan, "runs": [*plan["runs"], p["id"]], "at": time.time()})
+        return {"said": got["reply"] or "Changed.", "learned": learned, "changed": len(p["changes"]), "links": [r["link"] for r in d["results"] if r["status"] == "done"]}
+
+    def start_over(self) -> None:
+        """Takes a plan back, so a new one can go in its place. Changing your mind isn't a lesson."""
+        if plan := self.journal.get("plan"):
+            ids = [r["link"] for r in self.plan_rows(plan)]
+            with self.lock: ids and self.live.undo(ids, False, "")
+            self.journal.drop("plan")
+
+    def _propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
                 check: str = "", folder: str = "", origin: str = "you", work=None, hold: bool = False) -> dict:
         goal = goal.strip()
         if origin == "you": goal = alert.LATER.sub("Remind me ", goal)  # "message me at 5 to call mom"
@@ -164,6 +233,8 @@ class Marley:
             extra = {"shell": [{"command": c, **shell(world, c, folder)} for c in commands]}
         else:
             if origin == "you" and not recipe and not self.made_up and (told := alert.wants(self, typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": told}
+            if origin == "you" and not recipe and (x := meet.asked(self, typed) or (len(typed) < 1500 and re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*(?::|said|says|texted|wants|asked)", typed) and meet.consider(self, typed))): return {"id": "", "status": "meet", "goal": typed, "changes": [], "said": x["name"], "meet": x["id"]}
+            if origin == "you" and not recipe and self.brain.on and not self.trial and (had := meals.wants(typed)): return meals.start(self, typed, had)
             if origin == "you" and not recipe and (each := say.split(typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": each}
             # With a model connected, only the simplest requests skip it.
             simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
@@ -182,7 +253,7 @@ class Marley:
             if hint:
                 clear = not hint.get("question") and not hint.get("ideas") and len(world.changes) <= 8 and all(c["op"] != "remove" for c in world.changes)
                 said = say.told(world.changes, self.us) if clear else "" if hint.get("question") else "Here’s a plan. Untick anything you don’t need." if hint.get("ideas") else "Here’s what I understood. Have a look before I change anything."
-                extra = {"plain": True, "guess": not clear, "ai": True, **({"question": hint["question"]} if hint.get("question") else {})}
+                extra = {"plain": True, "guess": not clear, "ai": True, "reply": hint.get("reply", ""), "unsure": hint.get("unsure") or [], **({"form": hint["form"]} if hint.get("form") else {}), **({"question": hint["question"]} if hint.get("question") else {})}
             elif said:
                 extra = {"plain": True, **({"guess": True} if away else {})}
             elif r:
@@ -205,6 +276,10 @@ class Marley:
                 return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "I’m not sure what to do with that."}
             else:
                 raise Refused("Tell me what you need first.")
+        return self.settle(world, goal, said, extra, origin, hold)
+
+    def settle(self, world, goal: str, said: str, extra: dict, origin: str = "you", hold: bool = False) -> dict:
+        """Checks what's been worked out, and puts it in front of you."""
         guard.check(world.changes, self.mind, self.rules(), typed=bool(extra.get("plain")) and origin == "you")
         if not extra.get("plain"): world.changes[:] = lessons.flag(self, world.changes, alone=origin != "you")
         for c in world.changes:
@@ -221,6 +296,10 @@ class Marley:
 
     def _think(self, world, typed: str) -> dict | None:
         """What the model makes of a messy request. None when it can't help, so the rules can."""
+        if PLANS.search(typed):
+            try: got = self.brain.scheme(world, typed)
+            except ai.Away: got = None
+            if got and got["made"]: return {**got, "ideas": True}
         try: got = self.brain.request(world, typed)
         except ai.Away: return None
         if got["intent"] == "ask": return {"id": "", "status": "ask", "goal": typed, "changes": [], "said": ""}
@@ -243,8 +322,14 @@ class Marley:
         with self.giving: return self._take(name, text, data, kind, keep, first, mail, real)  # mail and you can both arrive at once
 
     def _take(self, name, text, data, kind, keep, first, mail, real=False) -> dict:
+        p = self._taken(name, text, data, kind, keep, first, mail, real)
+        if self.letter and not p.get("scam") and not mail and (x := meet.consider(self, self.letter[1], "", [p])): p = {**p, "meet": x["id"]}
+        return p
+
+    def _taken(self, name, text, data, kind, keep, first, mail, real=False) -> dict:
         self.letter = None
         p = self._give(name, text, data, kind, mail, real)
+        if p.get("receipt"): return p
         gist = p.pop("gist", "")
         if self.letter and keep and not p.get("scam"):  # a scam never answers a question later
             had = self.journal.names("papers/")
@@ -311,6 +396,8 @@ class Marley:
             money.keep(self, name, spent, symbol)
             p["money"] = True
             return p
+        if receipts.looks(text) and not self.trial and (kept := receipts.keep(self, text)):
+            if not re.search(r"(?i)\b(?:return|refund) (?:window|by|within)|\barriv|\bdeliver|\bnext (?:bill|charge|payment)", text): return {"id": "", "status": "empty", "goal": "Receipt", "changes": [], "said": kept["said"], "receipt": kept["id"]}
         subject, body = name.rsplit(".", 1)[0], text
         if low.endswith(".eml") or re.match(r"(?s)(?:[\w-]+: .*\n)+.*?^subject:", text[:3000], re.I | re.M):
             m = email.message_from_string(text, policy=email.policy.default)
@@ -661,4 +748,4 @@ class Marley:
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] in ("event", "person") and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
-                **soon, "post": mailbox.state(self), "aside": doorstep.state(self), "alerts": alert.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
+                **soon, "post": mailbox.state(self), "aside": doorstep.state(self), "alerts": alert.state(self), "facts": know.state(self), "plan": self.plan_state(), "meets": meet.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}

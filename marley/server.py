@@ -32,7 +32,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ahead, ai, alert, doorstep, family, lessons, mailbox, money, remind, ics, letters, papers, solve, wake, welcome
+from . import ahead, ai, alert, doorstep, family, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -342,6 +342,23 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, solve.answer(m, str(b["question"])[:900], [])
     if path == "/api/solve":
         return 200, solve.ask(m, str(b.get("question", ""))[:900], [f for f in b.get("files") or [] if isinstance(f, dict)])
+    if path == "/api/plan":
+        a = {str(k)[:20]: str(v)[:300] for k, v in (b.get("answers") or {}).items()}; m.seen_world = (0, None); goal = str(b.get("goal", ""))[:600]
+        if b.get("instead"): m.start_over()
+        if b.get("what") == "meals": return 200, meals.answered(m, goal, {**a, "meal": str(b.get("meal", "dinner")), "from": b.get("from") or 0}, bool(b.get("remember")))
+        return 200, m.revise(". ".join(f"{k} {v}" for k, v in a.items() if v))
+    if path == "/api/revise": m.seen_world = (0, None); return 200, m.revise(str(b.get("say", "")))
+    if path == "/api/plan/undo": m.seen_world = (0, None); m.start_over(); return 200, {}
+    if path == "/api/plan/close": m.journal.drop("plan"); return 200, {}
+    if path == "/api/meet":
+        m.seen_world = (0, None); return 200, meet.change(m, str(b.get("id", "")), str(b.get("start", "")), str(b.get("place", "")), str(b.get("do", "")))
+    if path == "/api/receipt/drop":
+        receipts.forget(m, str(b.get("id", ""))); return 200, {}
+    if path == "/api/facts/add":
+        if not (got := know.add(m, str(b.get("who", "")), str(b.get("said", "")))): raise Refused("I know that already.")
+        return 200, got
+    if path == "/api/facts/drop":
+        m.mind.forget("fact", str(b.get("id", ""))[:40]); return 200, {}
     if path == "/api/aside":
         return 200, doorstep.settle(m, str(b.get("id", "")), str(b.get("do", ""))) or {}
     if path == "/api/reminded":

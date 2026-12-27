@@ -14,7 +14,7 @@ import re
 import threading
 import time
 
-from . import reader, say
+from . import know, reader, say
 from .apps.gateway import Http, Unreachable
 from .world import Refused, Rehearsal
 
@@ -146,6 +146,30 @@ def numbers(s: str) -> set[str]:
         n = n.replace(",", "")
         out.add(n.rstrip("0").rstrip(".") if "." in n else n.lstrip("0") or "0")
     return out
+
+
+# Steps that only hand the thinking back.
+LAZY = re.compile(r"(?i)(?:choose|decide|pick|research|brainstorm|figure out|come up with|think (?:of|about)|consider|look (?:into|for ideas)|find (?:a |some )?(?:recipes?|ideas?)|(?:make|create|write|draw up|prepare|start) (?:a |the |your )?(?:\w+ )?(?:list|plan|menu|schedule|timetable|budget)\b|plan (?:the |a |your |out )?(?:\w+ )?(?:menu|dinner|lunch|meals?|food|activities|schedule|games|party)\b|gather (?:all |your )?|set (?:a |the |your )?budget|check what (?:food|you have))")
+
+
+def _onlist(world, title: str) -> bool:
+    """"White rice" is already there as "White rice, 2 cups"."""
+    base = lambda t: re.split(r",|\(", t)[0].strip().lower(); return any(base(i["title"]) == base(title) and not i["got"] for i in world.list("desk", "item"))
+
+
+def _again(got: dict) -> dict | None:
+    asks = [{"id": f"q{n}", "label": _clean(f.get("label"), 90), "kind": "one", "options": o, "value": ""} for n, f in enumerate(got.get("form") or []) if isinstance(f, dict) and _clean(f.get("label")) and len(o := [_clean(o, 40) for o in f.get("options") or [] if _clean(o, 40)][:5]) > 1][:4]
+    return {"what": "again", "title": "Answer these and it’ll fit better", "fields": asks} if asks else None
+
+
+def facts(got: dict, said: str) -> list[tuple[str, str]]:
+    """What the model noticed about someone, as long as it's made of their own words."""
+    low, out = said.lower(), []
+    for f in got.get("facts") or []:
+        if not isinstance(f, dict): continue
+        w = [x for x in re.findall(r"[a-z]{4,}", str(f.get("fact")).lower()) if x not in ("does", "doesn", "have", "with", "food", "that", "likes", "prefers", "wants", "user")]
+        if w and sum(x[:5] in low for x in w) >= max(1, len(w) * .6): out += [(_clean(f.get("who"), 40), p) for p in re.split(r"\s+and\s+(?=(?:loves|likes|hates|prefers|enjoys|avoids|can|doesn|is|has)\b)", _clean(f.get("fact"), 160))]
+    return out[:5]
 
 
 def grounded(said: str, *sources: str) -> bool:
@@ -395,10 +419,12 @@ class Brain:
             "- When they ask you to plan, prepare or get ready for something, suggest 4 to 9 steps yourself: tasks with sensible dates before the day, things to buy, and the day itself if it isn't on their lists yet. Say in the title what to do, not just the topic. "
             "Never put a price on anything they didn't. Set suggested to true.\n"
             "- suggested: true only when some steps are your ideas and not things they said.\n"
+            "- facts: anything they said that will still be true next month about a person's tastes, food, health, family, sizes, budget or habits, one each, with who it's about (You for them). 'Sam can't do Fridays' is one. A plan, a date or a one-off isn't.\n"
+            "- For a plan, use what's known about them, and do as much as you can now. unsure: up to 3 short things you took for granted, like 'I assumed 10 guests.' form: up to 4 short questions whose answers would really change the plan, such as how many people, the budget or where, each with 2 to 5 likely answers. Leave out anything already known. Never make steps that tell them to choose, decide or research what you could work out yourself.\n"
             "- If you can't tell which of two things they mean, or a date or time they clearly need is missing, use question instead of guessing. Otherwise leave question empty.\n"
             "- reply: one short sentence. For 'do', say what you understood. For 'chat', answer kindly and say what you can help with if it fits. Never say something has been done.",
-            "On their lists now:\n<<<\n" + ("\n".join(rows) or "Nothing yet") + "\n>>>\n" + (f"A moment ago they typed: {before[:300]}\nThat has been dealt with, so never repeat it. It is only here in case what they type now refers back to it, or to something marked (just now).\n" if before else "") + f"They typed: {said[:3000]}",
-            O({"intent": T(enum=["do", "ask", "write", "chat"]), "suggested": {"type": "boolean"}, "reply": T(), "question": T(), "options": L(T(), 4),
+            "On their lists now:\n<<<\n" + ("\n".join(rows) or "Nothing yet") + "\n>>>\n" + (f"What you know about them and their people:\n<<<\n{known}\n>>>\n" if (known := know.lines(m, said)) else "") + (f"A moment ago they typed: {before[:300]}\nThat has been dealt with, so never repeat it. It is only here in case what they type now refers back to it, or to something marked (just now).\n" if before else "") + f"They typed: {said[:3000]}",
+            O({"intent": T(enum=["do", "ask", "write", "chat"]), "suggested": {"type": "boolean"}, "reply": T(), "question": T(), "options": L(T(), 4), "facts": L(O({"who": T(), "fact": T()}), 5), "unsure": L(T(), 3), "form": L(O({"label": T(), "options": L(T(), 5)}), 4),
                "steps": L(O({"step": T(enum=["add", "change", "finish", "skip", "remove"]), "id": T("The id from their lists, for change, finish and remove"), "kind": T(enum=["event", "task", "bill", "item", "person", "note"]), "title": T(), "minutes": {"type": "integer"}, **WHEN, **MORE}, ["step", "kind", "title"]), 25)}, ["intent", "reply", "question", "steps"]))
         made = 0
         for x in (got.get("steps") or [])[:25] if got.get("intent") == "do" else []:
@@ -407,9 +433,94 @@ class Brain:
             except (Refused, KeyError): continue
         if not made and any(isinstance(x, dict) and x.get("had") for x in got.get("steps") or []): return {"intent": "chat", "made": 0, "ideas": False, "reply": "That's already on the list."}
         q = _clean(got.get("question"), 300)
-        out = {"intent": got.get("intent"), "made": made, "ideas": got.get("suggested") is True or made > 8, "reply": _clean(got.get("reply"), 300) or ("Here’s what I understood." if made else "")}
+        self.m.heard = facts(got, said)
+        out = {"intent": got.get("intent"), "made": made, "unsure": [_clean(u, 160) for u in got.get("unsure") or [] if _clean(u)][:3] if made else [], "form": _again(got) if made and got.get("suggested") is True else None, "ideas": got.get("suggested") is True or made > 8, "reply": _clean(got.get("reply"), 300) or ("Here’s what I understood." if made else "")}
         if q and not made: out["question"] = {"text": q, "options": [_clean(o, 80) for o in got.get("options") or [] if _clean(o)][:4]}
         return out
+
+    def invite(self, text: str, sender: str, people: list[str]) -> dict:
+        """Whether somebody wants to do something together, and what they said about it."""
+        return self.ask(
+            f"{week(self.m.clock())} This is a message somebody sent to the person you help. Work out whether a friend, relative or colleague is suggesting doing something together, such as eating out, coffee or a film. {SAFE}\n"
+            "- invite: true only for a personal suggestion to them. An advert, an official event, a lesson, an appointment or a plan that's already fixed with a time and place isn't one.\n"
+            "- who: the first names of the people suggesting it or coming too. what: what they want to do, like 'eat out, ramen'.\n"
+            "- date and time only if they named one. until: the last day, if they gave a stretch like this weekend. place: only if they named one.\n"
+            "- facts: anything it says that will still be true next month about what someone likes, can't eat, can spend or when they're busy, with their name.",
+            f"From: {_clean(sender, 120) or 'not said'}\nPeople they know: {', '.join(people[:30]) or 'nobody yet'}\n<<<\n{text[:3000]}\n>>>",
+            O({"invite": {"type": "boolean"}, "who": L(T(), 6), "what": T(), "date": T("YYYY-MM-DD, or empty"), "time": T("HH:MM, or empty"), "until": T("YYYY-MM-DD, or empty"), "place": T(), "facts": L(O({"who": T(), "fact": T()}), 5)}, ["invite", "who", "what"]))
+
+    def receipt(self, text: str) -> dict:
+        return self.ask(
+            f"{week(self.m.clock())} Dates like 03/04 are {'month first' if self.m.us else 'day first'}. This is a receipt or an order, perhaps read from a photo with mistakes in it. {SAFE}\n- shop: its everyday name. total: what was paid in the end. date: when.\n- items: each thing bought, with its name written out in plain words (GV WHL MLK is Whole milk), what was paid for that line, and how many. Not tax, totals, discounts or the way it was paid. Copy every figure exactly.",
+            f"<<<\n{text[:9000]}\n>>>", O({"shop": T(), "date": T("YYYY-MM-DD, or empty"), "total": {"type": "number"}, "items": L(O({"name": T(), "price": {"type": "number"}, "n": {"type": "integer"}}), 80)}))
+
+    def subject(self, q: str) -> str:
+        """What to look up, or nothing when it's about them."""
+        got = self.ask(
+            f"Decide whether a question can be answered from an encyclopedia. {SAFE}\n- general: true only for public facts about the world, like a place, a person in public life, history, science or how something works. False for anything about the asker, their family, plans, money, belongings or papers, for advice about health, law or money, for news, prices, opening hours or anything that changes week to week.\n- subject: what to search for, up to 6 words, with no private names or details. Empty when general is false.",
+            f"<<<\n{q[:300]}\n>>>", O({"general": {"type": "boolean"}, "subject": T()}))
+        return _clean(got.get("subject"), 90) if got.get("general") is True else ""
+
+    def from_outside(self, q: str, rows: list[dict]) -> dict | None:
+        got = self.ask(f"Answer the question using only the numbered articles. {SAFE}\n- known: true only if an article really answers it.\n- answer: one or two short plain sentences. page: the number of the article you used.", f"Question: {q[:300]}\n<<<\n" + "\n\n".join(f"[{n}] {r['title']}\n{r['text']}" for n, r in enumerate(rows, 1)) + "\n>>>", O({"known": {"type": "boolean"}, "answer": T(), "page": {"type": "integer"}}))
+        n = got.get("page"); said = _clean(got.get("answer"), 400)
+        return {"said": said, "page": n - 1} if got.get("known") is True and isinstance(n, int) and 0 < n <= len(rows) and said and grounded(said, q, rows[n - 1]["text"], rows[n - 1]["title"]) else None
+
+    def scheme(self, world: Rehearsal, said: str) -> dict:
+        """A whole plan, with the thinking already done."""
+        m, now = self.m, self.m.clock(); soon = say.expand(world.list("desk", "event"), now.date(), now.date() + dt.timedelta(days=35)); known = know.lines(m, said)
+        got = self.ask(
+            f"{week(now)} Someone has asked you to plan something. Do the planning yourself and hand over a finished plan, the way a very good assistant would. {SAFE}\n"
+            "- Never give them a step that is your job: no making a list, a menu or a schedule, no choosing, deciding, researching, brainstorming or gathering. Do it, and put the result in notes. If a party needs food, notes hold the actual menu and items hold the actual shopping. If an exam needs study, each session is an event with what to cover in it, in order. If guests must be told, the notes hold the message, ready to send.\n"
+            "- events: the day itself, with a sensible time, and any sessions or appointments. For a session where the time doesn't matter, leave time empty and give minutes, and a free time will be found.\n"
+            "- tasks: only things a person has to do with their own hands, like ordering the cake or sending the message, each on a sensible day before. Not more than 6.\n"
+            "- items: exact things to buy with amounts for the number of people, like 'Vegetarian pizzas, 4 large'. Never 'party food' or 'snacks'.\n"
+            "- Use what's known about them and the people involved, and keep clear of what's on their calendar. Never put a price on anything they didn't.\n"
+            "- unsure: up to 3 short things you took for granted, like 'I took it as 10 guests.' form: up to 4 short questions whose answers would really change this, each with 2 to 5 likely answers. Not things already known.\n"
+            "- facts: anything they said that will still be true next month about someone, with who it's about (You for them).\n"
+            "- reply: one short sentence on what the plan is, without saying please check.",
+            f"They asked: {said[:2000]}\n<<<\nWhat's known:\n{known or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} to {e['end'][11:]} {e['title']}" for e in soon[:40]) or "nothing") + "\n>>>",
+            O({"reply": T(), "events": L(O({"title": T(), "date": T("YYYY-MM-DD"), "time": T("24-hour HH:MM, or empty"), "minutes": {"type": "integer"}, "place": T(), "notes": T()}, ["title", "date", "time", "minutes", "notes"]), 14), "tasks": L(O({"title": T(), "date": T("YYYY-MM-DD"), "notes": T()}), 8), "items": L(O({"title": T(), "for": T()}), 30),
+               "unsure": L(T(), 3), "form": L(O({"label": T(), "options": L(T(), 5)}), 4), "facts": L(O({"who": T(), "fact": T()}), 5)}))
+        m.heard = facts(got, said); today, why, n = now.date(), f"You said: {_clean(said, 90)}", 0
+        note = lambda x: re.sub(r"[ \t]+", " ", str(x.get("notes") or "")).strip()[:1200]
+        for x in (got.get("events") or [])[:14]:
+            if not isinstance(x, dict) or not (day := _date(x.get("date"))) or day < today or not (title := _clean(x.get("title"), 90)) or LAZY.match(title): continue
+            at = _time(x.get("time")); long = x.get("minutes") if isinstance(x.get("minutes"), int) and 10 <= x["minutes"] <= 900 else 60; found = ""
+            if not at and long < 600: at = say.opening(world.list("desk", "event"), day, long, now, said); found = " You’re free then." if at else ""
+            end = dt.datetime.fromisoformat(f"{day}T{at or '00:00'}") + dt.timedelta(minutes=long)
+            f = {"title": title[:1].upper() + title[1:], "start": f"{day} {at or '00:00'}", "end": f"{end:%Y-%m-%d %H:%M}" if at else f"{day} 23:59", **({} if at else {"allday": True}), "notes": note(x), "place": _clean(x.get("place"), 100)}
+            world.change("create", "desk:event", f, why + found); n += 1
+        for x in (got.get("tasks") or [])[:8]:
+            if not isinstance(x, dict) or not (title := _clean(x.get("title"), 90)) or LAZY.match(title): continue
+            day = _date(x.get("date")); world.change("create", "desk:task", {"title": title[:1].upper() + title[1:], "due": str(max(day, today)) if day else "", "notes": note(x)}, why); n += 1
+        for x in (got.get("items") or [])[:30]:
+            if isinstance(x, dict) and (title := _clean(x.get("title"), 80)) and not _onlist(world, title): world.change("create", "desk:item", {"title": title[:1].upper() + title[1:], "for": _clean(x.get("for"), 60)}, ""); n += 1
+        return {"made": n, "reply": _clean(got.get("reply"), 260), "unsure": [_clean(u, 160) for u in got.get("unsure") or [] if _clean(u)][:3], "form": _again(got)}
+
+    def adjust(self, world: Rehearsal, goal: str, said: str, rows: list[dict]) -> dict:
+        """Changes a plan that's already in place, the way they asked."""
+        names, lines_ = {}, []
+        for r in rows:
+            k = f"{r['kind'][0]}{len(names) + 1}"; names[k] = {**r["row"], "ref": r["ref"], "kind": r["kind"]}
+            lines_.append(f"{k} {r['kind']}: " + ", ".join(str(r["row"][f]) for f in ("title", "start", "due", "time", "for", "amount", "notes") if r["row"].get(f)).replace("\n", " ")[:260])
+        got = self.ask(
+            f"{week(self.m.clock())} You made this person a plan, and it's already on their calendar and lists. They want it changed. {SAFE}\n"
+            "- Change only what they asked for, and leave the rest exactly as it is. change: use its id and give only what's different. remove: its id. add: something new.\n"
+            "- When a meal is swapped, change its title and notes to a real dish with its minutes and steps, in the same style as the others, remove the shopping only that meal needed, and add what the new one needs, with amounts. Do the same for anything else where one thing depends on another.\n"
+            "- Shopping always has its amount in the title, like 'Green beans, 8 oz'. Never add something that's already in the plan: change that one.\n"
+            "- If they say they can't stand or can't have something, take it out of every part of the plan, not just the part they named.\n"
+            "- When a number of people or a size changes, change every amount it affects.\n"
+            "- Never break anything known about them, such as an allergy. facts: anything they said that will still be true next month, with who it's about (You for them).\n"
+            "- reply: one short sentence saying what you changed.",
+            f"The plan: {goal[:300]}\n" + "\n".join(lines_) + (f"\nWhat you know about them:\n<<<\n{known}\n>>>" if (known := know.lines(self.m, said)) else "") + f"\nThey said: {said}",
+            O({"reply": T(), "facts": L(O({"who": T(), "fact": T()}), 5), "steps": L(O({"step": T(enum=["add", "change", "remove"]), "id": T(), "kind": T(enum=["event", "task", "bill", "item", "note"]), "title": T(), "notes": T(), "for": T(), "minutes": {"type": "integer"}, **WHEN, **MORE}, ["step", "kind", "title"]), 60)}, ["reply", "steps"]))
+        self.m.heard = facts(got, said); n = 0
+        for x in (got.get("steps") or [])[:60]:
+            if not isinstance(x, dict): continue
+            try: n += self._step(world, x, names, said + " " + " ".join(lines_))
+            except (Refused, KeyError): continue
+        return {"reply": _clean(got.get("reply"), 240), "made": n}
 
     def _step(self, world, x, names, said) -> int:
         kind, step, title, row = x.get("kind"), x.get("step"), _clean(x.get("title"), 120), names.get(str(x.get("id") or ""))
@@ -442,6 +553,7 @@ class Brain:
             if k == "bill" and amount: f["amount"] = amount
             if k in ("task", "event", "bill") and repeat: f["every"] = repeat
             if k == "event" and (p := _clean(x.get("place"), 120)): f["place"] = p
+            if k in ("event", "task") and (note := str(x.get("notes") or "").strip()[:900]) and note != row.get("notes"): f["notes"] = note
             if not f: return 0
             world.change("update", row["ref"], f, why); return 1
         if not title: return 0
@@ -457,14 +569,15 @@ class Brain:
             f = {"title": title, "start": f"{day} {at or '00:00'}", "end": f"{end} {(till if till > at or end > day else say.later(at)) if at else '23:59'}", **({} if at else {"allday": True})}
             if repeat: f |= {"every": repeat} | ({"until": str(until)} if until and until > day else {})
             if p := _clean(x.get("place"), 120): f["place"] = p
+            if note := str(x.get("notes") or "").strip()[:900]: f["notes"] = note
         elif kind == "bill": f = {"title": title, "amount": amount, "currency": say.symbol_in(said, said) or ("$" if self.m.us else "£"), "due": str(day or ""), "every": repeat if repeat in ("week", "month", "quarter", "year") else ""}
         elif kind == "person":
             b = re.fullmatch(r"(\d{4})-(\d\d-\d\d)", str(x.get("date") or ""))
             if not b: return 0
             f = {"name": re.sub(r"(?:'s|’s)?\s+birthday$", "", title, flags=re.I), "birthday": b[2] if b[1] == "0000" or int(b[1]) >= self.m.clock().year else b[0]}
         elif kind == "item":
-            if any(i["title"].lower() == title.lower() and not i["got"] for i in world.list("desk", "item")): x["had"] = True; return 0
-            f = {"title": title}
+            if _onlist(world, title): x["had"] = True; return 0
+            f = {"title": title, **({"for": w} if (w := _clean(x.get("for"), 80)) else {})}
         elif kind == "note": f = {"title": title[:60], "text": title}
         else: f = {"title": title, "due": str(day or (say.next_due("", repeat, self.m.clock().date()) if repeat else "")), "time": at, "every": repeat}
         world.change("create", f"desk:{kind if kind in ('event', 'bill', 'person', 'item', 'note') else 'task'}", f, why + found)
@@ -531,6 +644,19 @@ class Brain:
             "- say: one short plain sentence telling them what it is and what it needs, calling them you.",
             "They asked to be told:\n" + ("\n".join(f"{n}. {r}" for n, r in enumerate(rules, 1)) or "nothing in particular") + f"\nFrom: {_clean(sender, 120)}\n<<<\n{words[:7000]}\n>>>",
             O({"rules": L({"type": "integer"}, 6), "urgent": {"type": "boolean"}, "say": T()}))
+
+    def meals(self, meal: str, days: list[tuple], want: dict, known: str, have: list[str]) -> dict:
+        """Real dishes for real days. meals.py checks each one against what to leave out."""
+        return self.ask(
+            f"{week(self.m.clock())} Plan {meal} for one household. {SAFE}\n"
+            "- One meal for each date given, each a real, specific dish an ordinary person can cook at home, like 'Tomato and egg stir-fry with rice'. Never a category or an instruction like 'choose a recipe'. No dish twice.\n"
+            "- Fit what they asked for: the number of people, the time, the budget, what they like. Never use anything they want left out, or anything that contains it. If they say cook once, make one or two dishes that keep, and say which day to reheat.\n"
+            "- Quick or packable meals on days when something is on at that time. Use the same ingredients in more than one meal, so little is wasted.\n"
+            "- buy: every ingredient, with how much to buy for this many people in shop amounts, like '14 oz' or '1 bunch'. Use the same name for the same thing each time. Leave out oil, salt, pepper and water, and anything they already have.\n"
+            "- steps: 2 to 4 short steps. minutes: start to finish. cost: your rough guess for all the shopping, as a number.",
+            f"Meal: {meal}\nPeople: {want.get('people') or 1}\nLikes: {want.get('like') or 'anything'}\nLeave out: {want.get('avoid') or 'nothing'}\nTime to cook: {'cook once for the week' if want.get('mins') == 'batch' else str(want.get('mins') or 30) + ' minutes at most'}\nBudget: {want.get('spend') if want.get('spend') != 'any' else 'any'}\nDates:\n"
+            + "\n".join(f"{d} {n}{': ' + b if b else ''}" for d, n, b in days) + f"\nAlready on their shopping list: {', '.join(have[:40]) or 'nothing'}\n<<<\nWhat's known about them:\n{known or 'nothing'}\n>>>",
+            O({"meals": L(O({"date": T("YYYY-MM-DD"), "dish": T(), "minutes": {"type": "integer"}, "steps": L(T(), 5), "buy": L(O({"name": T(), "amount": T()}), 14)}), 7), "cost": {"type": "number"}}))
 
     # -- writing -----------------------------------------------------------------------
     def write(self, want: str, facts: list[str], had: dict | None = None, change: str = "") -> dict | None:

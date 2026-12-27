@@ -17,7 +17,7 @@ import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from . import ahead, alert, doorstep, papers, reader, say, solve
+from . import ahead, alert, doorstep, meet, papers, reader, say, solve
 from .apps.gateway import Unreachable
 from .world import Refused
 
@@ -268,7 +268,10 @@ def take(m, full: dict) -> str:
             if you: _reply(m, subject, pr["letter"]["gist"] if pr["letter"]["gist"].startswith("This looks") else f"This looks like a scam. {pr['letter']['gist']}")  # you sent it on to find out
             return "scam"
         found += len(pr["changes"]); got.append(pr)
-    if not you and (whole or words): alert.mail(m, sender, subject, whole or words, got)
+    if not you and (whole or words) and (x := meet.consider(m, whole or words, sender, got)):
+        d = say.day(x["start"][:10], m.us); spots = f" at {x['place']}" if x["place"] else ""
+        alert.ready(m) and alert.send(m, f"meet|{x['id']}", f"{' and '.join(x['who']) or 'Someone'} wants to meet up: I’ve got a plan", f"“{' '.join((whole or words).split())[:300]}”\n\nI’ve held {d} at {say.clock(x['start'][11:])}{spots} in your calendar.\n\n" + "\n".join(f"- {w}" for w in x["why"]) + ("\n\nNot sure about:\n" + "\n".join(f"- {w}" for w in x["unsure"]) if x["unsure"] else "") + ("\n\nThe place was looked up on OpenStreetMap." if x["looked"] else "") + f"\n\nA reply you could send:\n{x['reply']}", x.get("ref", ""), wait=True)
+    elif not you and (whole or words): alert.mail(m, sender, subject, whole or words, got)
     return "sorted" if found else "kept"
 
 
@@ -276,7 +279,8 @@ def _asked(m, said: str, subject: str) -> str:
     """Something you wrote to him yourself. Done like anything you'd type, and a question gets its answer by email."""
     if alert.reply(m, subject, said): return "asked"
     pr, back = m.propose(goal=said), ""
-    if pr.get("sure"): m.commit(pr["id"], [c["n"] for c in pr["changes"]], pr["seal"], by="marley")
+    if pr["status"] == "done": back = pr["said"] or "Done."
+    elif pr.get("sure"): m.commit(pr["id"], [c["n"] for c in pr["changes"]], pr["seal"], by="marley")
     elif pr["status"] == "ask" or pr["status"] == "unsure" and "?" in said:
         got = papers.ask(m, said); back = got.get("told") or (got["answers"][0]["said"] if got.get("answers") else "") or "\n".join(f"{say.day(r['when'], m.us)}: {r['title']}" for r in got.get("agenda") or [])
         back = back or "I don’t have anything about that yet." + (" It might be in: " + "; ".join(x["what"] for x in w) + ". Forward me any of those, and ask again." if (w := solve.needs(m, said)) else " Forward me the letter it would be in, and ask again.")

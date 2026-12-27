@@ -38,6 +38,7 @@
   <p class="say" id="paused" hidden>Marley is paused, so nothing will change. <button class="act" id="resume" type="button">Resume</button></p>
   <div class="trial" id="trial" hidden><p>The Parkers’ home</p><button class="act" type="button" id="trialEnd">Finish</button></div>
   <p class="thinking" id="thinking" role="status" hidden></p>
+  <section id="planBox" aria-label="Your plan" aria-live="polite"></section>
   <section id="answer" aria-label="Answer" aria-live="polite"></section>
   <section id="tour" aria-label="Quick tour"></section>
 
@@ -67,7 +68,7 @@
     <div class="duo">
       <section><div class="head"><h2>To do</h2><button class="act" type="button" data-add="task">More options</button></div><form class="inline" data-quick="task"><input type="text" autocomplete="off" aria-label="Add a to-do" placeholder="Take the trash out every Tuesday"><button class="btn small">Add</button></form><ul class="list" id="tasks"></ul></section>
       <section><div class="head"><h2>Shopping</h2><button class="act" id="share" type="button" hidden>Share</button></div><form class="inline" data-quick="item"><input type="text" autocomplete="off" aria-label="Add to shopping list" placeholder="Eggs, bread, paper towels"><button class="btn small">Add</button></form><ul class="list" id="items"></ul></section>
-      <section><div class="head"><h2>Birthdays</h2><button class="act" type="button" data-add="person">Add</button></div><ul class="list" id="peopleList"></ul></section>
+      <section><div class="head"><h2>People</h2><button class="act" type="button" data-add="person">Add a birthday</button></div><form class="inline" id="factForm"><input type="text" autocomplete="off" aria-label="Tell me about someone" placeholder="Priya is vegetarian" maxlength="200"><button class="btn small">Add</button></form><ul class="list" id="peopleList"></ul></section>
       <section><div class="head"><h2>Notes</h2><button class="act" type="button" data-add="note">Add</button></div><ul class="list" id="noteList"></ul></section>
     </div>
     <details id="doneBox"><summary>Finished</summary><ul class="list" id="doneList"></ul></details>
@@ -84,6 +85,7 @@
       <div>
         <section><div class="head"><h2>Budget</h2></div><div id="budget"></div></section>
         <section><div class="head"><h2>Bills</h2><button class="act" type="button" data-add="bill">Add</button></div><p class="lead" id="billSum" hidden></p><ul class="list" id="bills"></ul></section>
+        <section id="receiptBox" hidden><div class="head"><h2>Receipts</h2><button class="act" type="button" data-statement>Add one</button></div><ul class="list" id="receipts"></ul></section>
         <section id="filesBox"><div class="head"><h2>Statements</h2></div><ul class="list" id="files"></ul></section>
       </div>
     </div>
@@ -137,6 +139,7 @@
 <script src="app.js"></script>
 <script src="smart.js"></script>
 <script src="solve.js"></script>
+<script src="plan.js"></script>
 <script src="today.js"></script>
 <script src="mail.js"></script>
 <script src="tour.js"></script>

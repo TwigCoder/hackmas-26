@@ -43,6 +43,7 @@ def state(m) -> dict:
 # -- being told what to look out for --------------------------------------------------------------
 def wants(m, typed: str) -> str | None:
     """"Message me if my landlord writes." Returns what to say back, or None if it wasn't that."""
+    if one := single(m, typed): return one
     x = WANTS.match(" ".join(typed.split()).rstrip(".!"))
     if not x: return None
     reach = "" if to(m) else " First, add your email address in Settings, under Mail, so I can reach you."
@@ -61,12 +62,32 @@ def wants(m, typed: str) -> str | None:
     return f"I’ll email you {mine(rule)}.{reach}"
 
 
+ONE = re.compile(r"(?i)^(?:please |can you |could you )?(?:(?:message|e-?mail|text|alert|notify|ping|remind|warn|tell) me|let me know|(?:set|add) (?:an? |up )?(?:an? )?(?:alert|reminder)s?(?: for)?)\s+(?:(?P<n>\d+|an?|one|two|three|half an) (?P<unit>min(?:ute)?s?|hours?|hrs?|days?|weeks?) (?:before|ahead of)|(?P<w>the day before|the night before|the morning of|on the day of|on the morning of))\s+(?:the |my |our )?(?P<what>.+?)(?: (?:is due|starts|begins|is))?$")
+ANY = re.compile(r"(?i)^(?:everything|anything|every (?:event|thing|appointment)|all .*|things?\b.*|events?|appointments?|calendar.*|.*\bon (?:my )?calendar)$")
+
+
+def single(m, typed: str) -> str | None:
+    """"Email me 2 days before rent is due" is about one thing, so only that one changes."""
+    x = ONE.match(" ".join(typed.split()).rstrip(".!"))
+    if not x or ANY.match(x["what"]): return None
+    if x["n"]: n = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "half an": .5}.get(x["n"].lower()) or int(x["n"]); mins = int(n * {"m": 1, "h": 60, "d": 1440, "w": 10080}[x["unit"][0].lower()])
+    else: mins = 1440 if "before" in x["w"].lower() else 0
+    want = {w.rstrip("s") for w in re.findall(r"[a-z0-9]{3,}", x["what"].lower())} - {"with", "bill", "due", "appointment"}; today = str(m.clock().date()); fits = []
+    for k in ("event", "task", "bill"):
+        for r in m.apps["desk"].list(k):
+            day = (r.get("start") or r.get("due") or "")[:10]; have = {w.rstrip("s") for w in re.findall(r"[a-z0-9]{3,}", r["title"].lower())}
+            if want and want <= have and not r.get("done") and not r.get("paid") and (day >= today or r.get("every")): fits.append((day, r))
+    if not fits: return None
+    r = min(fits, key=lambda f: f[0])[1]; m.do("update", r["ref"], {"alert": str(mins)}); reach = "" if to(m) else " First, add your email address in Settings, under Mail, so I can reach you."
+    return f"I’ll email you {ago(mins) + ' before' if mins else 'on the day of'} {r['title']}.{reach}"
+
+
 def mine(s: str) -> str:
     """Said back the right way round."""
     return re.sub(r"(?i)\b(my|i|me|i'm|i’m)\b", lambda x: {"my": "your", "i": "you", "me": "you", "i'm": "you’re", "i’m": "you’re"}[x[0].lower()], s)
 
 
-def ago(mins: int) -> str: return f"{mins // 60} hour{'s' * (mins > 60)}" if mins % 60 == 0 else f"{mins} minutes"
+def ago(mins: int) -> str: return f"{mins // 10080} week{'s' * (mins > 10080)}" if mins and mins % 10080 == 0 else f"{mins // 1440} day{'s' * (mins > 1440)}" if mins and mins % 1440 == 0 else f"{mins // 60} hour{'s' * (mins > 60)}" if mins % 60 == 0 else f"{mins} minutes"
 
 
 # -- deciding -------------------------------------------------------------------------------------
@@ -139,14 +160,23 @@ def upcoming(m) -> list[tuple]:
         if at < now - GRACE or dt.datetime.fromtimestamp(touched.get(x["ref"], 0), now.tzinfo or m.zone()).replace(tzinfo=None) > at.replace(tzinfo=None): return  # you've only just added it, so you know
         if hashlib.sha256(key.encode()).hexdigest()[:16] not in a["sent"]: out.append((at, key, subject, words, x["ref"]))
     when = lambda d, t: dt.datetime.combine(dt.date.fromisoformat(d), dt.time.fromisoformat(t), now.tzinfo)
-    for t in desk.list("task"):
-        if t["done"] or not t["due"] or not t["time"] or t["due"] > str(today + dt.timedelta(days=60)): continue
-        add(when(t["due"], t["time"]), t, f"task|{t['ref']}|{t['due']}|{t['time']}", t["title"], f"It’s {say.clock(t['time'])}: {t['title']}." + (f"\n{t['notes']}" if t.get("notes") else ""))
-    if a["lead"]:
-        for e in say.expand(desk.list("event"), today, today + dt.timedelta(days=14)):
-            if e.get("allday") or e["start"][:10] < str(today) or e["start"] <= f"{now:%Y-%m-%d %H:%M}": continue
+    far = str(today + dt.timedelta(days=60)); early = lambda x: int(x["alert"]) if str(x.get("alert") or "").isdigit() else None
+    for x in [*desk.list("task"), *desk.list("bill")]:
+        bill = "amount" in x; own = early(x)
+        if x.get("done") or x.get("paid") or not x["due"] or x["due"] > far or x.get("alert") == "none" or own is None and (bill or not x["time"]): continue
+        at = when(x["due"], x.get("time") or "09:00") - dt.timedelta(minutes=own or 0); left = (dt.date.fromisoformat(x["due"]) - at.date()).days
+        day = {0: "today", 1: "tomorrow"}.get(left, f"on {say.day(x['due'], m.us)}"); cost = f", {x['currency']}{x['amount']:,.2f}," if bill else ""
+        add(at, x, f"task|{x['ref']}|{x['due']}|{x.get('time', '')}|{own or 0}", x["title"], (f"It’s {say.clock(x['time'])}: {x['title']}." if x.get("time") and not own else f"{x['title']}{cost} is due {day}" + (f" at {say.clock(x['time'])}" if x.get("time") else "") + ".") + (f"\n{x['notes']}" if x.get("notes") else ""))
+    if True:
+        for e in say.expand(desk.list("event"), today, today + dt.timedelta(days=30)):
+            own = early(e); lead = a["lead"] if own is None else own
+            if e.get("alert") == "none" or not lead and own is None or e["start"][:10] < str(today): continue
+            if e.get("allday"):
+                if own is not None: at = when(e["start"][:10], "09:00") - dt.timedelta(minutes=own); left = (dt.date.fromisoformat(e["start"][:10]) - at.date()).days; add(at, e, f"event|{e['ref']}|{e['start']}|{own}", e["title"], f"{e['title']} is {({0: 'today', 1: 'tomorrow'}).get(left, 'on ' + say.day(e['start'][:10], m.us))}." + (f"\n{e['notes']}" if e.get("notes") else ""))
+                continue
+            if e["start"] <= f"{now:%Y-%m-%d %H:%M}": continue
             start = when(e["start"][:10], e["start"][11:]); tip = next((n for n in ahead.notes(m) if n.get("ref") == e["ref"] and n["day"] == e["start"][:10] and n["kind"] == "weather"), None)
-            add(start - dt.timedelta(minutes=a["lead"]), e, f"event|{e['ref']}|{e['start']}|{a['lead']}", f"{say.clock(e['start'][11:])}: {e['title']}", f"{e['title']} is at {say.clock(e['start'][11:])}" + (f", {e['place']}" if e.get("place") else "") + "." + (f"\n{e['notes']}" if e.get("notes") else "") + (f"\n{tip['text']} {tip['note']}".rstrip() if tip else ""))
+            add(start - dt.timedelta(minutes=lead), e, f"event|{e['ref']}|{e['start']}|{lead}", f"{say.clock(e['start'][11:])}: {e['title']}", f"{e['title']} is {'' if lead < 720 else say.day(e['start'][:10], m.us) + ' '}at {say.clock(e['start'][11:])}" + (f", {e['place']}" if e.get("place") else "") + "." + (f"\n{e['notes']}" if e.get("notes") else "") + (f"\n{tip['text']} {tip['note']}".rstrip() if tip else ""))
     return sorted(out, key=lambda r: r[0])
 
 

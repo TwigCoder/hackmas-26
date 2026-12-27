@@ -1,6 +1,6 @@
 'use strict';
 /* Keeps the page itself on the phone, so it opens with no signal. Your things never go in here. */
-const CACHE = 'marley-3', FILES = ['/', 'style.css', 'read.js', 'start.js', 'app.js', 'smart.js', 'solve.js', 'views.js', 'today.js', 'mail.js', 'tour.js', 'icon.svg', 'fell.woff2', 'sans400.woff2', 'sans500.woff2', 'sans700.woff2', 'courier.woff2'];
+const CACHE = 'marley-4', FILES = ['/', 'style.css', 'read.js', 'start.js', 'app.js', 'smart.js', 'solve.js', 'plan.js', 'views.js', 'today.js', 'mail.js', 'tour.js', 'icon.svg', 'fell.woff2', 'sans400.woff2', 'sans500.woff2', 'sans700.woff2', 'courier.woff2'];
 const good = r => r.ok && r.type === 'basic' && !r.redirected;
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => fetch(f, { cache: 'reload' }).then(r => good(r) && c.put(f, r)).catch(() => {}))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('marley-') && k !== CACHE && k !== 'marley-shared').map(k => caches.delete(k)))).then(() => clients.claim())));

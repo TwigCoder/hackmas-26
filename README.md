@@ -36,6 +36,13 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | "Cancel my gym membership" | A letter with your details in it: what you pay, the next payment, the notice they ask for and the last day that makes. Marley also looks for where to send it. Also refunds, repairs, absences, complaints and invitations | Nothing; your town, to look places up |
 | "What's on this week?", "am i free friday night", "how many days until spring break", "how much are my subscriptions" | An exact answer from your calendar, to-dos and bills | Nothing |
 | "Split a $96 dinner 4 ways" | $24.00 each | Nothing |
+| "Plan this week's lunch, I like Chinese" | Asks a few questions once, then puts real dishes in your calendar and the shopping on your list. Change it by typing: "swap Tuesday", "no tofu", "make it for 3" | Gemini |
+| "Plan Priya's birthday on the 23rd" | A finished plan: the menu, the shopping with amounts, the invitation ready to send, a time that's free. Says what it assumed | Gemini |
+| "Priya is vegetarian and loves ramen" | Remembers it, and uses it whenever Priya comes up | Nothing; Pinecone finds it by meaning |
+| A message like "hey, let's eat out this week" | Finds an evening you're free, a real place nearby you'd both eat at that's open then, and what you usually spend. Holds the time and writes the reply for you to send | Gemini, your town |
+| A receipt, as a photo, PDF or email | Keeps what you bought. Matches it to the same payment on your bank statement, so it's only counted once | Nothing; Gemini reads the shop's abbreviations |
+| "Email me 2 days before rent is due" | An alert on that one thing. Also in its edit screen | AgentMail |
+| "How tall is Mount Fuji?" | Looks it up on Wikipedia, and says it isn't from your papers | Gemini |
 | "Block 2 hours a day for the 3 days before my midterm" | Finds the free time and puts it in | Gemini |
 | "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
 | A photo or PDF of a letter | The same as a letter. You see it underlined, and can edit what was found or fix a misread word on the same screen | Nothing |
@@ -88,6 +95,16 @@ The first thing Marley does is set up its AI. It runs on Gemini, Claude or OpenA
 - A message that looks like a scam adds nothing, and says what gave it away. Real bills, fines and tax letters still come through.
 
 It asks first, because Google may use what's sent on the free tier. Each account gets 60 uses a day. When the model is busy or the uses run out, or if AI is off, Marley reads by rules instead. Those suit clearly written letters and will miss things in untidy ones.
+
+### Doing it, not suggesting it
+
+When you ask for something, Marley does it, on your own lists and calendar, and shows you what it did with one box to change it and one button to undo it. Anything that would reach another person is written for you and left for you to send. If you'd rather see everything first, choose **Show me first** in Settings.
+
+A plan can't hand the thinking back: steps like "choose recipes" or "make a guest list" are refused in code (`LAZY` in `ai.py`), and every dish is checked against what you leave out (`meals.py`).
+
+What Marley knows about you and your people (`know.py`) is on the Lists page, one line each, with **Forget** beside it. It's copied to Pinecone, so "somewhere for Priya" can find "can't stand spicy food".
+
+Lookups outside your papers (`outside.py`) go to [OpenStreetMap](https://www.openstreetmap.org/copyright) and Wikipedia, and are always labelled. Only a kind of place and your town, or the subject of the question, is sent.
 
 To find where a letter should go, Marley checks what that business has sent you, then asks [OpenStreetMap](https://www.openstreetmap.org/copyright) for its website, then reads the contact page there (`lookup.py`). Only the business's name and your town are sent. It opens public web pages only, never anything on its own network, and always shows where an address came from.
 

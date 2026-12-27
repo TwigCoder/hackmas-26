@@ -57,6 +57,11 @@ def files(m) -> list[dict]:
     return [m.journal.get(n) for n in m.journal.names("money/")]
 
 
+def banked(m) -> list[dict]:
+    """Only what's on a statement."""
+    return [{"date": d, "title": " ".join(w.capitalize() for w in key_of(what).split()) or what, "amount": v, "shop": key_of(what)} for f in files(m) for d, what, v in f["rows"]]
+
+
 def payments(m) -> list[dict]:
     """Everything spent, newest first. While a statement covers a day, it's the whole truth for that day."""
     own, out, covered = m.journal.get("groups") or {}, [], []
@@ -65,8 +70,15 @@ def payments(m) -> list[dict]:
         for d, what, v in f["rows"]:
             k = key_of(what)
             out.append({"date": d, "title": " ".join(w.capitalize() for w in k.split()) or what, "amount": v, "currency": f["symbol"], "group": own.get(k) or group_of(what), "shop": k})
+    from . import receipts
+    kept = receipts.all_(m); got = receipts.pair(m, out) if kept else {}; by = {r["spend"]: r for r in kept if r.get("spend")}
+    for r in kept:
+        if r["id"] in got: got[r["id"]] |= {"items": r["items"], "receipt": r["id"]}
     for s in m.apps["desk"].list("spend"):
-        if not any(a <= s["date"] <= b for a, b in covered): out.append({**s, "shop": ""})
+        # A receipt that's also on a statement is one purchase. One that isn't, like cash, still counts.
+        if r := by.get(s["ref"]):
+            if r["id"] not in got: out.append({**s, "shop": "", "items": r["items"], "receipt": r["id"]})
+        elif not any(a <= s["date"] <= b for a, b in covered): out.append({**s, "shop": ""})
     return sorted(out, key=lambda r: r["date"], reverse=True)
 
 
@@ -81,7 +93,12 @@ def summary(m) -> dict:
         if r["date"][:7] == last and int(r["date"][8:]) <= today.day: before += r["amount"]
     keep_ = sorted(months)[-12:]
     return {"months": {k: {"total": round(months[k]["total"], 2), "count": months[k]["count"], "groups": {g: round(v, 2) for g, v in months[k]["groups"].items()}} for k in keep_},
-            "before": round(before, 2), "budget": m.journal.get("budget") or 0, "symbol": symbol(m, rows), "groups": [*GROUPS, MOVED], "files": [{k: f[k] for k in ("id", "name", "from", "to")} for f in files(m)]}
+            "before": round(before, 2), "budget": m.journal.get("budget") or 0, "symbol": symbol(m, rows), "groups": [*GROUPS, MOVED], "receipts": _receipts(m), "files": [{k: f[k] for k in ("id", "name", "from", "to")} for f in files(m)]}
+
+
+def _receipts(m) -> list[dict]:
+    from . import receipts  # it needs this file too
+    return receipts.state(m)
 
 
 def symbol(m, rows=None) -> str:

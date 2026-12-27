@@ -71,7 +71,7 @@ class Mind:
 
     def forget_all(self) -> None:
         """Take every trace of this home out of Pinecone. Fails loudly, so nothing is left by accident."""
-        ids = [r["id"] for k in ("regret", "remedy", "note", "paper") for r in self.all(k)] + [f"snap-{self.chain}-{t}-{n}" for t in (0, 1) for n in range(20)] + [d["_id"] for e in self.journal.events() for d in self._event_docs(e)]
+        ids = [r["id"] for k in ("regret", "remedy", "note", "paper", "fact") for r in self.all(k)] + [f"snap-{self.chain}-{t}-{n}" for t in (0, 1) for n in range(20)] + [d["_id"] for e in self.journal.events() for d in self._event_docs(e)]
         with self.pushing:
             for i in range(0, len(ids), 200):
                 self.cloud._ns("delete", {"ids": ids[i:i + 200]})

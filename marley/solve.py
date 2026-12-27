@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from . import ai, papers, say
+from . import ai, outside, papers, say
 from .ai import Away
 from .world import Refused
 
@@ -147,6 +147,8 @@ def answer(m, q: str, new: list[str]) -> dict:
     got = look(m, q, list(dict.fromkeys([*new, *likely(m, q)]))[:8]) if new or CLAIM.search(q) else None
     if got: return {"question": q, "answers": [], "related": [], "how": "ai", "papers": len(papers.listed(m)), "solved": got}
     out = papers.ask(m, q)
-    if not out.get("told") and not out["answers"] and "agenda" not in out and (want := needs(m, q)): out["need"] = want
+    if not out.get("told") and not out["answers"] and "agenda" not in out:
+        if not new and (got := outside.answer(m, q)): return got
+        if want := needs(m, q): out["need"] = want
     if new: out["looked"] = len(new)
     return out

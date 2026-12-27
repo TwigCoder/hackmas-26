@@ -1,0 +1,102 @@
+"""What Marley knows about you and your people: what someone likes, can't eat, or can spend.
+
+Said in passing, it's noticed and kept, and you're told so you can take it back. Each fact is one short line
+with a name on it. They're copied to Pinecone, so "somewhere for Priya" finds "can't stand spicy food"
+without sharing a word with it. Without Pinecone they're found by name and by words.
+"""
+from __future__ import annotations
+
+import re
+
+from . import plain, reader
+from .mind import similar
+
+YOU = "You"
+FEW = 24  # up to this many go to the model whole; past it, the ones that matter are looked up
+SAYS = r"(?:really |only |also |usually |mostly |strongly )*(?:prefers?|likes?|loves?|enjoys?|hates?|dislikes?|avoids?|can(?:'|’)?t (?:stand|eat|have|drink|afford)|do(?:es)?(?:n(?:'|’)?t| not) (?:like|eat|drink|want|have)|(?:is|am|are|'m|’m|'re|’re|m) (?:allergic to|vegan|vegetarian|pescatarian|halal|kosher|gluten[- ]free|lactose|dairy[- ]free|into|a (?:vegan|vegetarian|pescatarian|picky eater|big fan of)))"
+MINE = re.compile(rf"(?i)(?:^|[.;!,\n]\s*|\b(?:and|but|btw|also|because|since)\s+)i\s*(?P<says>{SAYS})\b(?P<rest>[^.;!?\n]{{0,70}})")
+THEIRS = re.compile(rf"(?:^|[.;!\n]\s*|\b(?:and|but|btw|also|because|since)\s+)(?P<who>(?:[Mm]y )?(?:[A-Z][a-z]+|mom|mum|dad|sister|brother|roommate|wife|husband|girlfriend|boyfriend|partner|son|daughter|grandma|grandpa)(?: (?!is\b|are\b|really\b|only\b|also\b|usually\b|do|can|like|love|hate|prefer|enjoy|avoid|dislike)[A-Za-z][a-z]+)?)\s+(?P<says>{SAYS})\b(?P<rest>[^.;!?\n]{{0,70}})")
+NOT = {"It", "This", "That", "There", "They", "We", "He", "She", "What", "Who", "The", "My", "If", "When", "Everyone", "Nobody", "Today", "Tomorrow", "Dear", "Hi", "Hey", "Please", "Marley", "Also", "And", "But", "So"}
+TURN = (("prefer", "prefers"), ("like", "likes"), ("love", "loves"), ("enjoy", "enjoys"), ("hate", "hates"), ("dislike", "dislikes"), ("avoid", "avoids"), ("don't", "doesn’t"), ("don’t", "doesn’t"), ("do not", "doesn’t"), ("dont", "doesn’t"))
+
+
+def _tidy(says: str, rest: str) -> str:
+    """"i prefer" becomes "Prefers", so a fact reads the same whoever it's about."""
+    s = f"{says.strip()} {rest.strip(' ,')}".strip(); s = re.sub(r"(?i)^((?:really|only|also|usually|mostly|strongly)\s+)*(?:is|am|are|'m|’m|'re|’re|m)\s+", lambda m: "", s)
+    s = re.sub(r"(?i)^((?:really |only |also |usually |mostly |strongly )*)(prefer|like|love|enjoy|hate|dislike|avoid)\b(?!s)", lambda m: m[1] + m[2] + "s", s)
+    s = re.sub(r"(?i)^((?:really |only |also )*)(?:don['’]?t|do not)\b", lambda m: m[1] + "doesn’t", s); s = re.sub(r"(?i)\s+(?:please|thanks|thank you|too|though|btw|and|but|so)$", "", s.strip())
+    return s[:1].upper() + s[1:]
+
+
+def catch(typed: str) -> list[tuple[str, str]]:
+    """(who, fact) for anything said about somebody. A question isn't a fact, and neither is a plan."""
+    if len(typed) > 1500 or re.search(r"\?\s*$", typed) and "." not in typed: return []
+    out = []
+    for m in MINE.finditer(typed): out.append((YOU, m["says"], m["rest"]))
+    for m in THEIRS.finditer(typed):
+        who = re.sub(r"(?i)^my ", "", m["who"]).strip(); who = re.sub(r"(?i)^(?:sister|brother|roommate|wife|husband|girlfriend|boyfriend|partner|son|daughter)\s+(?=[a-z])", "", who); who = " ".join(w[:1].upper() + w[1:] for w in who.split())
+        if who.split()[0] not in NOT: out.append((who, m["says"], m["rest"]))
+    good = []
+    for who, says, rest in out:
+        bare = re.search(r"(?i)vegan|vegetarian|pescatarian|halal|kosher|gluten|dairy|picky", says)
+        if not bare and len(rest.strip()) < 3 or re.match(r"(?i)\s*(?:to (?:cancel|book|buy|get|add|move|have|go|know|be|see|do|plan|return|ask)|a refund|you|it|this|that|if|when)\b", rest): continue  # "I'd like to cancel" is a request
+        if not bare and (reader.DATES.search(rest) or reader.SOON.search(rest) or reader.CLOCK.search(rest)): continue
+        good += [(who, p[:1].upper() + p[1:]) for p in re.split(r"\s+and\s+(?=(?:loves|likes|hates|prefers|enjoys|avoids|can|doesn|is)\b)", _tidy(says, rest))]
+    return list(dict.fromkeys(good))[:6]
+
+
+def only(typed: str) -> bool:
+    """The whole message is telling me something, with nothing to do."""
+    left = re.sub(r"(?i)\b(?:fyi|btw|just so you know|remember|hey|hi|marley|also|and|but)\b", " ", THEIRS.sub(" ", MINE.sub(" ", typed)))
+    return bool(catch(typed)) and len(re.sub(r"\W+", "", left)) < 4
+
+
+def rows(m) -> list[dict]: return sorted(m.mind.all("fact"), key=lambda r: r["at"])
+
+
+def add(m, who: str, said: str, source: str = "you") -> dict | None:
+    """Keeps one. The same thing again changes nothing, and a newer version replaces the old."""
+    who = " ".join(who.split())[:40] or YOU; said = " ".join(said.split()).strip(" .")[:160]
+    if who.lower() in ("me", "i", "myself", "you", "user"): who = YOU
+    if (own := (m.journal.get("name") or "").split(" ")[0]) and who.lower() == own.lower(): who = YOU
+    if len(said) < 3: return None
+    said = re.sub(rf"(?i)^{re.escape(who)}(?:['’]s)?\s+|^(?:they|he|she|you|i)\s+(?:is|are|am)?\s*", "", said); said = re.sub(r"(?i)^(?:(?:is|are|am)\s+)?(?:an? (?=vegan|vegetarian|pescatarian))?", "", said)
+    said = said[:1].upper() + said[1:]; mine = [r for r in rows(m) if r["who"].lower() == who.lower()]
+    if any(r["said"].lower() == said.lower() for r in mine): return None
+    if len(mine) > 60: return None
+    for r, s in zip(mine, similar(said, [r["said"] for r in mine])):
+        if s > .72: m.mind.forget("fact", r["id"])
+    row = m.mind.remember("fact", f"{who}: {said}", said=said, who=mine[0]["who"] if mine else who, source=source)
+    return {"id": row["id"], "who": row["who"], "said": said}
+
+
+def state(m) -> list[dict]: return [{"id": r["id"], "who": r["who"], "said": r["said"]} for r in rows(m)]
+
+
+def people(m) -> list[str]: return list(dict.fromkeys([*(r["who"] for r in rows(m) if r["who"] != YOU), *(p["name"] for p in m.apps["desk"].list("person"))]))
+
+
+def named(m, text: str) -> list[str]:
+    """The people you know who are in this."""
+    return [p for p in people(m) if re.search(rf"(?i)\b{re.escape(p.split()[0])}\b", text)]
+
+
+def about(m, text: str = "", who: list[str] | None = None) -> list[dict]:
+    """The facts that bear on something: everyone named in it, you, and whatever is close in meaning."""
+    all_ = rows(m); want = {w.lower() for w in [*(who or []), *named(m, text)]}
+    if len(all_) <= FEW and who is None: return all_
+    first = [r for r in all_ if r["who"].lower() in want or r["who"] == YOU]
+    if who is None:
+        close = {r["id"] for s, r in sorted(zip(similar(text, [r["text"] for r in all_]), all_), key=lambda x: -x[0])[:8] if s > .05}
+        if m.mind.cloud and m.mind.online:
+            try: close |= {d["_id"] for d in m.mind.cloud.like(m.mind.scope + "fact", text, 8)}
+            except Exception: pass
+        first += [r for r in all_ if r["id"] in close and r not in first]
+    return first[-40:]
+
+
+def lines(m, text: str = "", who: list[str] | None = None) -> str:
+    """For the model: what's known, one line each. Notes count too."""
+    got = [f"{r['who']}: {r['said']}" for r in about(m, text, who)]
+    got += [f"Note: {n['title']}. {n['text']}"[:200] for n in m.apps["desk"].list("note") if re.search(r"(?i)allerg|vegan|vegetarian|eat|food|diet|like|love|hate|size", n["title"] + n["text"])][:8]
+    return "\n".join(dict.fromkeys(got))

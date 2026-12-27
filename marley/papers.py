@@ -12,7 +12,7 @@ import re
 import time
 
 from .ai import Away
-from . import ahead, money, reader, say
+from . import ahead, money, reader, receipts, say
 from .memory import MemoryError_
 from .mind import similar
 
@@ -237,6 +237,8 @@ def _ask(m, q: str) -> dict:
         return one
     if sky := ahead.answer(m, q):
         return sky
+    if bought := receipts.answer(m, q):
+        return bought
     if sums := money.answer(m, q):
         return sums
     if plan := agenda(m, q):

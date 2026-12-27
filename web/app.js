@@ -92,8 +92,12 @@ async function act(name, fn) {
   if (look) { const f = look; look = null; f(); }
 }
 const bring = id => { opened.add(id); go('today'); look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
-const ask = (body, label) => /^undo(?: (?:that|it|this|the last (?:one|thing|change)))?[.!]?$/i.test(body.goal || '') ? undoLast() : (body.goal && (found = null, hit('say')), act(label || 'ask', async () => outcome(await api('propose', body))));
+const ask = (body, label) => /^undo(?: (?:that|it|this|the last (?:one|thing|change)))?[.!]?$/i.test(body.goal || '') ? undoLast() : (body.goal && (found = asking_ = null, learnt_ = [], planWrong = '', hit('say')), act(label || 'ask', async () => outcome(await api('propose', body))));
 async function outcome(p) {
+  heardOf(p);
+  if (p.status === 'form') { asking_ = p; return void (look = () => { go('today'); scrollTo(0, 0); const f = $('planBox').querySelector('.qform button,.qform input'); if (f) f.focus({ preventScroll: true }); }); }
+  if (p.meet) return void (look = () => { go('today'); scrollTo(0, 0); });
+  if (p.plan) { toast(p.said || 'Done.', 'Undo', () => act('plan', () => api('plan/undo', {}))); return void (look = () => { go('today'); scrollTo(0, 0); }); }
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
   if (p.status === 'ask') { found = await api('ask', { question: p.goal }); return void (look = () => scrollTo(0, 0)); }
   if (p.status === 'unsure') return void (look = () => unsure(p.goal));
@@ -110,10 +114,11 @@ async function outcome(p) {
 // ---- what things are called, and what can be changed about them
 const LABEL = { event: 'Calendar', task: 'To-do', item: 'Shopping', bill: 'Bill', person: 'Birthday', note: 'Note', spend: 'Spending', thread: 'Email', draft: 'Draft', letter: 'Email', email: 'Email' };
 const REPEATS = [['', 'Doesn’t repeat'], ['day', 'Every day'], ['weekday', 'Every weekday'], ['week', 'Every week'], ['2 weeks', 'Every 2 weeks'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']];
+const ALERTS = [['', 'The usual way'], ['0', 'On the day, or at the time'], ['30', '30 minutes before'], ['60', '1 hour before'], ['180', '3 hours before'], ['1440', 'The day before'], ['2880', '2 days before'], ['10080', 'A week before'], ['none', 'Never']];
 const FIELDS = {
-  event: [['title', 'What'], ['date', 'Date', 'date'], ['last', 'Last day, if longer', 'date'], ['from', 'Starts (blank for all day)', 'time'], ['to', 'Ends', 'time'], ['every', 'Repeats', 'repeat'], ['until', 'Until, if it stops', 'date'], ['place', 'Where'], ['notes', 'Notes', 'long']],
-  task: [['title', 'What'], ['due', 'Date', 'date'], ['time', 'Time', 'time'], ['every', 'Repeats', 'repeat'], ['notes', 'Notes', 'long']],
-  bill: [['title', 'What for'], ['amount', 'Amount', 'money'], ['due', 'Due', 'date'], ['every', 'Repeats', 'repeat']],
+  event: [['title', 'What'], ['date', 'Date', 'date'], ['last', 'Last day, if longer', 'date'], ['from', 'Starts (blank for all day)', 'time'], ['to', 'Ends', 'time'], ['every', 'Repeats', 'repeat'], ['until', 'Until, if it stops', 'date'], ['place', 'Where'], ['alert', 'Email me', 'alert'], ['notes', 'Notes', 'long']],
+  task: [['title', 'What'], ['due', 'Date', 'date'], ['time', 'Time', 'time'], ['every', 'Repeats', 'repeat'], ['alert', 'Email me', 'alert'], ['notes', 'Notes', 'long']],
+  bill: [['title', 'What for'], ['amount', 'Amount', 'money'], ['due', 'Due', 'date'], ['every', 'Repeats', 'repeat'], ['alert', 'Email me', 'alert']],
   person: [['name', 'Name'], ['birthday', 'Birthday', 'birthday'], ['notes', 'Gift ideas', 'long']],
   note: [['title', 'Title'], ['text', 'Note', 'long']],
   item: [['title', 'What'], ['for', 'For']],
@@ -136,6 +141,7 @@ function fieldset(kind, v = {}, only) {
     const id = `f-${kind}-${f}-${Math.random().toString(36).slice(2, 6)}`; let i;
     if (type === 'long') { i = el('textarea', { id, rows: '3' }); i.value = got[f] || ''; }
     else if (type === 'repeat') { const known = REPEATS.some(r => r[0] === (got[f] || '')); i = el('select', { id }, [...REPEATS, ...(known ? [] : [[got[f], cap(often(got[f]))]])].map(([x, t]) => el('option', { value: x, selected: x === (got[f] || '') }, t))); }
+    else if (type === 'alert') { const v = String(got[f] || ''), known = ALERTS.some(r => r[0] === v); i = el('select', { id }, [...ALERTS, ...(known ? [] : [[v, `${v} minutes before`]])].map(([x, t]) => el('option', { value: x, selected: x === v }, t))); }
     else if (type === 'group') i = el('select', { id }, S.money.groups.filter(g => g !== 'Not spending').map(g => el('option', { value: g, selected: g === (got[f] || 'Other') }, g)));
     else if (type === 'birthday') { const [m, d] = (got[f] || '').slice(-5).split('-'); const a = dayPick(d, label), b = monthPick(m, label); a.id = id; inputs[f] = { get value() { return a.value && b.value ? `${b.value}-${a.value}` : a.value || b.value ? 'half' : ''; }, focus: () => a.focus() }; return el('div', { class: 'f' }, el('label', { for: id }, label), el('div', { class: 'pair' }, S.you.us ? [b, a] : [a, b])); }
     else { i = el('input', { id, type: type === 'date' || type === 'time' ? type : 'text', inputmode: type === 'money' ? 'decimal' : null, autocomplete: 'off', maxlength: '200' }); i.value = type === 'money' ? (got[f] ? Number(got[f]).toFixed(2) : '') : got[f] || ''; }
@@ -379,7 +385,7 @@ function drawApps() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawAside(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawAside(); drawPlan(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
@@ -402,7 +408,7 @@ async function shrink(file) {
     return [c.toDataURL('image/jpeg', .85).split(',')[1], 'image/jpeg'];
   } catch { return [await read(file), file.type]; }
 }
-const landed = async (p, how = {}) => { if (p.letter) { if (p.changes.length) go('today'); return review(p, how.photo, how.sure); } if (p.money) { go('money'); return p.changes.length ? toast(p.said, 'Check them', () => { bring(p.id); draw(); const f = look; look = null; if (f) f(); }) : toast(p.said); } if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
+const landed = async (p, how = {}) => { heardOf(p); if (p.receipt) { go('money'); return toast(p.said); } if (p.meet) { if (scan) shutScan(false); return void (look = () => { go('today'); scrollTo(0, 0); }); } if (p.letter) { if (p.changes.length) go('today'); return review(p, how.photo, how.sure); } if (p.money) { go('money'); return p.changes.length ? toast(p.said, 'Check them', () => { bring(p.id); draw(); const f = look; look = null; if (f) f(); }) : toast(p.said); } if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
 async function giveFiles(files) {
   if (bucketOpen()) return addTo(files);  // it was asked for, so it goes there
   const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
