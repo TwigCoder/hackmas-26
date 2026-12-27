@@ -129,6 +129,11 @@ class Memory:
         }
         return self._ns("search", body).get("matches", [])
 
+    def like(self, kind: str, text: str, top_k: int = 14) -> list[dict]:
+        """Documents of one kind that share words or meaning with this, best of both first."""
+        return self._ns("search", {"score_by": [{"type": "text", "fields": ["error"], "query": text}, {"type": "embed", "field": "error", "query": text}],
+                                   "fusion": {"type": "rrf"}, "filter": {"kind": {"$eq": kind}}, "top_k": top_k, "include_fields": ["kind"]}).get("matches", [])
+
     def near(self, kind: str, text: str, top_k: int = 5) -> list[dict]:
         """Closest documents of one kind by meaning. The score is the embedding similarity."""
         got = self._ns("search", {"score_by": [{"type": "embed", "field": "error", "query": text}],

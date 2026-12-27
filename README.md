@@ -33,6 +33,7 @@ Every visitor gets a separate home, kept between visits and opened only by a lon
 | A few words | Reminders, shopping, appointments, birthdays, notes | Nothing |
 | "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
 | A photo or PDF of a letter | The same as a letter, after you've checked the words | Nothing |
+| A question, like "what do we need for Science Day?" | The line that answers it, from your letters, dates, bills and lists, and where it came from. If nothing answers it, he says so | Nothing; much better with Pinecone |
 | "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
 | Anything else in your own words | A plan to look over | Gemini or Anthropic |
 | Your Gmail and Google Calendar | Goes through the morning post, files adverts, adds events | Google Workspace |
@@ -86,14 +87,15 @@ A whole-machine rewind creates an odd problem: it erases Marley's record of what
 
 ## What Pinecone does
 
-| Use | Feature |
+| Use | How |
 |---|---|
-| Knowledge that survives a machine rewind | Documents API, with read-back before every restore |
-| "You undid something like this" | Integrated embeddings, searched by meaning |
-| Matching an error to remedies that worked | Full-text and embeddings fused, then reranked and weighted by track record |
-| Lessons shared between your Sprites | Metadata filters |
+| Answers questions about your own papers | Full-text and embeddings fused over each passage, then your dates, bills and lists join them and the reranker picks what answers. Nothing is generated, so nothing is made up |
+| Brings a home back if the computer is lost | The hash-linked history and a snapshot of the desk are copied as you go. Your private link finds them from an empty machine, and everything can still be undone |
+| Knows "raincoat" is like the "waterproof coat" you undid | Embeddings, with a cut-off set from real measurements |
+| Survives a whole-Sprite rewind | The history is sealed and read back before every restore |
+| Matches an error to a fix that worked | Fused search, reranked, weighted by track record |
 
-Without Pinecone everything else still works, using a local word search. The exception is the whole-machine rewind.
+Without Pinecone everything else still works: questions fall back to matching words, and there's no backup. **Delete everything** removes a home from Pinecone too.
 
 ## Safety
 
@@ -133,11 +135,11 @@ Settings go in `~/marley-state/settings.env` on the Sprite:
 | `MARLEY_DISCORD` | Channels, such as `team=1234567890` |
 | `MARLEY_MCP` | More MCP connectors, as `provider:name:/path` |
 | `MARLEY_HELPER` | A command-line agent to plan with, such as `claude -p` |
-| `MARLEY_NEAR` | How alike two actions must be to count as similar (default 0.6) |
+| `MARLEY_NEAR` | How alike two actions must be to count as similar (default 0.34) |
 
 ## What has been tested
 
-The tests run against stand-ins for every outside service. The Gmail, Calendar, Gemini and AgentMail code follows their public documentation and hasn't yet been run against the live services. `doctor` checks each one with a real call.
+The tests run against stand-ins for every outside service. Marley also runs on a real Sprite with a real Pinecone connector. The Gmail, Calendar, Gemini and AgentMail code follows their public documentation and hasn't yet been run against the live services. `doctor` checks each one with a real call.
 
 ## Test
 

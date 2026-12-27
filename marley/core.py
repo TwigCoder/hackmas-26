@@ -15,6 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import errors, guard, plain, planner, reader, recipes, trust, welcome
+from . import papers
 from .apps import gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -177,8 +178,11 @@ class Marley:
         """Ties an approval to exactly what was on the screen."""
         return hashlib.sha256(canon([[c["n"], c["op"], c["target"], c["fields"]] for c in p["changes"]]).encode()).hexdigest()[:16]
 
-    def give(self, name: str, text: str = "", data: str = "", kind: str = "") -> dict:
+    def give(self, name: str, text: str = "", data: str = "", kind: str = "", keep: bool = True) -> dict:
+        self.letter = None
         p = self._give(name, text, data, kind)
+        if self.letter and keep:
+            papers.keep(self, *self.letter)
         p["given"] = True
         self.journal.set(f"proposal/{p['id']}", p)
         return p
@@ -216,6 +220,7 @@ class Marley:
             subject, body = m["subject"] or subject, re.sub(r"<(style|script).*?</\1>|<[^>]+>", " ", part.get_content(), flags=re.S | re.I) if part else text
         elif not subject or subject == "Pasted":
             subject = reader.subject_of(text, now.date(), self.us)
+        self.letter = (subject, body)
         if self.model:
             return self._study(subject, body, [])
         return self.propose(goal=subject, work=lambda w: self._letter(w, subject, body, now))
@@ -505,6 +510,7 @@ class Marley:
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
                         "letter": welcome.sample(now, self.us), "try": welcome.TRY, "food": welcome.FOOD},
                 "practice": bool(self.practice), "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
+                "papers": papers.listed(self),
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],

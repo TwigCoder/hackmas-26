@@ -35,7 +35,7 @@ function firstPage() {
     el('h1', {}, 'Hello. I’m Marley. I look after the small jobs at home.'),
     el('p', { class: 'big' }, 'Give me a letter, a bill or a passing thought. I’ll suggest what to do about it, and you can take back anything I do.'),
     field('What should I call you?', name), el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Carry on'), el('button', { class: 'act', type: 'button', onclick: () => { location.hash = 'pretend'; } }, 'Look round a pretend home first')),
-    el('p', { class: 'fine' }, 'Your home is private to this browser. What you add stays on the computer Marley runs on, and he never pays for anything.'));
+    el('p', { class: 'fine' }, 'Your home is private to this browser. ' + (S.pinecone.connected ? 'What you add is kept on the computer Marley runs on, with a backup in a Pinecone database belonging to whoever runs him. ' : 'What you add stays on the computer Marley runs on. ') + 'He never pays for anything.'));
   const people = el('div', { class: 'people' }, personRow(), personRow()), food = el('div', { class: 'chips', role: 'group', 'aria-label': 'Food' });
   const chip = f => el('button', { type: 'button', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); } }, f);
   const diets = S.you.food.slice(0, 3).map(chip), avoid = S.you.food.slice(3).map(chip);
@@ -156,6 +156,23 @@ function drawYours() {
     ['save', busy, () => link('Download everything', () => act('save', async () => { save(new Blob([JSON.stringify(await api('export', {}), null, 2)], { type: 'application/json' }), 'marley.json'); }))],
     ...(on ? [['erase', [erasing, busy], () => erasing ? el('li', { class: 'erase' }, el('p', {}, 'This deletes everything in your home for good. It can’t be undone.'), el('div', { class: 'go' }, el('button', { class: 'btn small danger', type: 'button', disabled: !!busy, onclick: () => act('erase', async () => { await api('erase', {}); erasing = false; first = null; told.clear(); picks.clear(); open.clear(); look = () => scrollTo(0, 0); }) }, 'Delete everything'), el('button', { class: 'btn small', type: 'button', onclick: () => { erasing = false; draw(); } }, 'Keep it'))) : link('Delete everything and start again', () => { erasing = true; draw(); })]] : [])]);
 }
+
+// ---- asking about what you've given him
+const asking = q => q.length > 5 && (/\?\s*$/.test(q) || /^(what|when|where|who|which|how|why|did|does|do we|do i|is|are|was|has|have)\b/i.test(q));
+let found = null;
+const find = q => act('find', async () => { found = await api('ask', { question: q }); look = () => $('answer').scrollIntoView({ block: 'center' }); });
+const given = at => { const d = ago(at); return d === 'just now' || /min ago$/.test(d) ? 'given to him today' : `given to him ${dayOf(new Date(at * 1000)) === dayOf(now()) ? 'today' : new Date(at * 1000).toLocaleDateString([], { day: 'numeric', month: 'long' })}`; };
+const source = a => a.kind === 'paper' ? el('button', { class: 'act', type: 'button', onclick: () => openPaper(a.paper) }, `From “${a.title}”, ${given(a.at)}`) : el('span', { class: 'none' }, { date: 'From your dates', task: 'From your list', bill: 'From your bills', birthday: 'From your birthdays', note: 'From your notes', list: 'From your shopping list' }[a.kind]);
+function drawPapers() {
+  keyed($('answer'), found ? [['a', found, () => el('article', { class: 'card answered' }, el('div', { class: 'top' }, el('p', {}, found.question),
+    found.answers.length ? [el('blockquote', {}, found.answers[0].said), source(found.answers[0])] : [el('blockquote', {}, 'I can’t find that in anything of yours.'), el('p', {}, found.papers ? 'I only answer from letters you’ve given me and what’s in your home. I don’t guess.' : 'Give me a letter or email and I’ll be able to answer questions about it.')],
+    found.answers.length > 1 ? el('ul', {}, el('li', { class: 'none' }, 'It could also be'), found.answers.slice(1).map(a => el('li', {}, a.said, ' ', source(a)))) : ''),
+    el('div', { class: 'feet' }, el('button', { class: 'btn small', type: 'button', onclick: () => { found = null; draw(); } }, 'Done')))]] : []);
+  $('papers').hidden = !S.papers.length;
+  keyed($('paperList'), S.papers.slice(0, 8).map(p => [p.id, p, () => el('li', {}, el('button', { class: 'act', type: 'button', onclick: () => openPaper(p.id) }, p.title), el('small', {}, given(p.at).replace('given to him ', '').replace('today', 'Today')))]));
+}
+const openPaper = async id => { try { const p = await api('paper', { id }), d = $('sheet1'); $('paperHead').textContent = p.title; $('paperText').textContent = p.text; d.showModal(); d.scrollTop = 0; $('paperShut').onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
+  $('paperDrop').onclick = () => { d.close(); act('forget', async () => { await api('paper/drop', { id }); if (found && found.answers.some(a => a.paper === id)) found = null; toast(`He’s forgotten “${p.title}”. Anything you agreed to from it is still there.`); }); }; } catch (e) { trouble(e.message); } };
 
 function drawStart() {
   const w = wants(); document.body.classList.toggle('at-first', !!w); $('sheet').hidden = $('bar').hidden = !!w;

@@ -316,7 +316,7 @@ const lesson = (t, s, go) => el('li', {}, el('span', {}, t, el('small', {}, s)),
 function drawFoot() {
   const c = S.pinecone;
   keyed($('foot'), [['a', [c, S.head, S.model, S.practice, S.apps.length], () => el('div', {}, S.practice ? 'These are pretend emails and events, made just for you. The code reading them is the real thing. ' : '',
-    !c.connected ? 'This history lives only on his computer for now.' : c.trouble ? `Pinecone: ${c.trouble}` : c.online ? (c.copied >= S.head[0] ? 'His history is backed up to Pinecone, so he keeps it even if his whole machine is rolled back.' : 'Backing up his history to Pinecone.') : 'Connecting to Pinecone.')],
+    !c.connected ? 'This history lives only on his computer for now.' : c.trouble ? `Pinecone: ${c.trouble}` : c.online ? (c.copied >= S.head[0] ? S.home ? 'Your home is backed up. If this computer is lost, your private link brings it back.' : 'His history is backed up to Pinecone, so he keeps it even if his whole machine is rolled back.' : 'Backing up his history to Pinecone.') : 'Connecting to Pinecone.')],
     ['b', S.head[0], () => el('button', { class: 'act', type: 'button', onclick: () => act('verify', async () => { const r = await api('verify', {}); toast(`Checked ${r.events} entries. None has been altered.`); }) }, 'Check the history hasn’t been altered')]]);
 }
 const app0 = (a, r) => a !== 'desk' || r.kind === 'note';
@@ -357,10 +357,10 @@ function drawBrief() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNeeds(); drawChain(); drawDay(); drawShop(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawBrief();
+  drawNeeds(); drawChain(); drawDay(); drawShop(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Start' : 'Stop'; $('stop').setAttribute('aria-label', S.stopped ? 'Start Marley again' : 'Stop Marley from doing anything');
-  $('q').placeholder = S.model ? 'Ask for something, or find anything' : 'Remind me to…, buy milk, dentist on Friday at 3, or find anything';
+  $('q').placeholder = S.model ? 'Ask for something, or find anything' : 'Remind me to…, buy milk, or ask “when is the dentist?”';
 }
 let turn = 0;
 async function refresh() {
@@ -419,6 +419,7 @@ setInterval(remind, 20000);
 let options = [], at = 0;
 function build() {
   const q = $('q').value.trim(), low = q.toLowerCase(), hit = t => low.split(/\s+/).every(w => t.toLowerCase().includes(w)), out = [], add = (group, label, note, run) => out.push({ group, label, note, run });
+  if (q && asking(q)) add('', `Look it up: ${q}`, 'In your papers, dates and lists', () => find(q));
   if (q) add('', `Ask Marley: ${q}`, '', () => ask({ goal: q }));
   const jobs = [...S.recipes.map(r => [r.name, r.say, () => ask({ recipe: r.id })]), ...(S.example ? [] : [])];
   jobs.filter(j => !q || hit(`${j[0]} ${j[1]}`)).forEach(j => add('Ready to go', ...j));
@@ -426,7 +427,7 @@ function build() {
   const today = S.links.filter(l => canUndo(l) && dayOf(new Date(l.at * 1000)) === dayOf(now()));
   if (today.length) acts.push(['Put everything back to this morning', `Undoes ${words(today.length, 'change')}`, () => plan(today.map(l => l.id), 'Put everything back to this morning?')]);
   acts.filter(a => !q || hit(a[0])).forEach(a => add('Marley', ...a));
-  if (!q) { ['Remind me to ring Mum tomorrow at 6pm', 'Buy eggs, bread and bin bags', 'Dentist on 9 March at 3pm', 'Leo’s birthday is 4 May 2018', 'Note: we’re vegetarian'].forEach(t => add('You could say', t, '', () => { $('q').value = t; build(); show(true); $('q').focus(); return true; })); return out; }
+  if (!q) { ['Remind me to ring Mum tomorrow at 6pm', 'Buy eggs, bread and bin bags', 'Dentist on 9 March at 3pm', 'Leo’s birthday is 4 May 2018', 'Note: we’re vegetarian', ...(S.papers.length ? ['What do I need to bring?'] : [])].forEach(t => add('You could say', t, '', () => { $('q').value = t; build(); show(true); $('q').focus(); return true; })); return out; }
   S.links.slice().reverse().filter(l => hit(l.text)).slice(0, 5).forEach(l => add('He did', l.text, l.status === 'done' ? ago(l.at) : 'Undone', () => { const g = runs().find(r => r.links.includes(l)); open.set(g.id + g.links[0].id, true); draw(); const b = document.querySelector(`[data-f="${l.id}"]`); (b || $('done')).scrollIntoView({ block: 'center' }); if (b) b.focus({ preventScroll: true }); }));
   if (W) for (const [app, list] of Object.entries(W)) if (Array.isArray(list)) list.filter(r => hit(`${r.title || ''} ${r.text || ''} ${(r.labels || []).join(' ')}`)).slice(0, 5).forEach(r => add('In your apps', r.title || r.text, (S.apps.find(a => a.name === app) || {}).title + (app === 'github' ? ` #${r.ref.split('/').pop()}` : ''), () => { $(app === 'desk' ? 'day' : 'apps').scrollIntoView(); }));
   return out;

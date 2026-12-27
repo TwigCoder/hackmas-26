@@ -6,6 +6,7 @@ knowledge back after the whole machine is rewound.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -19,7 +20,7 @@ from .journal import Broken, Journal, canon, new_id
 from .memory import Memory, MemoryError_
 
 PART = 30000
-NEAR = float(os.environ.get("MARLEY_NEAR", "0.6"))
+NEAR = float(os.environ.get("MARLEY_NEAR", "0.34"))  # measured: "raincoat" and "waterproof coat" are 0.39, unrelated things under 0.23
 STOP = set("a an the to of in on for and or is it this that with set add drop change create remove by from as at".split())
 
 
@@ -35,6 +36,7 @@ def gist(text: str) -> str:
     """What an action is about, without the words every action of its kind shares.
 
     "Create Home shopping item: Eggs" and "Create Home shopping item: Coat" are not alike."""
+    text = re.sub(r"^([A-Z][^:“”]{0,60}: )Dinner: ", r"\1", text)  # or every dinner looks like every other
     return re.sub(r"^(?:[A-Z][^:“”]{0,60}: |[A-Z][^:“”]{0,60}“)", "", text) or text
 
 
@@ -69,9 +71,11 @@ class Mind:
 
     def forget_all(self) -> None:
         """Take every trace of this home out of Pinecone. Fails loudly, so nothing is left by accident."""
-        ids = [r["id"] for k in ("regret", "remedy", "note") for r in self.all(k)] + [d["_id"] for e in self.journal.events() for d in self._event_docs(e)]
-        for i in range(0, len(ids), 200):
-            self.cloud._ns("delete", {"ids": ids[i:i + 200]})
+        ids = [r["id"] for k in ("regret", "remedy", "note", "paper") for r in self.all(k)] + [f"snap-{self.chain}-{t}-{n}" for t in (0, 1) for n in range(20)] + [d["_id"] for e in self.journal.events() for d in self._event_docs(e)]
+        with self.pushing:
+            for i in range(0, len(ids), 200):
+                self.cloud._ns("delete", {"ids": ids[i:i + 200]})
+            self.cloud = None  # so nothing is sent again behind our back
 
     def forget(self, kind: str, _id: str) -> None:
         self.journal.drop(f"mind/{kind}/{_id}")
@@ -95,7 +99,7 @@ class Mind:
                         found[d["_id"]] = {**json.loads(d["row"]), "score": round(d["score"], 3), "how": "meaning"}
             except MemoryError_ as e:
                 self.trouble = str(e)
-        return sorted((r for r in found.values() if r["score"] >= least), key=lambda r: -r["score"])
+        return sorted((r for r in found.values() if r["score"] >= least or r["how"] == "meaning"), key=lambda r: -r["score"])
 
     # -- the journal's copy ------------------------------------------------------------
     def _event_docs(self, e: dict) -> list[dict]:
@@ -109,6 +113,8 @@ class Mind:
         """Send anything Pinecone hasn't confirmed. Safe to repeat."""
         with self.pushing:
             sent = 0
+            if not self.cloud:
+                return 0
             for name in self.journal.names("sync/"):
                 row = self.journal.get(name)
                 if row:
@@ -117,6 +123,7 @@ class Mind:
                                     "row": canon(row), "at": int(row["at"])})
                     self.journal.drop(name)
                     sent += 1
+            sent += self._snapshot()
             while True:
                 events = self.journal.events(after=self.journal.get("copied", 0))[:40]
                 if not events:
@@ -126,6 +133,41 @@ class Mind:
                     self.cloud.put(*docs[i:i + 50])
                 self.journal.set("copied", events[-1]["seq"])
                 sent += len(events)
+
+    # -- everything that isn't history -----------------------------------------------------
+    def _snapshot(self) -> int:
+        """What's on the desk right now, so a lost computer costs nothing. Two copies take
+        turns, so one is always whole."""
+        shelf = {n: self.journal.get(n) for n in self.journal.names("") if not n.startswith(("sync/", "snap", "copied", "proposal/"))}
+        for n in self.journal.names("proposal/"):
+            p = self.journal.get(n)
+            if p and p["status"] in ("waiting", "partly"): shelf[n] = p
+        text = canon(shelf)
+        mark, last = hashlib.sha256(text.encode()).hexdigest()[:16], self.journal.get("snap") or {"turn": 0}
+        if last.get("mark") == mark:
+            return 0
+        turn, parts = 1 - last["turn"], [text[i:i + PART] for i in range(0, len(text), PART)]
+        for n, part in enumerate(parts):
+            self.cloud.put({"_id": f"snap-{self.chain}-{turn}-{n}", "kind": "snapshot", "chain": self.chain, "turn": turn, "mark": mark, "parts": len(parts),
+                            "at": int(time.time()), "part": part, "error": "snapshot", "signature": "snapshot"})
+        self.journal.set("snap", {"turn": turn, "mark": mark})
+        return len(parts)
+
+    def restore(self) -> bool:
+        """On a computer that has never seen this home: bring back the desk, then the history."""
+        first = self.cloud.fetch([f"snap-{self.chain}-{t}-0" for t in (0, 1)])
+        for d in sorted(first.values(), key=lambda d: -d["at"]):
+            ids = [f"snap-{self.chain}-{int(d['turn'])}-{n}" for n in range(int(d["parts"]))]
+            got = self.cloud.fetch(ids)
+            text = "".join(got[i]["part"] for i in ids) if len(got) == len(ids) else ""
+            if hashlib.sha256(text.encode()).hexdigest()[:16] != d["mark"]:
+                continue
+            for n, v in json.loads(text).items():
+                if n != "chain": self.journal.set(n, v)
+            self.journal.set("snap", {"turn": int(d["turn"]), "mark": d["mark"]})
+            self.recover()
+            return True
+        return False
 
     def seal(self, timeout: float = 120) -> None:
         """Do not return until the last event can be read back. Called before a rewind."""

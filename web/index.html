@@ -31,6 +31,7 @@
   <section class="brief" id="brief" aria-label="Your brief"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><p>This is a pretend household, so you can’t break anything real. Agree to the suggestions below, then undo just one.</p><a class="act" href="#" id="leave">Go to your own home</a></div></section>
   <main>
     <p class="say" id="say" role="status" hidden></p>
+    <section id="answer" aria-label="Your answer" aria-live="polite"></section>
     <section id="tour" aria-label="Getting started"></section>
     <section id="needs" aria-label="Needs you"></section>
     <section id="back" aria-label="Your private link"></section>
@@ -41,6 +42,7 @@
     <section id="day"><h2>Coming up</h2><ul class="list" id="coming"></ul><button class="act keep" id="toPhone" type="button" hidden>Put these in my phone’s calendar</button></section>
     <section id="shop"><h2>Shopping</h2><ul class="list" id="items"></ul></section>
     <section id="money"><h2>Bills</h2><ul class="list" id="bills"></ul></section>
+    <section id="papers" hidden><h2>Papers</h2><p class="lead">Letters you’ve given him. Ask about them at the top.</p><ul class="list" id="paperList"></ul></section>
     <section id="trust"><h2>What he may do alone</h2><p class="lead">He asks until you say otherwise. Undo something he did alone and he goes back to asking.</p><div id="trustRows"></div></section>
     <section id="learned"><h2>What he’s learned</h2><ul class="list" id="lessons"></ul>
       <form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something Marley must never touch" placeholder="Never touch anything about…"><button class="btn small">Add</button></form></section>
@@ -58,6 +60,7 @@
   <p class="say" id="handWrong" role="alert" hidden></p>
   <div class="go"><button class="btn main">Read this</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
 </form></dialog>
+<dialog id="sheet1" aria-labelledby="paperHead"><div class="paper"><div class="from" id="paperHead"></div><div class="typed" id="paperText"></div></div><div class="go"><button class="btn main" type="button" id="paperShut">Close</button><button class="act" type="button" id="paperDrop">Forget this one</button></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="read.js"></script>
 <script src="start.js"></script>

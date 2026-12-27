@@ -31,7 +31,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ics, welcome
+from . import ics, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -118,6 +118,7 @@ class Homes:
         self.connected = connectors()
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
         self.made: list[float] = []
+        self.erased: dict[str, float] = {}
         self.busy: dict[str, list[float]] = {}
         threading.Thread(target=self.clock, daemon=True).start()
 
@@ -161,9 +162,21 @@ class Homes:
                         raise Refused("There's no room for another home on this computer.")
             while len(self.rooms) >= VISITORS:
                 self.shut(next(iter(self.rooms)))
-            cloud = Memory(self.url, "practice") if self.url else None
+            cloud = Memory(self.url, "homes") if self.url and not pretend else None
+            new = not path.exists()
+            path.mkdir(parents=True, exist_ok=True)
+            if not pretend:
+                # Named after the key, so the same key finds its copy from any computer.
+                chain, shelf = "h-" + self.name(who), Journal(path / "journal.db")
+                if shelf.get("chain") != chain:
+                    shelf.set("chain", chain); shelf.set("copied", 0)
             m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
             m.model = None
+            if new and not pretend and cloud and time.time() - self.erased.get(name, 0) > 900:
+                try:
+                    m.back = m.mind.restore()
+                except (MemoryError_, Broken, ValueError, KeyError) as e:
+                    print(f"Couldn't look for a copy of this home: {str(e)[:160]}", flush=True)  # start empty rather than keep someone waiting
             m.set_zone(headers.get("X-Marley-Zone", ""))
             m.journal.set("lang", headers.get("X-Marley-Lang", "")[:12])
             if pretend:
@@ -190,11 +203,13 @@ class Homes:
         """Everything in this home, gone. The next visit starts from the welcome."""
         who, pretend = self.who(headers)
         name = ("practice/" if pretend else "homes/") + self.name(who)
+        self.get(headers)  # opened first, because it knows what it has copied elsewhere
         with self.lock:
             m = self.rooms.get(name)
             if m and m.mind.cloud:
                 m.mind.forget_all()
             self.shut(name)
+            self.erased[name] = time.time()  # Pinecone forgets a moment later; don't bring it back meanwhile
             shutil.rmtree(self.root / name, ignore_errors=True)
 
     def sweep(self) -> None:
@@ -216,7 +231,7 @@ class Homes:
 def answer(m: Marley, room, method: str, path: str, b: dict):
     """One small route table. Returns (status, value)."""
     if method == "GET" and path == "/api/state":
-        return 200, {**m.state(), "home": room.practice, "readers": (READERS / "ready").exists()}
+        return 200, {**m.state(), "home": room.practice, "back": bool(getattr(m, "back", False)), "readers": (READERS / "ready").exists()}
     if method == "GET" and path == "/api/world":
         fresh = getattr(m, "seen_world", (0, None))
         if not room.practice and time.time() - fresh[0] < 60:
@@ -249,6 +264,13 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/tour":
         m.seen_world = (0, None)
         return 200, welcome.tour(m, str(b.get("what", "")))
+    if path == "/api/ask":
+        return 200, papers.ask(m, str(b["question"]))
+    if path == "/api/paper":
+        return 200, m.journal.get(f"papers/{b['id']}") or {"title": "Gone", "text": "He's forgotten this one."}
+    if path == "/api/paper/drop":
+        papers.forget(m, str(b["id"]))
+        return 200, {}
     if path == "/api/calendar":
         text, n = ics.calendar({k: m.apps["desk"].list(k) for k in ("event", "task", "bill", "person")}, m.clock())
         return 200, {"text": text, "count": n}

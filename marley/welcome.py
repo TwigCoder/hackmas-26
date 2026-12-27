@@ -58,6 +58,7 @@ def welcome(m, name: str, people: list, food: list) -> dict:
         if name:
             m.journal.set("name", name)
         m.journal.set("welcomed", time.time())
+        m.mind.wake.set()
         m.journal.set("tour", {"from": time.time(), "over": False, "hide": m.journal.get("tour", {}).get("hide", [])})
     return m.state()
 
@@ -65,7 +66,7 @@ def welcome(m, name: str, people: list, food: list) -> dict:
 def practise(m) -> dict:
     """Read the made-up letter, for real."""
     letter = sample(m.clock(), m.us)
-    p = m.give(letter["name"], words(letter))
+    p = m.give(letter["name"], words(letter), keep=False)
     if p["status"] == "empty":
         raise Refused("You've already done this one. Clear the examples to try it again.")
     p["sample"] = True
@@ -98,6 +99,7 @@ def tour(m, what: str) -> dict:
                 m.mind.forget("regret", r["id"])
         now["hide"] = sorted(set(now["hide"]) | runs)
     m.journal.set("tour", now)
+    m.mind.wake.set()
     return m.state()
 
 
@@ -105,4 +107,4 @@ def export(m) -> dict:
     """Everything he holds about you, in a file you can read."""
     desk = {k: m.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}
     return {"name": m.journal.get("name", ""), "saved": m.clock().isoformat(timespec="seconds"), **desk,
-            "routines": m.routines(), "rules": m.rules(), "history": m.journal.events()}
+            "papers": [m.journal.get(n) for n in m.journal.names("papers/")], "routines": m.routines(), "rules": m.rules(), "history": m.journal.events()}

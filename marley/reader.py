@@ -61,7 +61,7 @@ SOON = re.compile(rf"\b(?:(?:on|by|before|until|this|next|coming)\s+)*?(?:(this|
 WITHIN = re.compile(r"\bwithin\s+(?:the next\s+)?(\d{1,2}|seven|ten|fourteen|a|one|two)\s+(working\s+)?(day|week)s?\b", re.I)
 COUNT = {"a": 1, "one": 1, "two": 2, "seven": 7, "ten": 10, "fourteen": 14}
 ENDS = re.compile(r"\b(ends?|expires?|runs? out|renews?|renewal|lapses?)\b", re.I)
-VAGUE = re.compile(r"^(a letter|photo|image|img|scan|picture|screenshot|letter|something|document|untitled|pasted|reminder|information|update|notice|important|newsletter|dates?|.{0,25}\b(?:dates|diary|calendar|newsletter|school|academy|nursery|college|surgery|council|hospital|clinic|ltd|limited|plc|inc|llc|centre|center|church|university|practice|trust)$)", re.I)
+VAGUE = re.compile(r"^(a letter|photo|image|img|scan|picture|screenshot|letter|something|document|untitled|pasted|reminder|information|update|notice|important|newsletter|dates?|.{0,25}\b(?:dates|diary|calendar|newsletter|school|primary|infants|juniors?|secondary|academy|nursery|college|surgery|council|hospital|clinic|ltd|limited|plc|inc|llc|centre|center|church|university|practice|trust)$)", re.I)
 
 
 def tidy(text: str) -> str:
