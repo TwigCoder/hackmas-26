@@ -67,3 +67,10 @@ def test_a_lost_computer_comes_back_from_the_link(tmp_path):
         time.sleep(.5); p.kill(); p.wait(); shutil.rmtree(tmp_path); tmp_path.mkdir(); p = serve(tmp_path, 8127, **env)
         s = go("/api/state")[1]; assert not s["you"]["welcomed"] and not s["papers"], "erased means erased everywhere"
     finally: p.kill(); fake.kill()
+
+def test_closing_a_home_while_it_connects_is_quiet(m):
+    class Slow:
+        def ensure_index(self): m.mind.cloud = None
+    m.mind.cloud, m.mind.online = Slow(), False
+    m.mind.run(lambda got: None)  # returns, rather than dying with an error
+    assert not m.mind.online

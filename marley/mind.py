@@ -230,6 +230,10 @@ class Mind:
             except Broken as e:
                 self.trouble = f"{e}. Not copying the journal until this is looked at."
                 return
+            except AttributeError:
+                if self.cloud is None:
+                    return  # the home was closed or deleted while this was talking to Pinecone
+                raise
             except MemoryError_ as e:
                 self.trouble = str(e)
                 time.sleep(15)
