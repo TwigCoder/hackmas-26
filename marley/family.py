@@ -62,7 +62,7 @@ def _letters(m, add):
         ("School handbook", "Maple Street School handbook\n\nThe school gate opens at 8:30am and closes at 8:50am. Late children should sign in at the office.\n\nWe are a nut free school. Please don't send peanut butter.\n\nThe library is open on Tuesdays and Thursdays."),
         ("Biscuit's check-up", f"Riverside Vets\n\nBiscuit is booked in on {_say(m, 8)} at 10am.\n\nPlease don't give Biscuit any food after 10pm the night before. Water is fine.\n\nBring the blue vaccination card."),
         ("Your tenancy", "Oakwood Lettings\n\nPlease ask us before painting or putting up shelves.\n\nQuiet hours are from 10pm to 7am.\n\nReport leaks straight away by calling the office."),
-        ("Gym membership", f"Northside Gym\n\nYour membership is {c}38.00 a month.\n\nTo cancel, write to us at least 30 days before your next payment.\n\nLockers are cleared every Sunday."),
+        ("Gym membership", f"Northside Gym\n\nYour membership is {c}38.00 a month.\n\nTo cancel, write to membership@northsidegym.example at least 30 days before your next payment.\n\nLockers are cleared every Sunday."),
         ("Swimming club", "City Pool\n\nChildren need goggles and a swim cap.\n\nParents can watch from the balcony. There is no lesson in half term week.")): papers.keep(m, title, text)
 
 

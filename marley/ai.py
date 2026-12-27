@@ -50,14 +50,14 @@ class Gemini:
              lambda s: {"responseMimeType": "application/json"})
 
     def ask(self, system: str, text: str, schema: dict) -> dict:
-        now, trouble = time.time(), ""
+        now, trouble, wait = time.time(), "", 25 if len(text) > 200 else 12  # a full letter is worth waiting for
         with self.lock:
             self.used = [t for t in self.used if t > now - 86400]
             if len(self.used) >= EVERYONE: raise Away("The day's allowance is used up")
             self.used.append(now)
         # The quick ones first. If everything is busy, one more try at the first before giving up.
         for model in [*MODELS, MODELS[0]]:
-            if self.rest.get(model, 0) > time.time() or time.time() - now > 12: continue
+            if self.rest.get(model, 0) > time.time() or time.time() - now > wait: continue
             while True:
                 body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": text}]}],
                         "generationConfig": {"maxOutputTokens": 8192, **self.FORMS[self.form](schema)}}
@@ -114,6 +114,20 @@ def _often(v) -> str:
 def _time(v) -> str:
     m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)(?::\d\d)?", str(v or "").strip())
     return f"{int(m[1]):02d}:{m[2]}" if m else ""
+
+
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = {w: n * 10 for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+NTHS = {**{w: n for n, w in enumerate("zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth".split())}, "twentieth": 20, "thirtieth": 30}
+VALUE = {**{w: n for n, w in enumerate(ONES)}, **TENS, **NTHS}
+SPELT = re.compile(r"(?i)\b(?:(two thousand)(?:\s+and)?\s+)?(?:(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-]+)?(" + "|".join(sorted(VALUE, key=len, reverse=True)) + r")\b")
+
+
+def unspell(s: str) -> str:
+    """"The twenty-second of May, two thousand twenty-seven, at half past four" with its figures added."""
+    s = SPELT.sub(lambda m: str((2000 if m[1] else 0) + (TENS[m[2].lower()] if m[2] else 0) + VALUE[m[3].lower()]), s)
+    pm = "pm" if re.search(r"(?i)\b(?:afternoon|evening|tonight|night)\b", s) else ""
+    return re.sub(r"(?i)\b(half|quarter) (past|to|after) (\d{1,2})\b", lambda m: f"{int(m[3]) - (m[2].lower() == 'to')}:{ {'half': '30', 'quarter': '45' if m[2].lower() == 'to' else '15'}[m[1].lower()]}{pm}", s)
 
 
 def numbers(s: str) -> set[str]:
@@ -226,38 +240,54 @@ class Brain:
         now, us = self.m.clock(), self.m.us
         got = self.ask(
             f"{week(now)} Dates like 03/04 are {'month first' if us else 'day first'}. Someone has shown you a letter, email or notice they were sent. {SAFE}\n"
-            "Pull out everything they need to do, go to, pay or buy, and nothing else. One entry each. Adverts, contact details, opening hours and things already over are not entries.\n"
-            "- event: something that happens at a set time or on a set day. bill: money owed, with its amount and the day it is due. task: something to do or send back, with its deadline if there is one. buy: one thing to bring or get.\n"
-            "- title: up to 7 words, as they would write it on a wall calendar, naming who or what it is for. Not 'Letter from school'. For buy, only the thing itself.\n"
+            "Pull out everything they need to do, go to, pay or buy, and nothing else. One entry each. Go through it line by line, and through every point of a list: one email often holds five or six of them. Adverts, contact details, opening hours, codes and money already paid or charged are not entries. A date that has already passed still is.\n"
+            "- event: something that happens at a set time or on a set day. bill: money owed, with its amount and the day it is due. A class, meeting or service that is cancelled on a day is an event called No class, No bus and so on. A flight, train or booking is an event with when it leaves and arrives and its number. A return window, renewal or offer that runs out is a task. task: something to do or send back, with its deadline if there is one, starting with what to do, like Pay Sam $15 or Submit the form. buy: one thing to bring or get.\n"
+            "- title: up to 7 words, as they would write it on a wall calendar, naming who or what it is for, without their own name. Not 'Letter from school'. For buy, only the thing itself.\n"
+            "- time and end_time: exactly as the letter gives them, even in another time zone. minutes: how long it lasts, if it says so.\n"
             "- quote: the exact words in the letter this came from, copied letter for letter, one sentence at most.\n"
             "- note: something short worth knowing on the day, such as arriving early or what it costs to miss it, or empty.\n"
+            "- A free trial is a task to cancel it if they don't want it, dated the day before they'd be charged.\n"
             "- When there is a last day to change their mind, cancel or object, that is a task too. If it is given as days before or after a date in the letter, work the day out.\n"
-            "- If something repeats, one entry with repeat and until.\n"
+            "- If something repeats, one entry with repeat and until. On two days of the week it is two entries, one for each day, both repeating every week.\n"
+            "- Within so many days is counted from today.\n"
+            "- warning: if this looks like a scam or a phishing message, one short sentence on what gives it away, such as a link that isn't the company's own, a small fee to release something, a threat with a deadline, or asking for a code or gift cards. A real bill, fine or summons isn't one. Otherwise empty.\n"
             "- Leave a field empty when the letter doesn't say. Never work out or guess an amount.\n"
-            "- gist: one or two sentences telling them what this letter is and what it needs from them. Use the letter's own words for things, and don't call a slip a permission slip unless it does. Write figures as figures, like $12.50 or January 8, and only ones from the letter.",
+            "- gist: one or two sentences telling them what this letter is and what it needs from them, calling them you, never by their name. Use the letter's own words for things, and don't call a slip a permission slip unless it does. Write figures as figures, like $12.50 or January 8, and only ones from the letter.",
             f"Title: {_clean(subject)}\n<<<\n{text[:24000]}\n>>>",
-            O({"about": T("What it is about, up to 6 words"), "gist": T(), "entries": L(O({"kind": T(enum=["event", "bill", "task", "buy"]), "title": T(), **WHEN, **MORE, "note": T(), "quote": T()}, ["kind", "title", "date", "time", "quote"]), 30)}))
-        flat, figures, today = _flat(text), numbers(text), now.date()
+            O({"about": T("What it is about, up to 6 words"), "gist": T(), "warning": T(), "entries": L(O({"kind": T(enum=["event", "bill", "task", "buy"]), "title": T(), **WHEN, "was": T("YYYY-MM-DD it was before, only if it says something has moved"), "minutes": {"type": "integer"}, **MORE, "note": T(), "quote": T()}, ["kind", "title", "date", "time", "quote"]), 30)}))
+        flat, figures, today = _flat(text), numbers(text) | numbers(unspell(text)), now.date()
         fields = lambda kind: world.list("desk" if kind != "event" else target, kind)
         had = {("event", e["title"].lower(), e["start"][:10]) for e in fields("event")} | {(k, x["title"].lower(), x["due"]) for k in ("bill", "task") for x in fields(k)} | {("item", i["title"].lower(), "") for i in fields("item") if not i["got"]}
-        about, tally, already, dropped = _clean(got.get("about"), 60) or subject, {}, 0, 0
+        about, tally, already, dropped, past, home = _clean(got.get("about"), 60) or subject, {}, 0, 0, [], self.m.zone()
+        if warn := _clean(got.get("warning"), 240):
+            return {"found": {}, "past": [], "about": about, "gist": warn, "scam": True}
+        spoken = {d for x_ in reader.DATES.finditer(text) if (d := reader.date_of(x_, today, us))}
         for x in (got.get("entries") or [])[:30]:
             if not isinstance(x, dict): continue
             kind, title, quote = x.get("kind"), _clean(x.get("title"), 90), _clean(x.get("quote"), 300)
             day, last, at, till = _date(x.get("date")), _date(x.get("end_date")), _time(x.get("time")), _time(x.get("end_time"))
             if not title or len(_flat(quote)) < 4 or _flat(quote) not in flat: dropped += 1; continue  # words that aren't in the letter
-            if day and ((last or day) < today or day > today + dt.timedelta(days=550)): continue
+            if day and day > today + dt.timedelta(days=550): continue
+            gone = bool(day and (last or day) < today)
+            if (own := self.m.journal.get("name", "").split(" ")[0].lower()) and re.match(rf"(?i){re.escape(own)}(?:['’]s)?\s+\S", title): title = (t := re.sub(rf"(?i)^{re.escape(own)}(?:['’]s)?\s+", "", title))[:1].upper() + t[1:]
             why = f"It says: {quote[:117] + '…' if len(quote) > 118 else quote}"
-            told = {d for x_ in reader.DATES.finditer(quote) if (d := reader.date_of(x_, today, us))}
-            sure = not day or (day in told if told else str(day.day) in figures or re.search(r"\b(today|tonight|tomorrow|within|next|this|mon|tues|wednes|thurs|fri|satur|sun)", quote, re.I))
+            told = {e for x_ in reader.DATES.finditer(quote) if (d := reader.date_of(x_, today, us)) for e in ((d, d - dt.timedelta(days=1)) if kind == "task" and re.search("(?i)trial", text) else (d,))}
+            sure = not day or day in spoken or (_often(x.get("repeat")) and f"{day:%a}".lower() in quote.lower()) or (day in told if told else str(day.day) in figures or re.search(r"\b(today|tonight|tomorrow|tmr\w*|tmw|2moro|tn|tonite|within|next|this|mon|tues|wednes|thurs|fri|satur|sun)", quote, re.I))
+            if not sure and day == today and kind == "task": day, sure = None, True  # nobody gave a date, so none is kept
             if not sure: why += " I worked out the date, so check it against the letter."
             if at and not {f"{int(at[:2])}:{at[3:]}"} & (figures | numbers(re.sub(r"\bnoon\b|\bmidday\b", "12pm", text, flags=re.I))) and at[:2].lstrip("0") not in figures and str(int(at[:2]) % 12 or 12) not in figures: at = till = ""
+            if at and not till and str(x.get("minutes") or "") in figures | {"30", "60", "90", "120"} and re.search(r"\b(min|hour|hr)", text, re.I):
+                over = dt.datetime.fromisoformat(f"{day or today}T{at}") + dt.timedelta(minutes=min(int(x["minutes"]), 1200)); till = f"{over:%H:%M}"
+            if day and at and home and (zone := say.zone_of(quote, at) or say.zone_of(text, at)):
+                (there, was), till_ = (str(day), at), till; new, at = say.moved(there, was, zone, home); day = dt.date.fromisoformat(new); last = None if not last or last <= dt.date.fromisoformat(there) else last
+                if till_: till = say.moved(there, till_, zone, home)[1]
+                if (new, at) != (there, was): why += f" That’s {say.clock(at)} where you are."
             try: amount = round(float(x.get("amount") or 0), 2)
             except (TypeError, ValueError): amount = 0
             repeat = _often(x.get("repeat"))
             if kind == "bill" and (amount <= 0 or f"{amount:.2f}".rstrip("0").rstrip(".") not in figures): kind = "task"; title = title if re.match(r"pay\b", title, re.I) else f"Pay {title}"
             if kind == "event" and day:
-                end = last if last and last >= day else day
+                end = last if last and last >= day else day + dt.timedelta(days=1) if at and till and till < at else day  # it can run past midnight
                 f = {"title": title, "start": f"{day} {at or '00:00'}", "end": f"{end} {(till if till > at or end > day else say.later(at)) if at else '23:59'}"}
                 if target == "desk":
                     f |= {} if at else {"allday": True}
@@ -266,18 +296,33 @@ class Brain:
                     if (note := _clean(x.get("note"), 200)) and grounded(note, text): f["notes"] = note
                 key, app = ("event", title.lower(), str(day)), f"{target}:event"
             elif kind == "bill" and day: key, app, f = ("bill", title.lower(), str(day)), "desk:bill", {"title": title, "amount": amount, "currency": say.symbol_in(text, quote) or ("$" if us else "£"), "due": str(day), "every": repeat if repeat in ("week", "month", "quarter", "year") else ""}
-            elif kind in ("task", "bill"): key, app, f = ("task", title.lower(), str(day or "")), "desk:task", {"title": title, "due": str(day or ""), "notes": f"For: {about}"}
+            elif kind in ("task", "bill"): key, app, f = ("task", title.lower(), str(day or "")), "desk:task", {"title": title, "due": str(day or ""), "time": at if day else "", "notes": f"For: {about}"}
             elif kind == "buy": key, app, f = ("item", title.lower(), ""), "desk:item", {"title": title[:1].upper() + title[1:], "for": about}
             else: continue
+            if gone:
+                if kind != "buy" and app.startswith("desk"): past.append({"kind": key[0], "app": "desk", "op": "create", "fields": f, "why": why, "n": 1000 + len(past), "needs": [], "flags": []})
+                continue
             if key in had: already += 1; continue
             had.add(key)
+            # Something that has moved is the same thing on a new day, not a second one.
+            if kind == "event" and (was := _date(x.get("was"))) and was != day and target == "desk":
+                word = {w for w in re.findall(r"[a-z]{4,}", (title + " " + about).lower())}
+                old = next((e for e in fields("event") if e["start"][:10] == str(was) and not e.get("every") and word & set(re.findall(r"[a-z]{4,}", e["title"].lower()))), None)
+                if old:
+                    new_ = {"start": f["start"], "end": f["end"]} if at else {"start": f"{day} {old['start'][11:]}", "end": f"{day} {old['end'][11:]}"}
+                    world.change("update", old["ref"], {**new_, **({"place": f["place"]} if f.get("place") and f["place"] != old.get("place") else {})}, why); tally["dates"] = tally.get("dates", 0) + 1; continue
             try: world.change("create", app, f, why)
             except Refused: continue
             word = {"event": "dates", "bill": "bills", "task": "deadlines" if day else "requests", "item": "things to get"}[key[0]]
             tally[word] = tally.get(word, 0) + 1
+        # A free trial is only free if somebody remembers.
+        for b in [c for c in world.changes if c["kind"] == "bill"]:
+            stop = dt.date.fromisoformat(b["fields"]["due"]) - dt.timedelta(days=1) if b["fields"]["due"] else today
+            if re.search(r"(?i)\bfree trial\b|\btrial (?:ends|period)", text) and stop > today and not any(c["kind"] == "task" and re.search("(?i)cancel", c["fields"]["title"]) for c in world.changes):
+                world.change("create", "desk:task", {"title": f"Cancel {b['fields']['title'].removesuffix(' subscription')} if you don’t want it", "due": str(stop), "notes": f"For: {about}"}, "The day before the free trial ends"); tally["deadlines"] = tally.get("deadlines", 0) + 1
         gist = _clean(got.get("gist"), 400)
-        if not tally and not already and (dropped or not gist): return None
-        return {"found": {**tally, **({"already": already} if already else {})}, "about": about, "gist": gist if grounded(gist, text, str(today.year)) else ""}
+        if not tally and not already and not past and (dropped or not gist): return None
+        return {"found": {**tally, **({"already": already} if already else {}), **({"past": len(past)} if past else {})}, "past": past, "about": about, "gist": gist if grounded(gist, text, unspell(text), str(today.year)) else ""}
 
     # -- understanding a request -------------------------------------------------------
     def request(self, world: Rehearsal, said: str) -> dict:
@@ -402,7 +447,7 @@ class Brain:
     # -- writing -----------------------------------------------------------------------
     def write(self, want: str, facts: list[str], had: dict | None = None, change: str = "") -> dict | None:
         """A letter or message for them to send. Anything it wasn't told goes in [square brackets]."""
-        me = self.m.journal.get("name", "") or "[Your name]"
+        me = self.m.journal.get("fullname") or self.m.journal.get("name", "") or "[Your name]"
         source = "\n".join(facts)
         got = self.ask(
             f"{week(self.m.clock())} Write a letter or message for this person to check and send themselves. {SAFE}\n"

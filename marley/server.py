@@ -322,6 +322,10 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, {}
     if path == "/api/revise":
         return 200, letters.revise(m, str(b.get("subject", ""))[:200], str(b.get("body", ""))[:8000], str(b.get("change", ""))[:300])
+    if path == "/api/contact":
+        return 200, letters.contact(m, str(b.get("name", "")), str(b.get("paper", ""))[:60])
+    if path == "/api/fullname":
+        m.journal.set("fullname", " ".join(str(b.get("name", "")).split())[:80]); return 200, {}
     if path == "/api/draft" and b.get("kind") == "other":
         if not (d := letters.free(m, str(b.get("about", ""))[:1500])): raise Refused("I couldn't write that one just now. Try again in a minute, or start from one of the others.")
         return 200, d

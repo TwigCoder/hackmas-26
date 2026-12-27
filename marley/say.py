@@ -4,6 +4,7 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import re
+from zoneinfo import ZoneInfo
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
@@ -116,6 +117,31 @@ def expand(events: list[dict], a: dt.date, b: dt.date) -> list[dict]:
 
 def times(e: dict) -> str:
     return "" if e.get("allday") else f"{clock(e['start'][11:])} to {clock(e['end'][11:])}"
+
+
+ZONES = {**dict.fromkeys(("PT", "PST", "PDT", "PACIFIC"), "America/Los_Angeles"), **dict.fromkeys(("MT", "MST", "MDT", "MOUNTAIN"), "America/Denver"), **dict.fromkeys(("CT", "CST", "CDT", "CENTRAL"), "America/Chicago"), **dict.fromkeys(("ET", "EST", "EDT", "EASTERN"), "America/New_York"),
+         **dict.fromkeys(("GMT", "UTC"), "UTC"), "BST": "Europe/London", **dict.fromkeys(("CET", "CEST"), "Europe/Paris"), "IST": "Asia/Kolkata", "JST": "Asia/Tokyo", "SGT": "Asia/Singapore", **dict.fromkeys(("AEST", "AEDT"), "Australia/Sydney")}
+ZONED = re.compile(r"\s*\(?\b(PT|P[SD]T|MT|M[SD]T|CT|C[SD]T|ET|E[SD]T|GMT|UTC|BST|CES?T|IST|JST|SGT|AE[SD]T|(?:pacific|mountain|central|eastern)(?=\s+(?:standard |daylight )?time))\b")
+TIMED = re.compile(r"\b(\d{1,2})(?:[:.](\d\d))?\s*([ap])?\.?m?\.?(?=\W|$)", re.I)
+
+
+def zone_of(text: str, at: str) -> str:
+    """The time zone written beside this time, if there is one. "2:30pm PT" means something else in Chicago."""
+    for z in re.finditer(ZONED.pattern, text, re.I if re.search(r"(?i)\b(pacific|mountain|central|eastern)\s+(standard |daylight )?time", text) else 0):
+        before = text[max(0, z.start() - 26):z.start()]
+        near = [t for t in TIMED.finditer(before)][-2:]
+        if not near or near[-1].end() < len(before.rstrip()) or re.search(r"(?i)[ap]m\.$", before): continue  # "at 2pm. PT session" is physical therapy
+        half = next((t[3] for t in reversed(near) if t[3]), "")
+        for t in near:
+            h, half_ = int(t[1]), (t[3] or half).lower()
+            if h > 23: continue
+            if (h % 12 + 12 if half_ == "p" else h % 12 if half_ == "a" else h) == int(at[:2]) and (t[2] or "00") == at[3:]: return ZONES[z[1].upper()]
+    return ""
+
+
+def moved(day: str, at: str, zone: str, home) -> tuple[str, str]:
+    """The same moment on your own clock."""
+    t = dt.datetime.fromisoformat(f"{day}T{at}").replace(tzinfo=ZoneInfo(zone)).astimezone(home); return f"{t:%Y-%m-%d}", f"{t:%H:%M}"
 
 
 def later(at: str) -> str:

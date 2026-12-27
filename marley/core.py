@@ -252,6 +252,9 @@ class Marley:
         if mail: p["mail"] = mail
         self.doubt(p)
         self.journal.set(f"proposal/{p['id']}", p)
+        if p.get("scam"):
+            if p["changes"]: self.dismiss(p["id"]); p = {**p, "status": "empty", "changes": []}; self.journal.set(f"proposal/{p['id']}", p)
+            return p
         if self.letter and p["status"] == "waiting" and first is not False and (first or self.journal.get("first") is not False) and not self.stopped and "trick an assistant" not in gist:
             if clear := [c["n"] for c in p["changes"] if not c.get("unsure") and not c["flags"]]:
                 return self.commit(p["id"], clear, by="marley")
@@ -315,7 +318,7 @@ class Marley:
         body, sly = ai.orders(body)
         if self.model:
             return self._study(subject, body, [])
-        read = {}
+        read, gone = {}, []
         def work(w):
             if self.brain.on:
                 try:
@@ -323,16 +326,19 @@ class Marley:
                         read.update(got)
                         return reader.tell(got["found"], subject)
                 except ai.Away: pass
-            return self._letter(w, subject, body, now)
+            return self._letter(w, subject, body, now, gone)
         p = self.propose(goal=subject, work=work, hold=True)  # give() decides what goes straight in
         if read:
             p["gist"], p["ai"] = read["gist"], True
             if low in ("pasted", "") or name.startswith("Photo") or re.search(r"\.(?:jpe?g|png|heic|webp|pdf)$|^img|\d{4}", low): self.letter = (read["about"][:1].upper() + read["about"][1:], self.letter[1]); p["goal"] = self.letter[0]
+        if past := read.get("past") or gone: p["gone"] = past
+        if read.get("scam") or not read and (tell := reader.fishy(body)):
+            p["scam"], p["said"] = True, "This looks like a scam."; p["gist"] = (read.get("gist") or tell) + " Don’t open the link, reply or pay."
         if sly: p["gist"] = "Part of this was written to trick an assistant like me, not for you, so I left that part out. Check it’s really from who it says. " + p.get("gist", "")
         return p
 
-    def _letter(self, world, subject, body, now) -> str:
-        return reader.tell(reader.letter(world, subject, body, now, us=self.us, calendar="calendar" if "calendar" in self.apps else "desk"), subject)
+    def _letter(self, world, subject, body, now, gone=None) -> str:
+        return reader.tell(reader.letter(world, subject, body, now, us=self.us, gone=gone, home=self.zone(), calendar="calendar" if "calendar" in self.apps else "desk"), subject)
 
     def _study(self, subject: str, body: str, files: list[dict]) -> dict:
         ask = ("I've been given this. Work out what it means for me: put dates in my calendar, bills and deadlines in my to-do list, things to buy on my shopping list. "

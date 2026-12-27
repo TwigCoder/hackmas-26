@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from . import papers, plain, say
+from . import lookup, papers, plain, say
 from .ai import Away
 from .world import Refused
 
@@ -34,6 +34,19 @@ def match(goal: str) -> tuple[str, str] | None:
     return None
 
 
+WHAT = re.compile(r"(?i)\b(membership|bill|letter|trip|handbook|invoice|statement|notice|reminder|appointment|renewal|agreement|contract|policy|check-?up|tenancy|club details|your|welcome|re:|fwd?:|pasted|something|receipt|booking|confirmation|order|update|schedule|offer)\b")
+
+
+def writer(title: str, text: str) -> str:
+    """Who a letter is from: its letterhead, or who signed it. Not what it's about."""
+    lines = [l.strip(" ,.") for l in text.strip().splitlines() if l.strip()]
+    name = lambda l: bool(l) and len(l) < 48 and len(l.split()) < 7 and l[0].isupper() and not re.search(r"\d|[@:!?]|^(?:Dear|Hi|Hello|Hey|Thank|Thanks|Best|Kind|Yours|Sincerely|Regards|The team)\b", l) and not WHAT.search(l)
+    if lines and name(lines[0]): return lines[0]
+    end = next((n for n in range(len(lines) - 1, max(-1, len(lines) - 7), -1) if re.match(r"(?i)(?:many )?(?:thank you|thanks|kind regards|best|regards|yours|sincerely|best wishes|warm regards)", lines[n])), None)
+    signed = [l for l in lines[end + 1:] if name(l)] if end is not None else []
+    return signed[-1] if signed else title if name(title) else ""
+
+
 def known(m, about: str) -> dict:
     """What your own letters say that would help: who wrote, the number to quote, how to do it."""
     rows = m.mind.all("paper")
@@ -42,7 +55,7 @@ def known(m, about: str) -> dict:
     best = m.journal.get(f"papers/{top[1]['paper']}") if top[0] > 0.12 else None
     if not best:
         return {}
-    out = {"paper": best["id"], "title": best["title"]}
+    out = {"paper": best["id"], "title": best["title"], "who": writer(best["title"], best["text"]), "text": best["text"]}
     if x := NUMBER.search(best["text"]):
         out["number"], out["label"] = x.group(2).strip(), {"ref": "reference"}.get(x.group(1).lower(), x.group(1).lower())
     return out
@@ -54,16 +67,23 @@ def draft(m, kind: str, about: str) -> dict:
     if kind == "cancel" and re.fullmatch(SERVICES, about, re.I):
         about = about if about.lower() == "gym" else " ".join(NAMED.get(w.lower(), w[:1].upper() + w[1:]) for w in about.split())
         about += " membership" if about.lower() == "gym" else " subscription"
-    me, us, today = m.journal.get("name", "") or "[Your name]", m.us, m.clock().date()
+    me, us, today = m.journal.get("fullname") or m.journal.get("name", "") or "[Your name]", m.us, m.clock().date()
     facts = known(m, about) if kind in ("cancel", "refund", "complain") else {}
     quote = f"\n\nMy {facts['label']} number is {facts['number']}." if facts.get("number") else ""
     to, extra = "", ""
     if kind == "cancel":
-        to = facts.get("title", "")
+        to = facts.get("who", "")
         subject = f"Please cancel my {about}"
-        body = f"I'd like to cancel my {about}, please, from the earliest date you can.{quote}\n\nPlease confirm in writing the date it ends and any final amount, and make sure no more payments are taken after that."
         got = papers.ask(m, f"How do I cancel {about}? How much notice?")["answers"] if facts else []
         extra = next((a["said"] for a in got if a["kind"] == "paper" and re.search(r"cancel|notice", a["said"], re.I)), "")
+        # What makes it yours: what you pay, when the next one is due, and the notice they ask for.
+        words = {w for w in re.findall(r"[a-z]{3,}", f"{about} {to}".lower())} - {"membership", "subscription", "the", "and", "insurance"}
+        bill = next((b for b in m.apps["desk"].list("bill") if not b["paid"] and words & set(re.findall(r"[a-z]{3,}", b["title"].lower()))), None)
+        pay = f" I pay {bill['currency']}{bill['amount']:,.2f}{' ' + say.how_often(bill['every']).replace('every ', 'a ') if bill['every'] in ('month', 'week', 'year') else ''}, and the next payment is due on {say.day(bill['due'], us)}." if bill and bill["due"] and bill["amount"] else ""
+        n = re.search(r"\b(\d{1,2}|seven|fourteen|thirty)\s+days?\b", extra, re.I); days = n and (int(n[1]) if n[1].isdigit() else {"seven": 7, "fourteen": 14, "thirty": 30}[n[1].lower()])
+        when = f"Please take this as my {days} days' notice, starting today, {say.day(today, us)}. That makes the last day {say.day(today + dt.timedelta(days=days), us)}." if days else "Please end it from the earliest date you can."
+        quote = quote or f"\n\nMy {'membership' if 'member' in about.lower() else 'account'} number is [your number, if you have one]."
+        body = f"I'd like to cancel my {about}.{pay} {when}{quote}\n\nPlease confirm in writing the date it ends and any final amount, and make sure no more payments are taken after that."
     elif kind == "refund":
         subject = f"Refund for {about}"
         thing = re.sub(r"^(?:my|our)\b", "the", about) if re.match(r"(?:my|our|the|a|an|some) ", about) else f"the {about}"
@@ -89,11 +109,23 @@ def draft(m, kind: str, about: str) -> dict:
     body = f"Hello{' ' + to if to else ''},\n\n{body}\n\nThank you,\n{me}"
     if m.brain.on:
         try:
-            if better := m.brain.write(f"{KINDS[kind]}: {about}", passages(m, about) + [f"A plain version to improve on:\n{body}"]):
+            if better := m.brain.write(f"{KINDS[kind]}: {about}{f', written to {to}' if to else ''}. Keep what makes it theirs: the amount, the dates, the notice and any gaps in [brackets].", passages(m, about) + [f"A plain version to improve on:\n{body}"]):
                 subject, body, to = better["subject"], better["body"], to or better["to"]
         except Away: pass
-    return {"kind": kind, "about": about, "to": to, "subject": subject, "body": body, "says": extra, "from": facts.get("title", ""), "paper": facts.get("paper", ""),
+    return {"kind": kind, "about": about, "to": to, "subject": subject, "body": body, "says": extra, "who": to, "me": me, "find": who_to_find(to, about) if kind in ("cancel", "refund", "complain") else "", "tip": f"{about.removesuffix(' subscription')} is usually cancelled in your account settings, which is quicker than writing." if kind == "cancel" and about.endswith(" subscription") else "", "from": facts.get("who") or facts.get("title", ""), "paper": facts.get("paper", ""),
             "chase": f"Check for a reply about {about}"[:70], "again": (today + dt.timedelta(days=14)).isoformat()}
+
+
+def who_to_find(to: str, about: str) -> str:
+    """A name worth looking up. "My gym" could be any gym."""
+    if to: return to
+    name = re.sub(r"(?i)\b(?:my|the|our|membership|subscription|account|insurance|policy|contract)\b", " ", about).strip()
+    return name if re.search(r"[A-Z][a-z]", name) and not about.endswith(" subscription") else ""
+
+
+def contact(m, name: str, paper: str = "") -> dict:
+    """Where to send it."""
+    return lookup.find(m, " ".join(name.split())[:80], (m.journal.get(f"papers/{paper}") or {}).get("text", "") if paper else "")
 
 
 def passages(m, about: str) -> list[str]:

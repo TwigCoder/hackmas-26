@@ -402,7 +402,7 @@ async function shrink(file) {
     return [c.toDataURL('image/jpeg', .85).split(',')[1], 'image/jpeg'];
   } catch { return [await read(file), file.type]; }
 }
-const landed = async (p, how = {}) => { if (p.letter && (p.changes.length || how.photo)) { if (p.changes.length) go('today'); return review(p, how.photo, how.sure); } if (p.money) { go('money'); return p.changes.length ? toast(p.said, 'Check them', () => { bring(p.id); draw(); const f = look; look = null; if (f) f(); }) : toast(p.said); } if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
+const landed = async (p, how = {}) => { if (p.letter) { if (p.changes.length) go('today'); return review(p, how.photo, how.sure); } if (p.money) { go('money'); return p.changes.length ? toast(p.said, 'Check them', () => { bring(p.id); draw(); const f = look; look = null; if (f) f(); }) : toast(p.said); } if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
 async function giveFiles(files) {
   const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
   if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Copy the words in instead.');

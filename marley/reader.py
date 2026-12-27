@@ -60,7 +60,7 @@ def clock_of(m: re.Match) -> str:
 
 DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 WEEKDAY = r"(?:mon|tue(?:s)?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?"
-HELLO = re.compile(r"^\s*(dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom)\b.{0,45}$", re.I)
+HELLO = re.compile(r"^\s*(?:all|team|everyone|folks|class|families|parents|students|friends)\s*[,:!]\s*$|^\s*(dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom)\b.{0,45}$", re.I)
 SOON = re.compile(rf"\b(?:(?:on|by|before|until|this|next|coming)\s+)*?(?:(this|next|coming)\s+)?({'|'.join(DAYS)})\b(?!\s+(?:to|and|or|mornings?|evenings?)\b|s\b)|\b(tomorrow)\b", re.I)
 WITHIN = re.compile(r"\bwithin\s+(?:the next\s+)?(\d{1,2}|seven|ten|fourteen|a|one|two)\s+(working\s+)?(day|week)s?\b", re.I)
 COUNT = {"a": 1, "one": 1, "two": 2, "seven": 7, "ten": 10, "fourteen": 14}
@@ -118,6 +118,15 @@ def name_of(s: str, start: int, end: int) -> str:
     return next((x for x in proper if not DATES.search(x) and not re.match(WEEKDAY + r"\b", x, re.I) and len(x) < 50), "")
 
 
+PAYDAY = re.compile(r"\b(?:next|first|your|the|monthly|annual)\s+(?:\w+\s+)?(?:payment|charge|bill|instal?lment|direct debit)\b|\b(?:will be charged|renews?\b)", re.I)
+
+
+def often(cash) -> str:
+    """How often an amount is taken, from the words right after it."""
+    m = re.match(r"\s*(?:/|(?:a|per|each|every)\s+)\s*(week|month|mo|quarter|year|yr)\b|\s*(monthly|weekly|yearly|annually)\b", cash.string[cash.end():], re.I)
+    return {"mo": "month", "yr": "year", "monthly": "month", "weekly": "week", "yearly": "year", "annually": "year"}.get(w := (m[1] or m[2]).lower(), w) if m else ""
+
+
 def step(day: dt.date, every: str, of: int) -> dt.date:
     """The next payment day. "The 31st" means the last day of a shorter month."""
     if every == "week":
@@ -137,6 +146,9 @@ def short(s: str, n: int = 70) -> str:
 
 
 STREET = re.compile(r"\b(lane|road|street|avenue|drive|close|way|court|terrace|crescent|square|hill|park|house|floor|suite|unit|box|rd|st|ave|ln|blvd)\b[.,]?(\s|$)|\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\b\d{5}(-\d{4})?$|@|www\.|https?:|\+?\d[\d ()-]{7,}|\b(tel|fax|phone|email|ref|reference|account|page|date)\b\s*[:.\d]", re.I)
+
+
+def clocks_in(s: str) -> str: return next((t for c in CLOCK.finditer(s) if not DATES.search(c.group(0)) and (t := clock_of(c))), "")
 
 
 def subject_of(text: str, today: dt.date, us: bool) -> str:
@@ -164,6 +176,15 @@ def is_junk(sender: str, subject: str, text: str) -> bool:
     return bool(JUNK.search(text)) and bool(SELL.search(subject + " " + text))
 
 
+FEE = re.compile(r"(?i)\b(?:redeliver|re-delivery|on hold|suspend|locked|verify your|update your (?:address|payment|details)|unusual (?:activity|sign)|gift cards?|claim your|you(?:'ve| have) won|final notice|within \d+ hours)\b")
+ODD = re.compile(r"(?i)https?://[^\s/]*(?:\.(?:top|xyz|click|icu|buzz|cyou|shop|live|info|vip|sbs|rest|cfd)\b|-(?:redeliver|verify|secure|login|support|track)[\w-]*\.)|\bbit\.ly/|\btinyurl\.")
+
+
+def fishy(text: str) -> str:
+    """What gives a scam away, when there's no AI to ask. Only when it's plain: an odd link and a push to act."""
+    return "The link isn’t the company’s own, and it pushes you to act fast." if ODD.search(text) and FEE.search(text) else ""
+
+
 def selling(subject: str, text: str) -> str:
     """The line that gives an advert away."""
     s = next((s for s in sentences(text) if SELL.search(s) and not JUNK.search(s)), subject)
@@ -171,7 +192,7 @@ def selling(subject: str, text: str) -> str:
     return s if len(s) < 90 else s[:88].rsplit(" ", 1)[0] + "…"
 
 
-def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: str = "", us: bool = False, calendar: str = "desk") -> dict:
+def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: str = "", us: bool = False, calendar: str = "desk", gone: list | None = None, home=None) -> dict:
     """Propose what a letter asks for. Returns a tally of what was found."""
     subject = re.sub(r"^\s*(re|fwd?|fw):\s*", "", subject or "", flags=re.I).strip() or "Letter"
     seen, found, today = set(), defaultdict(int), now.date()
@@ -211,14 +232,19 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
             last = dates[1][2] if span else d
             if last < today or d > today + dt.timedelta(days=550):
                 found["past"] += last < today
+                if last < today and gone is not None and len(gone) < 8: gone.append({"kind": "event" if clocks_in(s) else "task", "app": "desk", "op": "create", "why": f"It says: {short(s, 120)}", "n": 1000 + len(gone), "needs": [], "flags": [],
+                    "fields": {"title": name_of(s, a, z) or short(subject), "start": f"{d} {clocks_in(s)}", "end": f"{last} {say.later(clocks_in(s))}"} if clocks_in(s) else {"title": name_of(s, a, z) or short(subject), "due": str(d), "notes": f"For: {subject}"}})
                 continue
             before = s[max(0, a - 45):z] if guess else s[max(0, a - 45):a]
             clocks = [c for c in CLOCK.finditer(s) if not DATES.search(c.group(0))]
             late = LAST.search(before) or (i == 0 and re.match(r"\s*(is the deadline|at the latest)", s[z:], re.I)) or (not clocks and not span and ENDS.search(s[max(0, a - 30):a]))
-            if late and cash and re.search(r"\b(due|pay|payable|bill|invoice|balance|amount|total|cost|charge)", s, re.I) and not re.search(r"\b(ends?|expires?)\s+(?:on\s+)?$", before, re.I) and not re.match(r"\s*(please\s+)?(send|bring|return)\b", s, re.I):
+            # "It's $38 a month. Your next payment is due January 15." The price is in the sentence beside it.
+            near = [x for x in said[max(0, at - 2):at] + said[at + 1:at + 2] if len(MONEY.findall(x)) == 1 and not DATES.search(x)] if not cash and PAYDAY.search(s) else []
+            if len(near) == 1: cash, late = MONEY.search(near[0]), True
+            if late and cash and re.search(r"\b(due|pay|payable|bill|invoice|balance|amount|total|cost|charge|renews?)", s, re.I) and not re.search(r"\b(ends?|expires?)\s+(?:on\s+)?$", before, re.I) and not re.match(r"\s*(please\s+)?(send|bring|return)\b", s, re.I):
                 if ("bill", d) not in seen:
                     seen.add(("bill", d))
-                    add("bill", {"title": READY.sub(lambda m: m.group(1)[:1].upper() + m.group(1)[1:], subject), "amount": float(cash.group(2).replace(",", "") + (cash.group(3) or "")), "currency": cash.group(1), "due": d.isoformat()}, f"It says: {short(s, 120)}{guess}", "bills")
+                    add("bill", {"title": READY.sub(lambda m: m.group(1)[:1].upper() + m.group(1)[1:], subject), "amount": float(cash.group(2).replace(",", "") + (cash.group(3) or "")), "currency": cash.group(1), "due": d.isoformat(), **({"every": e} if (e := often(cash)) else {})}, f"It says: {short(s, 120)}{guess}", "bills")
             elif late:
                 if ("task", d) not in seen:
                     seen.add(("task", d))
@@ -234,6 +260,10 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
                 start = times[0] if times else "00:00"
                 end = times[1] if len(times) > 1 and (times[1] > start or span) else f"{min(int(start[:2]) + 1, 23):02d}:{start[3:]}"
                 if not times: end = "23:59"
+                elif home and (zone := say.zone_of(s, start) or (say.zone_of(follow, start) if follow else "")) and not span:
+                    (new, start_), end = say.moved(str(d), start, zone, home), say.moved(str(d), end, zone, home)[1]
+                    guess += f" That’s {say.clock(start_)} where you are." if start_ != start else ""; d = last = dt.date.fromisoformat(new); start = start_
+                    if end < start: end = "23:59"
                 events.append(({"title": subject, "start": f"{d} {start}", "end": f"{last} {end}", **({} if times else {"allday": True})}, name_of(s, a, z),
                                f"It says: {short(s, 120)}{guess}" + ""))
         b = BRING.search(s)
@@ -264,15 +294,17 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
 READY = re.compile(r"^(?:your|my)\s+(?:latest\s+|new\s+)?([a-z].{2,}?\b(?:bill|invoice|statement))\b(?:\s+(?:is|for)\b.*)?$", re.I)  # "Your energy bill is ready"
 SMALL = ("no", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 
-def tell(found: dict, subject: str) -> str:
+def tell(found: dict, subject: str, past: list = ()) -> str:
     one = {"dates": "date", "bills": "bill", "deadlines": "to-do", "things to get": "thing to bring"}
     many = {**{k: k for k in one}, "deadlines": "to-dos", "things to get": "things to bring"}
     found = {**found, "deadlines": found.get("deadlines", 0) + found.get("requests", 0), "requests": 0}
     parts = [f"{SMALL[n] if n < len(SMALL) else n} {many[k] if n != 1 else one[k]}" for k in one for n in [found.get(k, 0)] if n]
     if found.get("already") and not parts:
         return "You already have everything in this."
-    out = f"I found {', '.join(parts[:-1]) + ' and ' if len(parts) > 1 else ''}{parts[-1]}." if parts else "I couldn't find a date, a bill or anything to do in this."
-    if found.get("past"): out += " I skipped dates that have passed."
+    if not parts and found.get("past"): return "The date in this has passed." if found["past"] == 1 else "The dates in this have passed."
+    if not parts: return "There’s nothing to add from this. I’ve kept it, so you can ask about it."
+    out = f"I found {', '.join(parts[:-1]) + ' and ' if len(parts) > 1 else ''}{parts[-1]}."
+    if found.get("past"): out += " I left out dates that have passed."
     if found.get("already"): out += " You already have the rest."
     return out
 
