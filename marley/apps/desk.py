@@ -1,16 +1,45 @@
 """Marley's own desk: tasks, events, notes, shopping, bills and birthdays. Works with nothing connected."""
 from __future__ import annotations
 
+import datetime as dt
+import re
+
 from ..journal import Journal
+from ..say import ALLOWED
 from ..world import CLEAN, App, Refused
 
 ALL = {"create": CLEAN, "update": CLEAN, "remove": CLEAN}
-SHAPE = {"task": {"title": "", "done": False, "due": "", "notes": ""},
+SHAPE = {"task": {"title": "", "done": False, "due": "", "time": "", "every": "", "notes": ""},
          "event": {"title": "", "start": "", "end": "", "place": "", "notes": "", "with": []},
          "note": {"title": "", "text": ""},
          "item": {"title": "", "got": False, "for": ""},
          "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False},
          "person": {"name": "", "birthday": "", "notes": ""}}
+
+
+
+def check(kind: str, fields: dict, whole: dict) -> None:
+    """Nothing half-formed gets onto the desk, whoever wrote it."""
+    def date(v, what="date"):
+        try: return dt.date.fromisoformat(v)
+        except (ValueError, TypeError): raise Refused(f"That isn't a real {what}.")
+    main = "name" if kind == "person" else "title"
+    if main in fields and not str(fields[main]).strip():
+        raise Refused("Give it a name first.")
+    if fields.get("due"): date(fields["due"])
+    if fields.get("time") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(fields["time"])):
+        raise Refused("That isn't a real time.")
+    if fields.get("every") and not ALLOWED.fullmatch(str(fields["every"])):
+        raise Refused("I can't repeat something that often.")
+    if kind == "bill" and "amount" in fields and not (isinstance(fields["amount"], (int, float)) and 0 <= fields["amount"] < 1e9):
+        raise Refused("The amount should be a number.")
+    if kind == "person" and fields.get("birthday"):
+        if not re.fullmatch(r"(\d{4}-)?\d\d-\d\d", str(fields["birthday"])): raise Refused("That isn't a real birthday.")
+        date(fields["birthday"] if len(fields["birthday"]) > 5 else "2028-" + fields["birthday"], "birthday")
+    if kind == "event" and ("start" in fields or "end" in fields):
+        try: a, b = (dt.datetime.strptime(whole[k], "%Y-%m-%d %H:%M") for k in ("start", "end"))
+        except (ValueError, TypeError): raise Refused("That isn't a real date and time.")
+        if b < a: raise Refused("It can't end before it starts.")
 
 
 class Desk(App):
@@ -28,7 +57,9 @@ class Desk(App):
         extra = set(fields) - set(SHAPE[kind])
         if extra:
             raise Refused(f"A {kind} has no {', '.join(sorted(extra))}. It has: {', '.join(SHAPE[kind])}")
-        return {**base, **fields}
+        out = {**base, **fields}
+        check(kind, fields, out)
+        return out
 
     def list(self, kind, **query):
         rows = [{"ref": self.ref(kind, n.rsplit("/", 1)[1]), **self.db.get(n)} for n in self.db.names(f"desk/{kind}/")]

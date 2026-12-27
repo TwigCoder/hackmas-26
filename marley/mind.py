@@ -127,7 +127,8 @@ class Mind:
             while True:
                 events = self.journal.events(after=self.journal.get("copied", 0))[:40]
                 if not events:
-                    return sent
+                    # Something may have landed on the desk while its history was being sent.
+                    return sent + self._snapshot()
                 docs = [d for e in events for d in self._event_docs(e)]
                 for i in range(0, len(docs), 50):
                     self.cloud.put(*docs[i:i + 50])
@@ -149,13 +150,14 @@ class Mind:
         turn, parts = 1 - last["turn"], [text[i:i + PART] for i in range(0, len(text), PART)]
         for n, part in enumerate(parts):
             self.cloud.put({"_id": f"snap-{self.chain}-{turn}-{n}", "kind": "snapshot", "chain": self.chain, "turn": turn, "mark": mark, "parts": len(parts),
-                            "at": int(time.time()), "part": part, "error": "snapshot", "signature": "snapshot"})
+                            "at": round(time.time(), 3), "part": part, "error": "snapshot", "signature": "snapshot"})
         self.journal.set("snap", {"turn": turn, "mark": mark})
         return len(parts)
 
     def restore(self) -> bool:
         """On a computer that has never seen this home: bring back the desk, then the history."""
         first = self.cloud.fetch([f"snap-{self.chain}-{t}-0" for t in (0, 1)])
+        # Newest first. The time is kept to the millisecond because both can be sent within a second.
         for d in sorted(first.values(), key=lambda d: -d["at"]):
             ids = [f"snap-{self.chain}-{int(d['turn'])}-{n}" for n in range(int(d["parts"]))]
             got = self.cloud.fetch(ids)

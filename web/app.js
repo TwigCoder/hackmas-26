@@ -44,7 +44,7 @@ let me = store.get('visitor');
 if (!me) { me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('visitor', me); }
 async function api(path, body) {
   const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Marley-Key': store.get('key') || '', 'X-Marley-Visitor': me, 'X-Marley-World': world, 'X-Marley-Lang': navigator.language || '', 'X-Marley-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || '' } })
-    .catch(() => { throw Error('Marley isn’t answering. He may be restarting; this page will catch up by itself.'); });
+    .catch(() => { throw Error('I can’t reach Marley right now. This page will reconnect by itself.'); });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(d.error || 'That didn’t work.');
   return d;
@@ -92,12 +92,70 @@ async function act(name, fn) {
 const bring = id => { look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
 const ask = (body, label) => act(label || 'ask', async () => {
   const p = await api('propose', body);
+  if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
   if (p.status === 'empty') toast(p.said || 'Nothing needs changing.');
-  else if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); toast(`Done. ${cap(words(p.results.length, 'change'))}, no need to ask.`, 'Undo', () => plan(p.results.map(r => r.link))); }
+  else if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); }
   else bring(p.id);
 });
 
-// ---- proposals
+// ---- what things are called, and what can be changed about them
+const LABEL = { event: 'Calendar', task: 'To-do', item: 'Shopping', bill: 'Bill', person: 'Birthday', note: 'Note', thread: 'Email', draft: 'Draft', letter: 'Email', email: 'Email' };
+const REPEATS = [['', 'Doesn’t repeat'], ['day', 'Every day'], ['weekday', 'Every weekday'], ['week', 'Every week'], ['2 weeks', 'Every 2 weeks'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']];
+const FIELDS = {
+  event: [['title', 'What'], ['date', 'Date', 'date'], ['from', 'Starts', 'time'], ['to', 'Ends', 'time'], ['place', 'Where'], ['notes', 'Notes', 'long']],
+  task: [['title', 'What'], ['due', 'Date', 'date'], ['time', 'Time', 'time'], ['every', 'Repeats', 'repeat'], ['notes', 'Notes', 'long']],
+  bill: [['title', 'What for'], ['amount', 'Amount', 'money'], ['due', 'Due', 'date'], ['every', 'Repeats', 'repeat']],
+  person: [['name', 'Name'], ['birthday', 'Birthday', 'birthday'], ['notes', 'Gift ideas', 'long']],
+  note: [['title', 'Title'], ['text', 'Note', 'long']],
+  item: [['title', 'What'], ['for', 'For']] };
+const NEW = { event: 'Add to calendar', task: 'Add a to-do', bill: 'Add a bill', person: 'Add a birthday', note: 'Add a note', item: 'Add to shopping list' };
+const cash = b => `${b.currency || ''}${Number(b.amount || 0).toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const clock = t => { const [h, m] = t.split(':').map(Number); return h === 12 && !m ? 'noon' : `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
+const longDay = iso => { const d = dayName(iso); return /^(Today|Tomorrow|Overdue)$/.test(d) ? d : new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== String(now().getFullYear()) && (new Date(iso.slice(0, 10)) - now()) / 864e5 > 200 ? { year: 'numeric' } : {}) }); };
+const often = e => e ? (REPEATS.find(r => r[0] === e) || [0, `Every ${e}`])[1].toLowerCase() : '';
+const monthDay = b => new Date(`2028-${b.slice(-5)}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'long' });
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString([], { month: 'long' }));
+const dayPick = (v, name) => el('select', { 'aria-label': `${name}, day` }, el('option', { value: '' }, 'Day'), Array.from({ length: 31 }, (_, i) => { const d = String(i + 1).padStart(2, '0'); return el('option', { value: d, selected: v === d }, String(i + 1)); }));
+const monthPick = (v, name) => el('select', { 'aria-label': `${name}, month` }, el('option', { value: '' }, 'Month'), MONTHS.map((m, i) => { const d = String(i + 1).padStart(2, '0'); return el('option', { value: d, selected: v === d }, m); }));
+
+/* One set of fields per kind of thing, used to add, to edit, and to correct a suggestion. */
+function fieldset(kind, v = {}, only) {
+  const got = kind === 'event' ? { ...v, date: (v.start || '').slice(0, 10), from: (v.start || '').slice(11), to: (v.end || '').slice(11) } : v, inputs = {};
+  const rows = FIELDS[kind].map(([f, label, type]) => {
+    const id = `f-${kind}-${f}-${Math.random().toString(36).slice(2, 6)}`; let i;
+    if (type === 'long') { i = el('textarea', { id, rows: '3' }); i.value = got[f] || ''; }
+    else if (type === 'repeat') { const known = REPEATS.some(r => r[0] === (got[f] || '')); i = el('select', { id }, [...REPEATS, ...(known ? [] : [[got[f], `Every ${got[f]}`]])].map(([x, t]) => el('option', { value: x, selected: x === (got[f] || '') }, t))); }
+    else if (type === 'birthday') { const [m, d] = (got[f] || '').slice(-5).split('-'); const a = dayPick(d, label), b = monthPick(m, label); a.id = id; inputs[f] = { get value() { return a.value && b.value ? `${b.value}-${a.value}` : a.value || b.value ? 'half' : ''; }, focus: () => a.focus() }; return el('div', { class: 'f' }, el('label', { for: id }, label), el('div', { class: 'pair' }, S.you.us ? [b, a] : [a, b])); }
+    else { i = el('input', { id, type: type === 'date' || type === 'time' ? type : 'text', inputmode: type === 'money' ? 'decimal' : null, autocomplete: 'off', maxlength: '200' }); i.value = type === 'money' ? (got[f] ? Number(got[f]).toFixed(2) : '') : got[f] || ''; }
+    inputs[f] = i; return el('div', { class: 'f' + (type === 'long' || f === 'title' || f === 'name' ? ' wide' : '') }, el('label', { for: id }, label), i);
+  });
+  const read = () => {
+    const out = {}, val = f => inputs[f].value.trim(), main = kind === 'person' ? 'name' : 'title', bad = (f, t) => { inputs[f].focus(); throw Error(t); };
+    if (!val(main)) bad(main, 'Give it a name first.');
+    for (const [f, , type] of FIELDS[kind]) { let x = val(f); if (type === 'money') { x = Number(x.replace(/[^\d.]/g, '')); if (!inputs[f].value.trim() || Number.isNaN(x)) bad(f, 'How much is it?'); } if (type === 'birthday' && x === 'half') bad(f, 'Choose both the day and the month.'); out[f] = x; }
+    if (kind === 'bill') out.currency = v.currency || (S.you.us ? '$' : '£');
+    if (kind === 'person' && !out.birthday) bad('birthday', 'Choose the day and the month.');
+    if (kind === 'task' && out.time && !out.due) out.due = dayOf(now());
+    if (kind === 'event') { if (!out.date) bad('date', 'Which day is it?'); const from = out.from || '09:00', h = Number(from.slice(0, 2)), last = (v.end || '').slice(0, 10) > (v.start || '').slice(0, 10) && out.date === (v.start || '').slice(0, 10) ? v.end.slice(0, 10) : out.date, to = out.to || (h < 23 ? `${String(h + 1).padStart(2, '0')}${from.slice(2)}` : '23:59'); if (last === out.date && to < from) bad('to', 'It can’t end before it starts.'); out.start = `${out.date} ${from}`; out.end = `${last} ${to}`; delete out.date; delete out.from; delete out.to; }
+    return out;
+  };
+  return { rows, read };
+}
+const changed = (kind, before, after) => Object.fromEntries(Object.entries(after).filter(([f, x]) => x !== (before[f] ?? (typeof x === 'number' ? 0 : ''))));
+
+function thing(kind, row) {
+  const d = $('thing'), form = fieldset(kind, row || {}),  wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
+  const save = async e => { e.preventDefault(); fail(''); try {
+    const v = form.read(); if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
+    d.close(); await refresh(); toast(row ? 'Saved.' : 'Added.'); } catch (x) { fail(x.message); } };
+  const drop = async () => { try { const r = await api('do', { op: 'remove', target: row.ref, fields: {} }); d.close(); await refresh(); toast('Deleted.', 'Undo', () => act('undo', () => api('undo', { ids: [r.link] }))); } catch (x) { fail(x.message); } };
+  d.replaceChildren(el('form', { onsubmit: save, novalidate: true }, el('h2', { id: 'thingHead' }, row ? `Edit ${{ event: 'event', task: 'to-do', bill: 'bill', person: 'birthday', note: 'note', item: 'item' }[kind]}` : NEW[kind]), el('div', { class: 'fields' }, form.rows), wrong,
+    el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel'), kind === 'bill' && row ? el('button', { class: 'act', type: 'button', onclick: () => { d.close(); write('cancel', row.title); } }, 'Write to cancel it') : '', row ? el('button', { class: 'act red', type: 'button', onclick: drop }, 'Delete') : '')));
+  d.firstChild.oninput = () => fail('');
+  d.onclick = e => { if (e.target === d) d.close(); }; d.showModal(); const f = d.querySelector('input,textarea'); if (f && !row) f.focus();
+}
+
+// ---- suggestions
 const made = p => new Set(Object.keys(p.past && p.past.made || {}).map(Number));
 const left = p => p.changes.filter(c => !made(p).has(c.n));
 const needs = (all, start) => { const out = new Set(), todo = [...start]; while (todo.length) { const n = todo.pop(); if (!out.has(n)) { out.add(n); todo.push(...all[n].needs); } } return out; };
@@ -112,65 +170,56 @@ function pick(p) {
   return set;
 }
 const waiting = () => S.proposals.filter(p => ['waiting', 'partly', 'question'].includes(p.status) && (p.status === 'question' || left(p).length)).reverse();
-const VERB = { create: 'New', update: 'Change', remove: 'Delete' }, KIND = { item: 'shopping item', thread: 'email', person: 'birthday' };
-const cash = b => `${b.currency || ''}${Number(b.amount || 0).toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-function named(p, text) { for (const c of p.changes) if (c.ref.includes('~')) text = text.split(c.ref).join(`“${c.fields.title || c.fields.path || 'the new one'}”`); return text; }
-function diff(p, c) {
-  const out = [];
+const mine = c => ['desk', 'calendar'].includes(c.app) && FIELDS[c.kind];
+function details(p, c) {
+  const f = c.after || c.fields, out = [], add = (...x) => out.push(el('div', {}, ...x));
+  if (c.kind === 'thread') return out;
   if (c.op === 'remove') return out;
-  for (const [f, v] of Object.entries(c.fields)) {
-    const was = c.before && c.before[f];
-    if (c.app === 'files') { if (f === 'content' && !String(v).startsWith('base64:') && c.op === 'create') out.push(el('div', {}, String(v).slice(0, 400))); continue; }
-    if (c.kind === 'thread') continue;
-    if (c.kind === 'bill') { if (f === 'amount') out.push(el('div', {}, `${cash(c.fields)}${c.fields.every ? ` every ${c.fields.every}` : ''}${c.fields.due ? `, next due ${inText(c.fields.due)}` : ''}`)); continue; }
-    if (c.kind === 'item') { if (f === 'for' && v) out.push(el('div', {}, `For ${v}`)); continue; }
-    if (c.kind === 'person') { if (f === 'birthday') out.push(el('div', {}, new Date(`${v.length === 5 ? '2028-' + v : v}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'long', ...(v.length === 5 ? {} : { year: 'numeric' }) }))); continue; }
-    if (c.op === 'create' && (['title', 'path', 'issue', 'priority', 'with', 'tool'].includes(f) || v === '' || v == null)) continue;
-    if (Array.isArray(v)) {
-      const gone = (was || []).filter(x => !v.includes(x)), add = v.filter(x => !(was || []).includes(x));
-      if (gone.length || add.length) out.push(el('div', {}, gone.map(x => [el('del', {}, x), ' ']), add.map(x => [el('ins', {}, x), ' '])));
-    } else if (c.kind === 'event') { if (f === 'start') out.push(el('div', {}, `${dayName(v)}, ${v.slice(11)} to ${c.fields.end.slice(11)}`)); }
-    else if (f === 'due') out.push(el('div', {}, `Due ${inText(v)}`));
-    else if (f === 'channel') out.push(el('div', {}, `To #${v}`));
-    else if (c.op === 'create') out.push(el('div', {}, named(p, String(typeof v === 'object' ? JSON.stringify(v) : v))));
-    else out.push(el('div', {}, was !== '' && was != null ? [el('del', {}, String(was)), ' '] : '', el('ins', {}, named(p, String(v)))));
+  if (mine(c)) {
+    if (c.kind === 'event') { const same = f.start.slice(0, 10) === f.end.slice(0, 10); add(same ? `${longDay(f.start)}, ${clock(f.start.slice(11))} to ${clock(f.end.slice(11))}` : `${longDay(f.start)} to ${longDay(f.end)}`, f.place ? `, ${f.place}` : ''); }
+    else if (c.kind === 'task') { const t = [f.due && (longDay(f.due) === 'Overdue' ? 'Overdue' : f.every ? `Starts ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}` : `Due ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}`), f.time && `at ${clock(f.time)}`].filter(Boolean).join(' '), e = often(f.every); if (t || e) add([t, e].filter(Boolean).join(', ')); if (f.notes && !/^For: /.test(f.notes)) add(f.notes); }
+    else if (c.kind === 'bill') add([cash(f), often(f.every), f.due && `due ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}`].filter(Boolean).join(', '));
+    else if (c.kind === 'item') { if (f.for && f.for !== p.goal) add(`For ${f.for}`); }
+    else if (c.kind === 'person') { if (f.birthday) add(monthDay(f.birthday)); }
+    else if (c.kind === 'note' && f.text !== f.title) out.push(el('div', { class: 'pre' }, f.text));
+    return out;
+  }
+  for (const [k, v] of Object.entries(c.fields)) {
+    const was = c.before && c.before[k];
+    if (c.app === 'files') { if (k === 'content' && !String(v).startsWith('base64:') && c.op === 'create') add(String(v).slice(0, 400)); continue; }
+    if (c.op === 'create' && (['title', 'path', 'issue', 'priority', 'tool'].includes(k) || v === '' || v == null)) continue;
+    if (Array.isArray(v)) { const gone = (was || []).filter(x => !v.includes(x)), more = v.filter(x => !(was || []).includes(x)); if (gone.length || more.length) add(gone.map(x => [el('del', {}, x), ' ']), more.map(x => [el('ins', {}, x), ' '])); }
+    else if (c.op === 'create') add(String(typeof v === 'object' ? JSON.stringify(v) : v)); else add(was !== '' && was != null ? [el('del', {}, String(was)), ' '] : '', el('ins', {}, String(v)));
   }
   return out;
 }
-const headline = (p, c) => {
-  const f = c.after || c.before || {}, what = (c.before && c.before.title) || f.title || f.name || f.path || f.tool || (c.kind === 'comment' ? 'on “' + title(p, f.issue) + '”' : '');
-  if (c.kind === 'thread') return [c.fields.inbox === false ? 'Archive ' : 'File ', el('b', {}, what)];
-  return [`${VERB[c.op]} ${KIND[c.kind] || c.kind}`, what && ' ', what && el('b', {}, what)];
-};
-function title(p, ref) { const c = p.changes.find(x => x.ref === ref); if (c) return (c.before || c.after || {}).title || ref; const g = W && W.github && W.github.find(i => i.ref === ref); return g ? g.title : ref; }
-const canEdit = c => c.op !== 'remove' && c.app !== 'files' && Object.entries(c.fields).some(([f, v]) => typeof v === 'string' && !['path', 'issue', 'tool', 'state', 'start', 'end', 'due', 'channel', 'team'].includes(f));
+const nameOf = c => { const f = c.after || c.before || {}; return (c.before && (c.before.title || c.before.name)) || f.title || f.name || f.path || f.tool || c.text; };
+const reason = c => { const q = /^It says: ([\s\S]+)$/.exec(c.why || ''); if (!q) return /^(You |So I can)/.test(c.why || '') ? '' : c.why || ''; const m = /^(.*?)((?:\. | (?=I took |No time )).*)?$/s.exec(q[1]) || [0, q[1], '']; return [`“${m[1].trim()}”`, m[2] ? m[2].replace(/^\. /, ' ') : '']; };
 function editor(p, c) {
-  const inputs = Object.entries(c.fields).filter(([f, v]) => typeof v === 'string' && !['path', 'issue', 'tool', 'state', 'start', 'end', 'due', 'channel', 'team'].includes(f)).map(([f, v]) => {
-    const id = `e-${f}`, i = f === 'title' ? el('input', { id, type: 'text', 'data-name': f }) : el('textarea', { id, 'data-name': f }); i.value = v;
-    return [el('label', { for: id }, cap(f)), i];
-  });
-  const form = el('form', { class: 'edit', onsubmit: e => { e.preventDefault(); const fields = {}; form.querySelectorAll('[data-name]').forEach(i => { if (i.value !== c.fields[i.dataset.name]) fields[i.dataset.name] = i.value; });
-    if (!Object.keys(fields).length) { editing = null; return draw(); }
-    act('edit', async () => { await api('edit', { id: p.id, n: c.n, fields }); editing = null; }); } },
-  inputs, el('div', { style: 'display:flex;gap:12px' }, el('button', { class: 'btn small main' }, 'Save'), el('button', { class: 'btn small', type: 'button', onclick: () => { editing = null; draw(); } }, 'Cancel')));
+  const wrong = el('p', { class: 'flag', role: 'alert', hidden: true }), done = () => { editing = null; draw(); }; let read, rows;
+  if (mine(c)) { const f = fieldset(c.kind, c.after || c.fields); rows = f.rows; read = () => changed(c.kind, c.after || c.fields, f.read()); }
+  else { const boxes = Object.entries(c.fields).filter(([f, v]) => typeof v === 'string' && !['path', 'issue', 'tool', 'state', 'channel', 'team'].includes(f)).map(([f, v]) => { const i = f === 'title' ? el('input', { type: 'text', 'aria-label': cap(f) }) : el('textarea', { 'aria-label': cap(f) }); i.value = v; return [f, i]; }); rows = boxes.map(([f, i]) => el('div', { class: 'f wide' }, el('label', {}, cap(f)), i)); read = () => Object.fromEntries(boxes.filter(([f, i]) => i.value !== c.fields[f]).map(([f, i]) => [f, i.value])); }
+  const form = el('form', { class: 'edit', novalidate: true, onsubmit: async e => { e.preventDefault(); try { const fields = read(); delete fields.currency; if (!Object.keys(fields).length) return done(); await api('edit', { id: p.id, n: c.n, fields }); editing = null; await refresh(); } catch (x) { wrong.textContent = x.message; wrong.hidden = false; } } },
+    el('div', { class: 'fields' }, rows), wrong, el('div', { class: 'go' }, el('button', { class: 'btn small main' }, 'Save'), el('button', { class: 'btn small', type: 'button', onclick: done }, 'Cancel')));
   setTimeout(() => { const f = form.querySelector('input,textarea'); if (f) f.focus(); });
   return form;
 }
-function change(p, c, set) {
-  const id = `${p.id}-${c.n}`, r = (p.results || []).find(x => x.n === c.n), stop = c.flags.some(f => f.stop), on = set.has(c.n), isEdit = editing === id, d = diff(p, c), long = d.reduce((n, x) => n + x.textContent.length, 0) > 130;
+const canEdit = c => c.op !== 'remove' && c.app !== 'files' && c.kind !== 'thread' && (mine(c) || Object.values(c.fields).some(v => typeof v === 'string'));
+function change(p, c, set, prev) {
+  const id = `${p.id}-${c.n}`, r = (p.results || []).find(x => x.n === c.n), stop = c.flags.some(f => f.stop), on = set.has(c.n), isEdit = editing === id, d = details(p, c), long = d.reduce((n, x) => n + x.textContent.length, 0) > 130;
   return el('div', { class: 'row' + (on ? '' : ' off') },
     el('input', { type: 'checkbox', id, 'data-f': 'tick', checked: on, disabled: stop || !!busy, onchange: e => {
       const before = new Set(set);
       if (e.target.checked) needs(p.changes, [c.n]).forEach(n => { if (!made(p).has(n)) set.add(n); }); else needing(p.changes, c.n).forEach(n => set.delete(n));
-      const also = Math.abs(set.size - before.size) - 1; if (also > 0) toast(e.target.checked ? `Also ticked ${words(also, 'change')} it depends on.` : `Also unticked ${words(also, 'change')} that depended on it.`);
+      const also = Math.abs(set.size - before.size) - 1; if (also > 0) toast(e.target.checked ? `That needs ${words(also, 'other thing')}, so I ticked ${also === 1 ? 'it' : 'them'} too.` : `I unticked ${words(also, 'thing')} that went with it.`);
       draw();
     } }),
-    el('span', { class: 'app' }, c.title),
-    el('div', { class: 'body' + (full.has(id) ? ' full' : '') }, el('label', { for: id, style: 'cursor:pointer' }, headline(p, c)), c.edited ? el('span', { class: 'good' }, ' Edited') : '',
-      isEdit ? editor(p, c) : d.length ? el('div', { class: 'diff' }, d) : '', c.why && !isEdit && (p.changes[p.changes.indexOf(c) - 1] || {}).why !== c.why && !/^You (asked|told)/.test(c.why) ? el('div', { class: 'why' }, c.why) : '',
+    el('span', { class: 'app' }, c.kind === 'item' && (p.given || p.recipe === 'post') ? 'To bring' : LABEL[c.kind] || c.title),
+    el('div', { class: 'body' + (full.has(id) ? ' full' : '') }, el('label', { for: id }, c.op === 'remove' ? 'Delete ' : c.kind === 'thread' ? (c.fields.inbox === false ? 'Archive ' : 'File ') : c.op === 'update' ? 'Change ' : '', el('b', {}, nameOf(c))),
+      isEdit ? editor(p, c) : d.length ? el('div', { class: 'diff' }, d) : '', c.why && !isEdit && (prev || {}).why !== c.why && reason(c) ? el('div', { class: 'why' }, reason(c)) : '',
       c.flags.filter(f => f.kind !== 'many').map(f => el('div', { class: 'flag' }, f.text)), r && r.status !== 'done' ? el('div', { class: 'flag' }, r.error) : ''),
-    el('div', { style: 'display:flex;gap:14px' }, long && !isEdit ? el('button', { class: 'act', type: 'button', onclick: () => { full.has(id) ? full.delete(id) : full.add(id); draw(); } }, full.has(id) ? 'Less' : 'More') : '',
-      canEdit(c) && !isEdit ? el('button', { class: 'act', type: 'button', 'aria-label': `Edit wording: ${c.text}`, onclick: () => { editing = id; draw(); } }, 'Edit') : ''));
+    el('div', { class: 'side' }, long && !isEdit ? el('button', { class: 'act', type: 'button', onclick: () => { full.has(id) ? full.delete(id) : full.add(id); draw(); } }, full.has(id) ? 'Less' : 'More') : '',
+      canEdit(c) && !isEdit ? el('button', { class: 'act', type: 'button', 'aria-label': `Edit ${nameOf(c)}`, onclick: () => { editing = id; draw(); } }, 'Edit') : ''));
 }
 function lanes(r) {
   if (!r || !r.timelines.length) return '';
@@ -179,38 +228,37 @@ function lanes(r) {
 }
 function card(p) {
   if (p.status === 'question') {
-    const send = a => act('answer', () => api('answer', { id: p.id, answer: a }));
-    const own = el('input', { type: 'text', 'aria-label': 'Your own answer', placeholder: 'Or say something else' });
+    const send = a => act('answer', () => api('answer', { id: p.id, answer: a })), own = el('input', { type: 'text', 'aria-label': 'Your answer', placeholder: 'Or type an answer' });
     return el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, p.question.text), el('p', {}, `About: ${p.goal.split('\n')[0]}`)),
       el('form', { class: 'feet answer', onsubmit: e => { e.preventDefault(); if (own.value.trim()) send(own.value.trim()); } }, p.question.options.map(o => el('button', { class: 'btn', type: 'button', onclick: () => send(o) }, o)), own));
   }
-  const set = pick(p), rest = left(p), n = [...set].filter(x => rest.some(c => c.n === x)).length, did = made(p).size, out = rest.length - n;
-  const flagged = rest.filter(c => c.flags.some(f => !f.soft)).length, many = rest.some(c => c.flags.some(f => f.kind === 'many'));
-  const text = did ? `Marley did ${word(did)} of these himself. The rest ${rest.length === 1 ? 'needs' : 'need'} you.` : p.said || `${cap(words(p.changes.length, 'change'))} across ${words(new Set(p.changes.map(c => c.app)).size, 'app')}. Nothing has happened yet.`;
+  const order = ['event', 'bill', 'task', 'item'], set = pick(p), rest = p.given ? left(p).slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.n - b.n) : left(p), chosen = rest.filter(c => set.has(c.n)), n = chosen.length, did = made(p).size, out = rest.length - n, all = n === rest.length;
+  const flagged = rest.some(c => c.flags.some(f => !f.soft)), many = rest.some(c => c.flags.some(f => f.kind === 'many')), verb = chosen.every(c => c.op === 'create') ? 'Add' : 'Approve';
+  const text = did ? `I did ${words(did, 'thing')} automatically. ${rest.length === 1 ? 'This one needs' : 'These need'} your OK.` : p.said || '';
   const go = () => act('commit', async () => {
-    const d = await api('commit', { id: p.id, chosen: [...set].filter(x => rest.some(c => c.n === x)), seal: p.seal }), ok = d.results.filter(r => r.status === 'done' && r.by === 'you'), bad = d.results.filter(r => r.status !== 'done');
+    const d = await api('commit', { id: p.id, chosen: chosen.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done' && r.by === 'you'), bad = d.results.filter(r => r.status !== 'done');
     fresh = new Set(ok.map(r => r.link)); open.set(p.id, true); picks.delete(p.id); look = () => $('done').scrollIntoView({ block: 'start' });
-    if (bad.length) trouble(`${cap(words(ok.length, 'change'))} made. ${cap(words(bad.length, 'other'))} didn’t happen; the reasons are below.`);
-    else toast(`${cap(words(ok.length, 'change'))} made.`, 'Undo', () => plan(ok.map(r => r.link)));
+    if (bad.length) trouble(`${cap(words(bad.length, 'thing'))} didn’t work. The ${bad.length === 1 ? 'reason is' : 'reasons are'} below.`);
+    else toast(verb === 'Add' ? `Added ${words(ok.length, 'thing')}.` : `Done.`, 'Undo', () => plan(ok.map(r => r.link)));
   });
-  const recipe = p.recipe && !S.routines.some(r => r.recipe === p.recipe);
-  return el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, p.goal), el('p', {}, text), many ? el('p', { class: 'flag' }, `That’s ${p.changes.length} changes at once, so have a look down the list first.`) : ''), lanes(p.race),
-    el('div', { class: 'rows' }, rest.map(c => change(p, c, set))),
-    el('div', { class: 'feet' }, el('button', { class: 'btn main', 'data-f': 'go', type: 'button', disabled: !n || !!busy || S.stopped, onclick: go }, busy === 'commit' ? 'Working' : n === rest.length && n > 1 ? `Do all ${n}` : n ? `Do ${n === 1 ? 'it' : `these ${n}`}` : 'Tick what you want'),
-      el('button', { class: 'btn', 'data-f': 'no', type: 'button', disabled: !!busy, onclick: () => act('dismiss', async () => { await api('dismiss', { id: p.id }); toast(did ? 'The rest was dropped.' : 'Dropped. Nothing happened.'); }) }, 'Not now'),
-      out ? el('p', {}, flagged ? `${cap(word(out))} left out for you to decide.` : `${cap(word(out))} left out.`) : '',
-      recipe ? el('button', { class: 'act end', type: 'button', onclick: () => act('routine', async () => { await api('routines', { name: p.goal, recipe: p.recipe, when: { at: '08:00' } }); toast('Marley will rehearse this every morning at 8.'); }) }, 'Do this every morning') : ''));
+  const recipe = p.recipe && ['post', 'day'].includes(p.recipe) && !S.routines.some(r => r.recipe === p.recipe);
+  return el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, p.goal), text ? el('p', {}, text) : '', many ? el('p', {}, `There are ${p.changes.length} here, so look down the list before you agree.`) : ''), lanes(p.race),
+    el('div', { class: 'rows' }, rest.map((c, i) => change(p, c, set, rest[i - 1]))),
+    el('div', { class: 'feet' }, el('button', { class: 'btn main', 'data-f': 'go', type: 'button', disabled: !n || !!busy || S.stopped, onclick: go }, busy === 'commit' ? 'Working' : !n ? 'Nothing ticked' : n === 1 ? (rest.length === 1 ? `${verb} it` : `${verb} 1`) : all ? `${verb} all ${n}` : `${verb} ${n}`),
+      el('button', { class: 'btn', 'data-f': 'no', type: 'button', disabled: !!busy, onclick: () => act('dismiss', async () => { await api('dismiss', { id: p.id }); toast('Dismissed.'); }) }, 'Dismiss'),
+      out && flagged ? el('p', {}, 'I left some unticked for you to decide.') : '',
+      recipe ? el('button', { class: 'act end', type: 'button', onclick: () => act('routine', async () => { await api('routines', { name: p.goal, recipe: p.recipe, when: { at: '08:00' } }); toast('I’ll get this ready for you every morning at 8am.'); }) }, 'Do this every morning') : ''));
 }
 function drawNeeds() {
   const rows = waiting().map(p => [p.id, [p, [...pick(p)], editing && editing.startsWith(p.id) ? editing : '', [...full].filter(f => f.startsWith(p.id)), busy, S.stopped, S.routines.length], () => card(p)]);
-  for (const l of S.links.filter(l => l.status === 'unsure')) rows.push([l.id, l, () => el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, 'This may or may not have been sent'), el('p', {}, `${l.text}. Marley was interrupted while sending it and won’t risk sending it twice. Check ${l.app} to be sure.`)))]);
-  for (const t of S.trust.filter(t => t.offer)) rows.push(['offer-' + t.key, [t.key, busy], () => el('article', { class: 'card' }, el('div', { class: 'ring open' }),
-    el('div', { class: 'top' }, el('h2', {}, `Shall I just ${t.label.toLowerCase()} in ${t.title}?`), el('p', {}, 'You’ve agreed five times running and never taken one back. You can still undo any of them.')),
-    el('div', { class: 'feet' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('trust', async () => { await api('trust', { key: t.key, mode: 'do' }); toast('He won’t ask about those any more.'); }) }, 'Yes, go ahead'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => act('trust', () => api('trust', { key: t.key, mode: 'later' })) }, 'Keep asking me')))]);
+  for (const l of S.links.filter(l => l.status === 'unsure')) rows.push([l.id, l, () => el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, 'This may or may not have been sent'), el('p', {}, `“${l.what}” was interrupted while it was being sent. I won’t risk sending it twice, so please check.`)))]);
+  if (tourAt() == null) for (const t of S.trust.filter(t => t.offer)) rows.push(['offer-' + t.key, [t.key, busy], () => el('article', { class: 'card' }, el('div', { class: 'ring open' }),
+    el('div', { class: 'top' }, el('h2', {}, `Should I ${t.label.charAt(0).toLowerCase() + t.label.slice(1)} without asking?`), el('p', {}, 'You’ve said yes five times in a row. You’d still see everything, and could still undo it.')),
+    el('div', { class: 'feet' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('trust', async () => { await api('trust', { key: t.key, mode: 'do' }); toast('I’ll do those automatically from now on. You can change this in Settings.'); }) }, 'Yes, go ahead'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => act('trust', () => api('trust', { key: t.key, mode: 'later' })) }, 'No, keep asking')))]);
   keyed($('needs'), rows);
 }
 
-// ---- the chain
+// ---- history
 const cutStates = ['undone', 'rewound', 'failed'];
 const canUndo = l => l.status === 'done' && l.undo !== 'permanent';
 function runs() {
@@ -218,49 +266,47 @@ function runs() {
   for (const l of S.links) { const g = out.find(r => r.id === l.run && l.run !== 'you') || (l.run === 'you' && out[out.length - 1] && out[out.length - 1].id === 'you' ? out[out.length - 1] : null); g ? g.links.push(l) : out.push({ id: l.run, links: [l] }); }
   return out.sort((a, b) => b.links[b.links.length - 1].seq - a.links[a.links.length - 1].seq);
 }
+const did = l => l.op === 'create' ? '' : l.op === 'remove' ? 'Deleted ' : l.kind === 'thread' ? 'Archived ' : { done: 'Ticked off ', got: 'Bought ', paid: 'Paid ', moved: 'Ticked off ' }[l.how] || 'Changed ';
 function linkRow(l, falls, i) {
-  const m = /^(Create|Change|Remove|Edit|Delete) (?:the )?(\S+) ?(.*)$/s.exec(l.text), app = (S.apps.find(a => a.name === l.app) || { title: l.app }).title;
-  const what = l.text.replace(app + ' ', '').replace(/^Create /, 'New '), gone = cutStates.includes(l.status), permanent = l.undo === 'permanent' && l.status === 'done';
-  const kept = l.kept && Object.keys(l.kept).length ? `Kept someone else’s change to the ${Object.keys(l.kept).join(' and ')}` : '';
-  const text = l.url ? el('a', { href: l.url, target: '_blank', rel: 'noreferrer', style: 'color:inherit' }, what) : what;
+  const app = (S.apps.find(a => a.name === l.app) || { title: l.app }).title, gone = cutStates.includes(l.status), permanent = l.undo === 'permanent' && l.status === 'done';
+  const kept = l.kept && Object.keys(l.kept).length ? 'Kept the change someone else made' : '', what = [did(l), l.what], text = l.url ? el('a', { href: l.url, target: '_blank', rel: 'noreferrer', style: 'color:inherit' }, what) : what;
   return el('div', { class: 'link' + (gone ? ' gone' : '') + (falls ? ' falls' : '') + (fresh.has(l.id) ? ' fresh' : ''), style: `--i:${i}` }, el('div', { class: 'ring' + (falls ? ' fall' : gone ? ' cut' : permanent ? ' fixed' : '') }),
-    el('span', { class: 'app' }, app), el('div', { class: 'body' }, el('b', { style: gone ? '' : 'font-weight:400' }, m ? text : l.text), kept ? el('div', { class: 'good' }, kept) : '', l.reason && l.status === 'undone' && S.regrets.some(r => r.link === l.id) ? el('div', { style: 'color:var(--soft)' }, `Because: ${l.reason}`) : '', l.error ? el('div', { class: 'flag' }, l.error) : ''),
-    el('div', { class: 'side' }, canUndo(l) ? el('button', { class: 'act', 'data-f': l.id, type: 'button', disabled: !!busy, 'aria-label': 'Undo: ' + l.text, onclick: () => plan([l.id]) }, 'Undo') : el('span', { class: 'state' }, permanent ? 'Permanent' : { undone: 'Undone', rewound: 'Rewound', failed: 'Failed', unsure: 'Unsure', undoing: 'Undoing', intended: 'Started' }[l.status])));
+    el('span', { class: 'app' }, LABEL[l.kind] || app), el('div', { class: 'body' }, el('b', { style: gone ? '' : 'font-weight:400' }, text), kept ? el('div', { class: 'good' }, kept) : '', l.reason && l.status === 'undone' ? el('div', { class: 'why' }, l.reason) : '', l.error ? el('div', { class: 'flag' }, l.error) : ''),
+    el('div', { class: 'side' }, canUndo(l) ? el('button', { class: 'act', 'data-f': l.id, type: 'button', disabled: !!busy, 'aria-label': `Undo ${l.what}`, onclick: () => plan([l.id]) }, 'Undo') : el('span', { class: 'state' }, permanent ? 'Can’t be undone' : { undone: 'Undone', rewound: 'Undone', failed: 'Failed', unsure: 'Not sure', undoing: 'Undoing', intended: 'Started' }[l.status])));
 }
 function runBlock(g, first) {
   const all = g.links, isOpen = open.has(g.id + all[0].id) ? open.get(g.id + all[0].id) : open.get(g.id) || first || all.length === 1 || (undoing && undoing.plan.links.some(x => all.some(l => l.id === x.id)));
-  const falls = new Set(undoing ? undoing.plan.links.map(l => l.id) : []), liveOnes = all.filter(canUndo), last = all[all.length - 1];
-  const later = S.links.filter(l => l.seq >= all[0].seq && canUndo(l)), who = g.id === 'you' ? 'You' : all.every(l => l.by === 'marley') ? 'Marley, on his own' : all.some(l => l.by === 'marley') ? 'You and Marley' : 'You agreed';
-  const undone = all.filter(l => l.status === 'undone').length;
-  return el('div', { class: 'run' }, el('div', { class: 'runhead' }, el('h3', {}, all[0].goal || 'Untitled'), el('span', { class: 'who' }, `${who}, ${ago(last.at)}`),
-    el('div', { class: 'acts' }, liveOnes.length > 1 ? el('button', { class: 'act', 'data-f': 'all', type: 'button', disabled: !!busy, onclick: () => plan(liveOnes.map(l => l.id)) }, 'Undo all') : '',
-      later.length > liveOnes.length && liveOnes.length ? el('button', { class: 'act', 'data-f': 'back', type: 'button', disabled: !!busy, onclick: () => plan(later.map(l => l.id), `Put everything back to before “${all[0].goal}”?`) }, 'Go back to before this') : '')),
-  isOpen ? all.map((l, i) => [linkRow(l, falls.has(l.id), i), undoing && undoing.at === l.id ? undoing.box : '']) : el('button', { class: 'fold', type: 'button', 'aria-expanded': 'false', onclick: () => { open.set(g.id + all[0].id, true); draw(); } }, el('div', { class: 'ring' }), `${cap(words(all.length, 'change'))}${undone ? `, ${word(undone)} undone` : ''}. `, el('span', { class: 'act' }, 'Show them')));
+  const falls = new Set(undoing ? undoing.plan.links.map(l => l.id) : []), live = all.filter(canUndo), last = all[all.length - 1], undone = all.filter(l => l.status === 'undone').length;
+  const later = S.links.filter(l => l.seq >= all[0].seq && canUndo(l)), who = g.id === 'you' || told0(all[0]) ? '' : all.every(l => l.by === 'marley') ? 'Automatic, ' : 'You approved this ';
+  return el('div', { class: 'run' }, el('div', { class: 'runhead' }, el('h3', {}, all[0].goal || 'Untitled'), el('span', { class: 'who' }, cap(`${who}${ago(last.at)}`)),
+    el('div', { class: 'acts' }, live.length > 1 ? el('button', { class: 'act', 'data-f': 'all', type: 'button', disabled: !!busy, onclick: () => plan(live.map(l => l.id)) }, 'Undo all') : '',
+      later.length > live.length && live.length && S.links.length > 5 ? el('button', { class: 'act', 'data-f': 'back', type: 'button', disabled: !!busy, onclick: () => plan(later.map(l => l.id), 'Undo this and everything after it?') }, 'Undo back to here') : '')),
+  isOpen ? all.map((l, i) => [linkRow(l, falls.has(l.id), i), undoing && undoing.at === l.id ? undoing.box : '']) : el('button', { class: 'fold', type: 'button', 'aria-expanded': 'false', onclick: () => { open.set(g.id + all[0].id, true); draw(); } }, el('div', { class: 'ring' }), `${cap(words(all.length, 'change'))}${undone ? `, ${word(undone)} undone` : ''}. `, el('span', { class: 'act' }, 'Show')));
 }
+let olds = false;
 function drawChain() {
-  const g = runs();
-  $('doneNote').textContent = g.length ? 'Undo any of it. Only what depends on it comes with it.' : '';
-  if (!g.length) return keyed($('chain'), [['none', 0, () => el('p', { class: 'none' }, 'Nothing yet. Each thing he does becomes a link here that you can undo.')]]);
-  keyed($('chain'), g.slice(0, 40).map((r, i) => [r.id + r.links[0].id, [r.links, i === 0, open.get(r.id), open.get(r.id + r.links[0].id), undoing && undoing.plan, busy, ago(r.links[r.links.length - 1].at), r.links.some(l => fresh.has(l.id)), S.links.filter(canUndo).length > r.links.length], () => runBlock(r, i === 0)]));
+  const g = runs(), many = olds ? 200 : 8;
+  keyed($('chain'), [...g.slice(0, many).map((r, i) => [r.id + r.links[0].id, [r.links, i === 0, open.get(r.id), open.get(r.id + r.links[0].id), undoing && undoing.plan, busy, ago(r.links[r.links.length - 1].at), r.links.some(l => fresh.has(l.id)), S.links.filter(canUndo).length > r.links.length], () => runBlock(r, i === 0)]),
+    ...(g.length > many ? [['older', g.length, () => el('button', { class: 'act', type: 'button', onclick: () => { olds = true; draw(); } }, 'Show older')]] : [])]);
 }
 async function plan(ids, heading) {
   try {
     const p = await api('undo/plan', { ids }); if (!p.links.length) return toast('That’s already undone.');
-    const more = p.links.filter(l => !l.asked).length, n = p.links.length - p.permanent.length, why = el('input', { type: 'text', id: 'why', autocomplete: 'off', placeholder: 'He’ll bring it up next time' });
+    const more = p.links.filter(l => !l.asked).length, n = p.links.length - p.permanent.length, why = el('input', { type: 'text', id: 'why', autocomplete: 'off', placeholder: 'So I know for next time' });
     const go = force => act('undo', async () => {
-      const d = (await api('undo', { ids, reason: why.value.trim(), force })).results, ok = d.filter(x => x.status === 'undone'), stuck = d.filter(x => x.status === 'conflict'), bad = d.filter(x => x.status === 'failed'), kept = ok.some(x => x.kept && Object.keys(x.kept).length), slipped = d.find(x => x.slipped);
+      const d = (await api('undo', { ids, reason: why.value.trim(), force })).results, ok = d.filter(x => x.status === 'undone'), stuck = d.filter(x => x.status === 'conflict'), bad = d.filter(x => x.status === 'failed'), slipped = d.find(x => x.slipped);
       undoing = null; fresh = new Set();
       if (bad.length) trouble(`${cap(words(bad.length, 'change'))} couldn’t be undone: ${bad[0].note}`);
-      else if (stuck.length) { trouble(''); toast(`${ok.length ? cap(words(ok.length, 'change')) + ' undone. ' : ''}Someone else has changed “${stuck[0].text.replace(/^.*?: /, '')}” since, so it was left alone.`, 'Undo it anyway', () => act('undo', async () => { await api('undo', { ids: stuck.map(x => x.id), force: true }); toast('Undone.'); })); }
-      else toast(`${cap(words(ok.length, 'change'))} undone.${kept ? ' Other people’s edits are still there.' : ''}${slipped ? ' He’ll ask about those from now on.' : ''}`);
+      else if (stuck.length) { const w = S.links.find(l => l.id === stuck[0].id); trouble(''); toast(`Someone else has changed “${w ? w.what : 'this'}” since, so I left it alone.`, 'Undo it anyway', () => act('undo', async () => { await api('undo', { ids: stuck.map(x => x.id), force: true }); toast('Undone.'); })); }
+      else toast(slipped ? 'Undone. I’ll ask before doing that again.' : 'Undone.');
     });
-    const box = el('form', { class: 'confirm', onsubmit: e => { e.preventDefault(); go(false); } }, el('h3', {}, heading || (more ? `${cap(words(more, 'other change'))} ${more === 1 ? 'depends' : 'depend'} on this, and will go too.` : ids.length > 1 ? `Undo these ${ids.length}?` : 'Nothing else depends on this.')),
-      heading ? el('p', { style: 'margin-top:4px;color:var(--soft)' }, `That undoes ${words(n, 'change')}. Edits other people have made stay.`) : '',
-      p.permanent.length ? el('p', { class: 'flag' }, `${cap(words(p.permanent.length, 'message'))} already sent will stay sent.`) : '', el('label', { for: 'why' }, 'Why? You can skip this.'), why,
-      el('div', { class: 'btns' }, el('button', { class: 'btn main', disabled: !n }, `Undo ${n === 1 ? 'it' : `all ${n}`}`), el('button', { class: 'btn', type: 'button', onclick: () => { undoing = null; draw(); } }, 'Leave it')));
+    const box = el('form', { class: 'confirm', onsubmit: e => { e.preventDefault(); go(false); } }, el('h3', {}, heading || (n === 1 && !more ? 'Undo this?' : `Undo ${words(n, 'change')}?`)),
+      more ? el('p', { class: 'why' }, `${cap(words(more, 'other change'))} ${more === 1 ? 'relies' : 'rely'} on this, so ${more === 1 ? 'it goes' : 'they go'} too.`) : '',
+      p.permanent.length ? el('p', { class: 'flag' }, `${cap(words(p.permanent.length, 'message'))} already sent can’t be taken back.`) : '', el('label', { for: 'why' }, 'Reason (optional)'), why,
+      el('div', { class: 'btns' }, el('button', { class: 'btn main', disabled: !n }, 'Undo'), el('button', { class: 'btn', type: 'button', onclick: () => { undoing = null; draw(); } }, 'Cancel')));
     const at = ids[ids.length - 1], shown = S.links.some(l => l.id === at);
     $('toast').hidden = true;
-    undoing = { at: shown ? at : S.links[S.links.length - 1].id, plan: p, box };
+    undoing = { plan: p, at: shown ? at : p.links[0].id, box };
     const g = runs().find(r => r.links.some(l => l.id === undoing.at)); if (g) open.set(g.id + g.links[0].id, true);
     draw(); why.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' });
   } catch (e) { trouble(e.message); }
@@ -268,86 +314,90 @@ async function plan(ids, heading) {
 const undoLast = () => { const g = runs().find(r => r.links.some(canUndo)); g ? plan(g.links.filter(canUndo).map(l => l.id)) : toast('There’s nothing to undo.'); };
 
 const events = () => [...S.desk.event, ...(W && W.calendar || [])];
+const tickBox = (row, label, fields, text) => el('button', { class: 'box', type: 'button', disabled: !!busy, 'aria-label': label, onclick: () => act('tick', async () => { const r = await api('do', { op: 'update', target: row.ref, fields }); toast(r.next ? `Done. Next one ${inText(r.next)}.` : text, 'Undo', () => act('undo', () => api('undo', { ids: [r.link] }))); }) });
+const opens = (kind, row, ...kids) => el('button', { class: 'open', type: 'button', title: 'Edit', onclick: () => thing(kind, row) }, ...kids);
 
 // ---- the margin
-function drawDay() {
-  const t = dayOf(now()), rows = [];
-  for (const e of events()) if (e.end >= `${t} ${now().toTimeString().slice(0, 5)}`) rows.push({ k: e.ref, when: e.start, sig: e, make: () => el('li', {}, el('span', {}, e.title, el('small', {}, `${dayName(e.start)}, ${e.start.slice(11)} to ${e.end.slice(11)}`))) });
-  for (const x of S.desk.task) if (!x.done) rows.push({ k: x.ref, when: x.due ? `${x.due} 23:59` : '9999', sig: [x, busy], make: () => el('li', { class: 'tick' }, el('button', { class: 'box', type: 'button', disabled: !!busy, 'aria-label': `Done: ${x.title}`, onclick: () => act('tick', async () => { const r = await api('do', { op: 'update', target: x.ref, fields: { done: true } }); toast('Ticked off.', 'Undo', () => act('undo', () => api('undo', { ids: [r.link] }))); }) }), el('span', {}, x.title, el('small', {}, x.due ? (dayName(x.due) === 'Overdue' ? el('span', { class: 'flag' }, 'Overdue') : `Due ${inText(x.due)}${/^At \d/.test(x.notes) ? ` a${x.notes.slice(1)}` : ''}`) : 'Whenever'))) });
-  for (const p of S.desk.person || []) {
-    const [m, d] = (p.birthday || '').split('-').slice(-2).map(Number); if (!d) continue;
-    let y = now().getFullYear(); const on = () => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; if (on() < t) y++;
-    const born = p.birthday.length > 7 && +p.birthday.slice(0, 4);
-    if ((new Date(on()) - new Date(t)) / 864e5 <= 30) rows.push({ k: p.ref, when: on(), sig: p, make: () => el('li', {}, el('span', {}, `${p.name}’s birthday${born ? `, ${y - born}` : ''}`, el('small', {}, dayName(on())))) });
-  }
-  for (const r of S.routines) rows.push({ k: r.id, when: r.next ? r.next.replace('T', ' ') : '9998', sig: r, make: () => el('li', {}, el('span', {}, r.name, el('small', {}, r.trouble ? el('span', { class: 'flag' }, r.trouble) : r.next ? `Marley, ${inText(r.next)} at ${r.next.slice(11, 16)}` : `Marley, when there’s a new ${r.when.new.kind}`)), el('button', { class: 'act', type: 'button', 'aria-label': `Remove ${r.name}`, onclick: () => act('routine', () => api('routines/drop', { id: r.id })) }, 'Remove')) });
-  rows.sort((a, b) => a.when < b.when ? -1 : 1);
-  if ('Notification' in window && Notification.permission === 'default' && S.desk.task.some(x => !x.done && /^At \d/.test(x.notes || ''))) rows.unshift({ k: 'bell', when: '', sig: 1, make: () => el('li', {}, el('span', {}, 'Want a nudge at the right time?', el('small', {}, 'Works while this page is open')), el('button', { class: 'act', type: 'button', onclick: async () => { await Notification.requestPermission(); draw(); } }, 'Turn on')) });
-  $('toPhone').hidden = !rows.some(r => r.when < '9998' && r.when !== '' && !S.routines.some(x => x.id === r.k)) || S.practice;
-  keyed($('coming'), rows.length ? rows.slice(0, 9).map(r => [r.k, [r.sig, t], r.make]) : [['none', 0, () => el('li', { class: 'none' }, 'Nothing yet. Try “remind me to…” at the top.')]]);
+function birthdaysSoon(days) {
+  const t = dayOf(now());
+  return (S.desk.person || []).filter(p => p.birthday).map(p => { let y = now().getFullYear(); const on = () => `${y}-${p.birthday.slice(-5)}`; if (on() < t) y++; return { p, on: on() }; }).filter(x => (new Date(x.on) - new Date(t)) / 864e5 <= days);
 }
+function drawDay() {
+  const t = dayOf(now()), clockNow = now().toTimeString().slice(0, 5), rows = [];
+  for (const e of events()) if (e.end >= `${t} ${clockNow}`) rows.push({ k: e.ref, on: e.start.slice(0, 10) < t ? t : e.start.slice(0, 10), at: e.start.slice(11), sig: e, make: () => { const own = e.ref.startsWith('desk'), body = [e.title, el('small', {}, e.start.slice(0, 10) === e.end.slice(0, 10) ? `${clock(e.start.slice(11))} to ${clock(e.end.slice(11))}` : `Until ${longDay(e.end)}`, e.place ? `, ${e.place}` : '')]; return el('li', {}, own ? opens('event', e, ...body) : el('span', {}, ...body)); } });
+  for (const x of S.desk.task) if (!x.done) rows.push({ k: x.ref, on: x.due ? (x.due < t ? '0' : x.due) : '9', at: x.time || '~', sig: [x, busy], make: () => el('li', { class: 'tick' }, tickBox(x, `Done: ${x.title}`, { done: true }, 'Done.'), opens('task', x, x.title, x.time || x.every || x.due < t ? el('small', {}, x.due && x.due < t ? el('span', { class: 'flag' }, `Was due ${longPast(x.due)}`) : '', x.due && x.due < t && (x.time || x.every) ? ', ' : '', [x.time && clock(x.time), often(x.every)].filter(Boolean).join(', ')) : '')) });
+  for (const { p, on } of birthdaysSoon(30)) rows.push({ k: p.ref, on, at: '', sig: [p, on], make: () => el('li', {}, opens('person', p, `${p.name}’s birthday`, p.notes ? el('small', {}, p.notes) : '')) });
+  for (const r of S.routines) if (r.next || r.trouble) rows.push({ k: r.id, on: r.next ? r.next.slice(0, 10) : '0', at: r.next ? r.next.slice(11, 16) : '', sig: r, make: () => el('li', {}, el('span', {}, r.name, el('small', {}, r.trouble ? el('span', { class: 'flag' }, r.trouble) : `Automatic, ${clock(r.next.slice(11, 16))} every day`)), el('button', { class: 'act', type: 'button', 'aria-label': `Stop ${r.name}`, onclick: () => act('routine', () => api('routines/drop', { id: r.id })) }, 'Stop')) });
+  rows.sort((a, b) => a.on + a.at < b.on + b.at ? -1 : 1);
+  const out = []; let head = '';
+  for (const r of rows.slice(0, 14)) { const h = r.on === '0' ? 'Overdue' : r.on === '9' ? 'Any time' : longDay(r.on); if (h !== head) { head = h; out.push(['h' + r.on, h, () => el('li', { class: 'dayhead' }, h)]); } out.push([r.k, [r.sig, t], r.make]); }
+  $('toPhone').hidden = !rows.some(r => r.on > '0' && r.on < '9') || S.practice;
+  keyed($('coming'), out.length ? out : [['none', 0, () => el('li', { class: 'none' }, 'Nothing coming up.')]]);
+  const bell = 'Notification' in window && Notification.permission === 'default' && S.desk.task.some(x => !x.done && x.time);
+  keyed($('bell'), bell ? [['b', 0, () => el('button', { class: 'act', type: 'button', onclick: async () => { await Notification.requestPermission(); draw(); } }, 'Notify me when something’s due')]] : []);
+}
+const longPast = iso => new Date(iso + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
 function drawShop() {
-  const items = S.desk.item.filter(i => !i.got), bills = S.desk.bill.filter(b => !b.paid).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1), month = { week: 4.35, month: 1, quarter: 1 / 3, year: 1 / 12 };
-  const tick = (ref, label, fields, text) => el('button', { class: 'box', type: 'button', disabled: !!busy, 'aria-label': label, onclick: () => act('tick', async () => { const r = await api('do', { op: 'update', target: ref, fields }); toast(text, 'Undo', () => act('undo', () => api('undo', { ids: [r.link] }))); }) });
-  keyed($('items'), items.length ? items.map(i => [i.ref, [i, busy], () => el('li', { class: 'tick' }, tick(i.ref, `Got: ${i.title}`, { got: true }, `Got ${i.title.toLowerCase()}.`), el('span', {}, i.title, i.for ? el('small', {}, i.for) : ''))]) : [['none', 0, () => el('li', { class: 'none' }, 'Nothing on the list. Say “buy milk” at the top.')]]);
-  const rows = bills.map(b => [b.ref, [b, busy, dayOf(now())], () => el('li', { class: 'tick' }, tick(b.ref, `Paid: ${b.title}`, { paid: true }, `Marked ${b.title} as paid.`), el('span', {}, b.title, el('small', {}, b.due ? (dayName(b.due) === 'Overdue' ? el('span', { class: 'flag' }, 'Overdue') : `Due ${inText(b.due)}`) : 'No date', b.every ? `, every ${b.every}` : '')), el('span', {}, cash(b)))]);
-  const regular = bills.filter(b => b.every), sum = regular.reduce((n, b) => n + b.amount * month[b.every], 0);
-  if (regular.length > 1) rows.push(['sum', sum, () => el('li', {}, el('span', {}, 'Regular payments'), el('span', {}, `about ${cash({ currency: regular[0].currency, amount: Math.round(sum) }).replace(/\.00$/, '')} a month`))]);
-  keyed($('bills'), rows.length ? rows : [['none', 0, () => el('li', { class: 'none' }, 'None noted. Give him a bank statement and he’ll find the regular ones.')]]);
+  const items = S.desk.item.filter(i => !i.got), bills = S.desk.bill.filter(b => !b.paid).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1), t = dayOf(now());
+  // Things for one occasion stay together under its name.
+  const groups = new Map([['', []]]), list = []; for (const i of items) { const k = i.for || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+  for (const [name, some] of groups) { if (name) list.push([`for ${name}`, name, () => el('li', { class: 'dayhead' }, `For ${name.replace(/^For /, '')}`)]); some.forEach(i => list.push([i.ref, [i, busy], () => el('li', { class: 'tick' }, tickBox(i, `Got ${i.title}`, { got: true }, `Got ${i.title.toLowerCase()}.`), opens('item', i, i.title))])); }
+  keyed($('items'), list);
+  $('share').hidden = !items.length;
+  const month = { day: 30.4, week: 4.35, '2 weeks': 2.17, month: 1, quarter: 1 / 3, year: 1 / 12 }, rows = bills.map(b => [b.ref, [b, busy, t], () => el('li', { class: 'tick' }, tickBox(b, `Paid ${b.title}`, { paid: true }, `Marked ${b.title} as paid.`), opens('bill', b, b.title, el('small', {}, b.due && b.due < t ? el('span', { class: 'flag' }, `Was due ${longPast(b.due)}`) : b.due ? `Due ${inText(b.due)}` : 'No date', b.every ? `, ${often(b.every)}` : '')), el('span', {}, cash(b)))]);
+  const regular = bills.filter(b => b.every), sum = regular.reduce((n, b) => n + b.amount * (month[b.every] || 0), 0);
+  if (regular.length > 1) rows.push(['sum', sum, () => el('li', {}, el('span', {}, 'Every month, about'), el('span', {}, cash({ currency: regular[0].currency, amount: Math.round(sum) }).replace(/\.00$/, '')))]);
+  keyed($('bills'), rows);
+  const people = (S.desk.person || []).filter(p => p.birthday).sort((a, b) => { const k = p => (p.birthday.slice(-5) < t.slice(5) ? '1' : '0') + p.birthday.slice(-5); return k(a) < k(b) ? -1 : 1; });
+  $('people').hidden = !people.length; keyed($('peopleList'), people.map(p => [p.ref, p, () => el('li', {}, opens('person', p, p.name), el('span', { class: 'none' }, monthDay(p.birthday)))]));
+  const notes = S.desk.note; $('notes').hidden = !notes.length; keyed($('noteList'), notes.map(n => [n.ref, n, () => el('li', {}, opens('note', n, n.title, n.text && n.text !== n.title ? el('small', {}, n.text.split('\n')[0].slice(0, 80)) : ''))]));
   $('plugs').hidden = S.home;
-  keyed($('connections'), S.connections.map(c => [c.name, c, () => el('li', {}, el('span', {}, c.name, el('small', {}, c.on ? c.gives : `Would let him: ${c.gives.charAt(0).toLowerCase() + c.gives.slice(1)}`)), el('span', { class: c.on ? 'good' : 'none', style: 'padding:0' }, c.on ? c.note || 'On' : c.setup ? el('a', { class: 'act', href: c.setup, target: '_blank', rel: 'noreferrer', 'aria-label': `Set up ${c.name}` }, 'Set up') : 'Not yet'))]));
+  keyed($('connections'), S.connections.map(c => [c.name, c, () => el('li', {}, el('span', {}, c.name, el('small', {}, c.gives)), el('span', { class: c.on ? 'good' : 'none' }, c.on ? c.note || 'On' : c.setup ? el('a', { class: 'act', href: c.setup, target: '_blank', rel: 'noreferrer', 'aria-label': `Set up ${c.name}` }, 'Set up') : 'Off'))]));
 }
 function drawTrust() {
-  const known = S.trust.filter(t => t.app !== 'files' || t.kept || t.undone), used = known.filter(t => allTrust || t.mode === 'do' || t.kept || t.undone), rows = []; let app = '';
-  for (const t of used) {
-    if (t.app !== app) { app = t.app; rows.push(['h-' + app, t.title, () => el('div', { class: 'may' }, el('h3', {}, t.title))]); }
-    rows.push([t.key, [t, busy], () => el('div', { class: 'may' }, el('span', {}, t.label, el('small', {}, t.kept || t.undone ? `${t.kept} kept${t.undone ? `, ${t.undone} undone` : ''}` : 'Not used yet')),
-      t.undo === 'clean' ? el('div', { class: 'seg', role: 'group', 'aria-label': t.label + ' in ' + t.title }, [['ask', 'Ask'], ['do', 'Do it']].map(([m, l]) => el('button', { type: 'button', 'data-f': m, 'aria-pressed': String(t.mode === m), disabled: !!busy, onclick: () => act('trust', () => api('trust', { key: t.key, mode: m })) }, l))) : el('small', {}, 'Always asks'))]);
-  }
-  rows.push(['more', [allTrust, known.length], () => el('button', { class: 'act', style: 'margin-top:8px', type: 'button', onclick: () => { allTrust = !allTrust; draw(); } }, allTrust ? 'Show only what he’s used' : `Show all ${known.length}`)]);
+  const seen = new Set(['item', 'task', 'event', 'bill', 'person', 'note', 'thread', 'draft', 'email']), rows = [];
+  for (const t of S.trust.filter(t => (t.app !== 'files' && seen.has(t.kind || t.key.split('/')[1]) && t.key.endsWith('/create')) || t.key === 'mail/thread/update' || t.kept || t.mode === 'do').filter(t => t.app !== 'files' || t.kept)) rows.push([t.key, [t, busy], () => el('div', { class: 'may' }, el('span', {}, t.label),
+    t.undo === 'clean' ? el('div', { class: 'seg', role: 'group', 'aria-label': t.label }, [['ask', 'Ask me'], ['do', 'Automatic']].map(([m, l]) => el('button', { type: 'button', 'data-f': m, 'aria-pressed': String(t.mode === m), disabled: !!busy, onclick: () => act('trust', () => api('trust', { key: t.key, mode: m })) }, l))) : el('small', {}, 'Always asks'))]);
   keyed($('trustRows'), rows);
 }
 function drawLessons() {
-  const rows = [...S.rules.map(r => [r.id, r, () => lesson(`Never: ${r.match}`, 'Your rule', () => api('rules/drop', { id: r.id }))]),
-    ...S.regrets.slice().reverse().slice(0, 5).map(r => [r.id, r, () => lesson(r.text.replace(/^Create /, 'New ').replace(/^Change /, 'Edit '), r.reason ? `You undid it: ${r.reason}` : 'You undid it', () => api('regrets/drop', { id: r.id }))])];
-  keyed($('lessons'), rows.length ? rows : [['none', 0, () => el('li', { class: 'none' }, 'Nothing yet. He learns from what you undo.')]]);
+  const lesson = (t, s, go) => el('li', {}, el('span', {}, t, s ? el('small', {}, s) : ''), el('button', { class: 'act', type: 'button', 'aria-label': `Remove ${t}`, onclick: () => act('forget', go) }, 'Remove')), gist = t => t.replace(/^[A-Z][^:“]{0,60}: /, '');
+  keyed($('lessons'), [...S.rules.map(r => [r.id, r, () => lesson(r.match, 'You asked me to leave this alone', () => api('rules/drop', { id: r.id }))]),
+    ...S.regrets.slice().reverse().slice(0, 6).map(r => [r.id, r, () => lesson(gist(r.text), r.reason ? `You undid it: ${r.reason}` : 'You undid it, so I’ll check first', () => api('regrets/drop', { id: r.id }))])]);
 }
-const lesson = (t, s, go) => el('li', {}, el('span', {}, t, el('small', {}, s)), el('button', { class: 'act', type: 'button', 'aria-label': 'Forget: ' + t, onclick: () => act('forget', go) }, 'Forget'));
 function drawFoot() {
   const c = S.pinecone;
-  keyed($('foot'), [['a', [c, S.head, S.model, S.practice, S.apps.length], () => el('div', {}, S.practice ? 'These are pretend emails and events, made just for you. The code reading them is the real thing. ' : '',
-    !c.connected ? 'This history lives only on his computer for now.' : c.trouble ? `Pinecone: ${c.trouble}` : c.online ? (c.copied >= S.head[0] ? S.home ? 'Your home is backed up. If this computer is lost, your private link brings it back.' : 'His history is backed up to Pinecone, so he keeps it even if his whole machine is rolled back.' : 'Backing up his history to Pinecone.') : 'Connecting to Pinecone.')],
-    ['b', S.head[0], () => el('button', { class: 'act', type: 'button', onclick: () => act('verify', async () => { const r = await api('verify', {}); toast(`Checked ${r.events} entries. None has been altered.`); }) }, 'Check the history hasn’t been altered')]]);
+  $('foot').textContent = S.practice ? 'Everything here is made up.' : !c.connected ? 'Saved on this computer only.' : c.trouble ? 'The backup isn’t working right now. I’ll keep trying.' : c.online && c.copied >= S.head[0] ? 'Everything is saved and backed up.' : 'Saved. Backing up now.';
 }
-const app0 = (a, r) => a !== 'desk' || r.kind === 'note';
 function drawApps() {
   if (!W) return;
-  const names = { calendar: 'Calendar', mail: 'Inbox', letterbox: 'Letterbox', github: 'GitHub', linear: 'Linear', discord: 'Discord', desk: 'Notes' }, next = new Map(), rows = [];
-  $('meddle').hidden = !S.practice; $('appsHead').textContent = S.apps.some(a => a.name !== 'desk' && a.name !== 'files') ? 'Your apps right now' : 'Your notes'; $('apps').hidden = !Object.keys(W).some(a => names[a] && W[a].some(r => app0(a, r)));
+  const names = { calendar: 'Calendar', mail: 'Inbox', letterbox: 'Marley’s inbox', github: 'GitHub', linear: 'Linear', discord: 'Discord' }, next = new Map(), rows = [];
+  $('meddle').hidden = !S.practice; $('apps').hidden = !Object.keys(W).some(a => names[a] && W[a].length);
   for (const [app, list] of Object.entries(W)) {
     if (!names[app]) continue;
-    const items = list.filter(r => app !== 'desk' || r.kind === 'note').map(r => {
-      const sig = JSON.stringify(r), isNew = seenWorld && seenWorld.get(r.ref) !== sig; next.set(r.ref, sig);
-      const extra = app === 'github' ? [r.labels.join(', '), r.comments ? count(r.comments, 'comment') : ''].filter(Boolean).join('; ') : app === 'linear' ? r.state : r.kind === 'event' ? `${dayName(r.start)}, ${r.start.slice(11)}${r.place ? `. ${r.place}` : ''}` : app === 'mail' || app === 'letterbox' ? r.from.replace(/<.*?>/, '') : r.kind === 'note' ? (r.text || '').split('\n')[0].slice(0, 60) : `#${r.channel}`;
-      return el('li', { class: isNew ? 'new' : '' }, r.title || r.text, extra ? el('small', {}, extra) : '');
-    });
-    rows.push([app, list, () => el('div', {}, Object.keys(W).filter(a => names[a]).length > 1 ? el('h3', {}, names[app]) : '', el('ul', {}, items.length ? items : el('li', { class: 'none' }, 'Empty')))]);
+    const items = list.map(r => { const sig = JSON.stringify(r), isNew = seenWorld && seenWorld.get(r.ref) !== sig; next.set(r.ref, sig);
+      const extra = app === 'github' ? [r.labels.join(', '), r.comments ? count(r.comments, 'comment') : ''].filter(Boolean).join('; ') : app === 'linear' ? r.state : r.kind === 'event' ? `${longDay(r.start)}, ${clock(r.start.slice(11))}${r.place ? `, ${r.place}` : ''}` : r.from ? r.from.replace(/<.*?>/, '') : r.channel ? `#${r.channel}` : '';
+      return el('li', { class: isNew ? 'new' : '' }, r.title || r.text, extra ? el('small', {}, extra) : ''); });
+    rows.push([app, list, () => el('div', {}, el('h3', {}, names[app]), el('ul', {}, items.length ? items : el('li', { class: 'none' }, 'Empty')))]);
   }
   keyed($('now'), rows); seenWorld = next;
 }
 
-// ---- the brief
+// ---- the greeting
 function drawBrief() {
-  const h = now().getHours(), hello = h < 5 ? 'Still up?' : h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.', parts = [(S.you.name ? hello.replace(/[.?]$/, `, ${S.you.name}$&`) : hello) + ' '], go = (text, id) => el('button', { type: 'button', onclick: () => { const t = $(id); t.scrollIntoView(); } }, text);
-  const n = $('needs').children.length, t = dayOf(now()), clock = `${t} ${now().toTimeString().slice(0, 5)}`;
-  if (S.stopped) parts.push('Marley is stopped, and nothing will happen until you start him again.');
+  const h = now().getHours(), who = S.you.name ? `, ${S.you.name}` : '', hello = `${h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening'}${who}.`, parts = [hello + ' '], go = (text, id) => el('button', { type: 'button', onclick: () => $(id).scrollIntoView() }, text);
+  const n = waiting().length, t = dayOf(now()), at = `${t} ${now().toTimeString().slice(0, 5)}`, touring = tourAt();
+  if (S.stopped) parts.push('Marley is paused. Nothing will change until you press Resume.');
+  else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('Here’s a quick tour.');
+  else if (touring === 4) parts.push('You’re ready to go.');
   else {
     const alone = S.links.filter(l => l.by === 'marley' && l.status === 'done' && l.at > Math.max(since, now() / 1000 - 86400)).length;
-    if (alone) parts.push('Marley has ', go(`done ${words(alone, 'thing')} on his own`, 'done'), n ? ', and ' : '. ');
-    if (n) parts.push(go(`${alone ? word(n) : cap(word(n))} ${n === 1 ? 'thing needs' : 'things need'} you`, 'needs'), '. '); else parts.push(anew && !S.links.some(l => !told0(l)) ? 'This is your home. ' : alone ? 'Nothing needs you. ' : 'Nothing needs you right now. ');
-    const e = events().filter(x => x.start >= clock).sort((a, b) => a.start < b.start ? -1 : 1)[0], due = S.desk.task.filter(x => !x.done && x.due && x.due <= t).length;
-    if (e) parts.push(go(e.title, 'day'), ` is ${dayName(e.start) === 'Today' ? 'at' : dayName(e.start).toLowerCase() === 'tomorrow' ? 'tomorrow at' : `on ${dayName(e.start)} at`} ${e.start.slice(11)}`, due ? `, with ${words(due, 'task')} due today.` : '.');
-    else if (due) parts.push(go(`${cap(words(due, 'task'))} ${due === 1 ? 'is' : 'are'} due today`, 'day'), '.');
+    if (alone) parts.push('I took care of ', go(words(alone, 'thing'), 'done'), ' for you. ');
+    if (n) parts.push('You have ', go(words(n, 'suggestion'), 'needs'), ' to check. ');
+    const e = events().filter(x => x.start >= at).sort((a, b) => a.start < b.start ? -1 : 1)[0], due = S.desk.task.filter(x => !x.done && x.due && x.due <= t).length;
+    if (e && (new Date(e.start.slice(0, 10)) - new Date(t)) / 864e5 < 8) parts.push(go(e.title, 'day'), ` is ${{ Today: 'at', Tomorrow: 'tomorrow at' }[dayName(e.start)] || `on ${dayName(e.start)} at`} ${clock(e.start.slice(11))}. `);
+    if (due) parts.push(go(`${cap(words(due, 'to-do'))}`, 'day'), ` ${due === 1 ? 'is' : 'are'} due.`);
+    if (parts.length === 1) parts.push('You’re all caught up.');
   }
   const sig = parts.map(p => p.textContent || p).join('');
   if ($('line')._sig !== sig) { $('line')._sig = sig; $('line').replaceChildren(...parts); }
@@ -359,8 +409,7 @@ function draw() {
   if (wants()) return void drawStart();
   drawNeeds(); drawChain(); drawDay(); drawShop(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief();
   document.body.classList.toggle('stopped', !!S.stopped);
-  $('stop').textContent = S.stopped ? 'Start' : 'Stop'; $('stop').setAttribute('aria-label', S.stopped ? 'Start Marley again' : 'Stop Marley from doing anything');
-  $('q').placeholder = S.model ? 'Ask for something, or find anything' : 'Remind me to…, buy milk, or ask “when is the dentist?”';
+  $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley');
 }
 let turn = 0;
 async function refresh() {
@@ -381,17 +430,17 @@ async function shrink(file) {
     return [c.toDataURL('image/jpeg', .85).split(',')[1], 'image/jpeg'];
   } catch { return [await read(file), file.type]; }
 }
-const landed = p => { if (p.status === 'empty') return trouble(p.said || 'There was nothing for you to do in that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); } bring(p.id); };
+const landed = async p => { await reading(p); if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); } bring(p.id); };
 async function giveFiles(files) {
   const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
-  if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Paste the words in instead, and I’ll read those.');
+  if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Copy the words in instead.');
   if (look) return check(look, list.length > 1 ? 'I’ll take these one at a time.' : '');
-  act('give', async () => { for (const f of list) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
+  act('give', async () => { for (const f of list) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); await landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
 }
 const giveText = (text, name) => act('give', async () => landed(await api('give', { name: name || 'Pasted', text })));
 $('give').onclick = () => hand();
 wireHand();
-$('toPhone').onclick = () => act('phone', async () => { const r = await api('calendar', {}); if (!r.count) return toast('There’s nothing coming up to add.'); save(new Blob([r.text], { type: 'text/calendar' }), 'marley.ics'); toast(`${cap(words(r.count, 'thing'))} saved as a calendar file. Open it on your phone or computer to add ${r.count === 1 ? 'it' : 'them'}, with reminders.`); });
+$('toPhone').onclick = () => act('phone', async () => { const r = await api('calendar', {}); if (!r.count) return toast('There’s nothing coming up to add.'); save(new Blob([r.text], { type: 'text/calendar' }), 'marley.ics'); toast(`Saved a calendar file with ${words(r.count, 'thing')} in it. Open it to add ${r.count === 1 ? 'it' : 'them'} to your calendar, with reminders.`); });
 $('file').onchange = () => { if ($('file').files.length) giveFiles($('file').files); $('file').value = ''; };
 let depth = 0;
 const carries = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
@@ -411,7 +460,7 @@ const told = new Set();
 function remind() {
   if (!S || !('Notification' in window) || Notification.permission !== 'granted') return;
   const t = dayOf(now()), clock = now().toTimeString().slice(0, 5);
-  for (const x of S.desk.task) { const m = /^At (\d\d:\d\d)/.exec(x.notes || ''); if (!x.done && m && x.due === t && m[1] <= clock && m[1] >= `${String(Math.max(0, now().getHours() - 1)).padStart(2, '0')}:00` && !told.has(x.ref)) { told.add(x.ref); new Notification(x.title, { body: 'You asked Marley to remind you.', tag: x.ref }); } }
+  for (const x of S.desk.task) { if (!x.done && x.time && x.due === t && x.time <= clock && x.time >= `${String(Math.max(0, now().getHours() - 1)).padStart(2, '0')}:00` && !told.has(x.ref + t)) { told.add(x.ref + t); new Notification(x.title, { body: 'A reminder from Marley', tag: x.ref }); } }
 }
 setInterval(remind, 20000);
 
@@ -419,19 +468,20 @@ setInterval(remind, 20000);
 let options = [], at = 0;
 function build() {
   const q = $('q').value.trim(), low = q.toLowerCase(), hit = t => low.split(/\s+/).every(w => t.toLowerCase().includes(w)), out = [], add = (group, label, note, run) => out.push({ group, label, note, run });
-  if (q && asking(q)) add('', `Look it up: ${q}`, 'In your papers, dates and lists', () => find(q));
-  if (q) add('', `Ask Marley: ${q}`, '', () => ask({ goal: q }));
-  const jobs = [...S.recipes.map(r => [r.name, r.say, () => ask({ recipe: r.id })]), ...(S.example ? [] : [])];
-  jobs.filter(j => !q || hit(`${j[0]} ${j[1]}`)).forEach(j => add('Ready to go', ...j));
-  const acts = [['Undo the last thing', `${mac ? '⌘' : 'Ctrl '}Z`, undoLast], [S.stopped ? 'Start Marley' : 'Stop Marley', 'Lasts until you change it', toggle]];
-  const today = S.links.filter(l => canUndo(l) && dayOf(new Date(l.at * 1000)) === dayOf(now()));
-  if (today.length) acts.push(['Put everything back to this morning', `Undoes ${words(today.length, 'change')}`, () => plan(today.map(l => l.id), 'Put everything back to this morning?')]);
-  acts.filter(a => !q || hit(a[0])).forEach(a => add('Marley', ...a));
-  if (!q) { ['Remind me to ring Mum tomorrow at 6pm', 'Buy eggs, bread and bin bags', 'Dentist on 9 March at 3pm', 'Leo’s birthday is 4 May 2018', 'Note: we’re vegetarian', ...(S.papers.length ? ['What do I need to bring?'] : [])].forEach(t => add('You could say', t, '', () => { $('q').value = t; build(); show(true); $('q').focus(); return true; })); return out; }
-  S.links.slice().reverse().filter(l => hit(l.text)).slice(0, 5).forEach(l => add('He did', l.text, l.status === 'done' ? ago(l.at) : 'Undone', () => { const g = runs().find(r => r.links.includes(l)); open.set(g.id + g.links[0].id, true); draw(); const b = document.querySelector(`[data-f="${l.id}"]`); (b || $('done')).scrollIntoView({ block: 'center' }); if (b) b.focus({ preventScroll: true }); }));
-  if (W) for (const [app, list] of Object.entries(W)) if (Array.isArray(list)) list.filter(r => hit(`${r.title || ''} ${r.text || ''} ${(r.labels || []).join(' ')}`)).slice(0, 5).forEach(r => add('In your apps', r.title || r.text, (S.apps.find(a => a.name === app) || {}).title + (app === 'github' ? ` #${r.ref.split('/').pop()}` : ''), () => { $(app === 'desk' ? 'day' : 'apps').scrollIntoView(); }));
+  if (q && asking(q)) add('', q, 'Look it up', () => find(q));
+  if (q) add('', q, asking(q) ? 'Ask me to do it' : 'Press Return', () => ask({ goal: q }));
+  const jobs = [...S.recipes.map(r => [r.name, r.say, () => ask({ recipe: r.id })]), ['Read a letter, photo or statement', 'Find dates, bills and things to do', () => hand()], ['Write a letter for me', 'Cancel something, ask for a refund, report a problem', () => write()], ['Add to calendar', '', () => thing('event')], ['Add a to-do', '', () => thing('task')], ['Add a bill', '', () => thing('bill')], ['Add a birthday', '', () => thing('person')], ['Add a note', '', () => thing('note')]];
+  if (!q) TRY().forEach(t => add('Try saying', t, '', () => { $('q').value = t; build(); show(true); $('q').focus(); return true; }));
+  jobs.filter(j => !q || hit(`${j[0]} ${j[1]}`)).forEach(j => add('Or choose', ...j));
+  [['Undo the last thing', `${mac ? '⌘' : 'Ctrl '}Z`, undoLast]].filter(a => !q || hit(a[0])).forEach(a => add('Or choose', ...a));
+  if (!q) return out;
+  const jump = (id, sel) => () => { const b = sel && document.querySelector(sel); (b || $(id)).scrollIntoView({ block: 'center' }); if (b) b.focus({ preventScroll: true }); };
+  for (const [k, id] of [['event', 'day'], ['task', 'day'], ['item', 'shop'], ['bill', 'money'], ['person', 'people'], ['note', 'notes']]) S.desk[k].filter(r => !r.done && !r.got && !r.paid && hit(`${r.title || r.name} ${r.text || ''}`)).slice(0, 4).forEach(r => add('Found', r.title || r.name, LABEL[k], () => { jump(id)(); thing(k, r); }));
+  S.papers.filter(p => hit(p.title)).slice(0, 4).forEach(p => add('Found', p.title, 'Letter', () => openPaper(p.id)));
+  if (W) for (const [app, list] of Object.entries(W)) if (Array.isArray(list) && app !== 'desk') list.filter(r => hit(`${r.title || ''} ${r.text || ''}`)).slice(0, 4).forEach(r => add('Found', r.title || r.text, (S.apps.find(a => a.name === app) || {}).title, jump('apps')));
   return out;
 }
+const TRY = () => ['Take the trash out every Tuesday', 'Buy eggs, bread and paper towels', `Dentist on ${S.you.us ? 'March 9' : '9 March'} at 3pm`, `My passport expires on ${S.you.us ? 'May 3, 2029' : '3 May 2029'}`, 'Cancel my gym membership', 'What’s on this week?'];
 function show(on) {
   const m = $('menu'); m.hidden = !on; $('q').setAttribute('aria-expanded', String(on));
   if (!on || !S) { $('q').removeAttribute('aria-activedescendant'); return; }
@@ -443,7 +493,7 @@ function show(on) {
 }
 function mark() { document.querySelectorAll('.opt').forEach((o, i) => o.setAttribute('aria-selected', String(i === at))); const o = $('o' + at); if (o) { $('q').setAttribute('aria-activedescendant', o.id); o.scrollIntoView({ block: 'nearest' }); } }
 function choose(i) { const o = options[i]; if (!o) return; if (o.run() === true) return; $('q').value = ''; $('q').blur(); show(false); }
-const toggle = () => act('stop', async () => { const was = S.stopped; await api(was ? 'go' : 'stop', {}); toast(was ? 'Marley is running again.' : 'Stopped. Anything half-done was finished first; nothing new will start.'); });
+const toggle = () => act('stop', async () => { const was = S.stopped; await api(was ? 'go' : 'stop', {}); toast(was ? 'Marley is running again.' : 'Paused. Nothing new will happen until you press Resume.'); });
 $('q').onfocus = () => { at = 0; show(true); };
 $('q').onblur = () => show(false);
 $('q').oninput = () => { at = 0; show(true); };
@@ -453,8 +503,8 @@ $('q').onkeydown = e => {
 };
 $('ask').onsubmit = e => { e.preventDefault(); if (S && !$('menu').hidden) choose(at); };
 $('stop').onclick = toggle;
-$('ruleForm').onsubmit = e => { e.preventDefault(); const t = $('rule').value.trim(); if (t) act('rule', async () => { await api('rules', { match: t, say: `never touch “${t}”`, stop: true }); $('rule').value = ''; }); };
-$('meddle').onclick = () => act('meddle', async () => { const r = await api('meddle', {}); toast(`Your partner just added a meeting place to “${r.title}”. Marley won’t undo that one without checking with you.`); });
+$('ruleForm').onsubmit = e => { e.preventDefault(); const t = $('rule').value.trim(); if (t) act('rule', async () => { await api('rules', { match: t, say: `leave “${t}” alone`, stop: true }); $('rule').value = ''; }); };
+$('meddle').onclick = () => act('meddle', async () => { const r = await api('meddle', {}); toast(`Your partner just added a place to “${r.title}”. Try undoing it, and I’ll check with you first.`); });
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox', cmd = mac ? e.metaKey : e.ctrlKey;
   if (cmd && e.key.toLowerCase() === 'k') { e.preventDefault(); $('q').focus(); $('q').select(); }
@@ -463,6 +513,9 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && (undoing || editing)) { undoing = editing = null; draw(); }
 });
 $('hint').textContent = mac ? '⌘K' : 'Ctrl K';
+for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => thing(b.dataset.add);
+$('itemForm').onsubmit = e => { e.preventDefault(); const t = $('itemNew').value.trim(); if (t) act('item', async () => { for (const x of t.split(',').map(x => x.trim()).filter(Boolean)) await api('do', { op: 'create', target: 'desk:item', fields: { title: cap(x) } }); $('itemNew').value = ''; look = () => $('itemNew').focus(); }); };
+$('share').onclick = async () => { const text = S.desk.item.filter(i => !i.got).map(i => `• ${i.title}${i.for ? `, for ${i.for}` : ''}`).join('\n'); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'Shopping list', text }); else { await navigator.clipboard.writeText(text); toast('Shopping list copied.'); } } catch { /* they changed their mind */ } };
 $('leave').onclick = e => { e.preventDefault(); location.hash = ''; };
 if (invited && invited[1] !== me) arrival(invited[1]); else { if (invited) history.replaceState(null, '', location.pathname); refresh(); }
 if (!(invited && invited[1] !== me))

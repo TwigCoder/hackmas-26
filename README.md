@@ -2,7 +2,7 @@
 
 **A personal agent you can undo.**
 
-Marley handles the small jobs that pile up at home. Give him a school letter and he finds the date, the form that's due back and what to pack. Give him a bank statement and he finds the regular payments and what went up. He shows you each change before he makes it, and you can take back any single one.
+Marley keeps track of the small stuff at home. Give it a school letter and it finds the date, the form that's due back and what to pack. Give it a bank statement and it finds the regular payments and what went up. You see each change before it's made, and you can undo any single one.
 
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol*, Marley's ghost drags the chain he forged in life, link by link. This Marley lets you break a link.
 
@@ -14,49 +14,53 @@ You only need Python 3.10 or later:
 ./scripts/try.sh
 ```
 
-1. Marley asks your name, who's at home and what you can't eat. Skip anything you like.
-2. You get an empty home and four things to try: hand him a letter, look over his suggestions, take one back, and ask for something in your own words. Each uses the real engine. One button clears the examples afterwards.
-3. Paste a real letter onto the page, or say `buy eggs, bread and bin bags` in the box at the top.
-4. To see a busier home, choose **Look round a pretend home**. It has an inbox, a calendar and a partner who edits things behind Marley's back. It never mixes with yours.
+1. Marley asks your name, then for any birthdays to remember and foods to avoid. Both are optional.
+2. A four-step tour uses the real thing: read a letter, check what was found, undo something, and ask in your own words. One button removes the examples afterwards.
+3. Paste a real letter onto the page, or type `take the trash out every Tuesday` in the box at the top.
+4. To see a busier household, choose **See an example first**. It has an inbox, a calendar and a partner who edits things. It never mixes with your own.
 
-Every visitor gets a separate home, kept between visits and opened only by a long random key in their browser. **Your home**, at the bottom of the page, lets you open it on another device, download everything, or delete it all and start again.
+Every visitor gets a separate account, kept between visits and opened only by a long random key in their browser. **Settings** has a private link for opening it on another device, a download of everything, and a way to delete it all.
 
 `./scripts/try.sh mine` runs the owner's Marley instead, which can use connected apps.
 
-## What he does
+## What it does
 
-| You give him | He finds or does | Needs |
+| You give it | What happens | Needs |
 |---|---|---|
 | A letter or email, pasted or as text | Dates, deadlines, bills, things to bring | Nothing |
 | A bank statement (CSV) | Regular payments, the monthly total, price rises | Nothing |
 | A calendar file (.ics) | Its events | Nothing |
-| A few words | Reminders, shopping, appointments, birthdays, notes | Nothing |
+| A few words | Reminders (once or repeating), shopping, appointments, birthdays, notes | Nothing |
+| "My passport expires on May 3, 2029" | A reminder early enough to renew it | Nothing |
+| "Cancel my gym membership" | A letter for you to check and send, using details from any letter you've added. Also refunds, repairs, absences, complaints and invitations | Nothing |
+| "What's on this week?" | A list from your calendar, to-dos and bills | Nothing |
 | "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
 | A photo or PDF of a letter | The same as a letter, after you've checked the words | Nothing |
-| A question, like "what do we need for Science Day?" | The line that answers it, from your letters, dates, bills and lists, and where it came from. If nothing answers it, he says so | Nothing; much better with Pinecone |
+| A question, like "what do we need for Science Day?" | The line that answers it, from your letters, dates, bills and lists, and where it came from. If nothing answers it, Marley says so | Nothing; much better with Pinecone |
 | "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
 | Anything else in your own words | A plan to look over | Gemini or Anthropic |
-| Your Gmail and Google Calendar | Goes through the morning post, files adverts, adds events | Google Workspace |
+| Your Gmail and Google Calendar | Goes through the morning mail, archives adverts, adds events | Google Workspace |
 | A forwarded email, from any phone | Reads it like a letter | AgentMail |
 
-Each suggestion quotes the words it came from, so you can check it. Without a model he reads by rules, which suit clearly written letters and will miss some things in untidy ones.
+Each suggestion quotes the words it came from, so you can check it. Without a model, Marley reads by rules, which suit clearly written letters and will miss some things in untidy ones. That takes a moment, so the page walks through the letter and underlines each thing it found; you can skip this.
 
 Photos and scans are read in your own browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/). The picture isn't sent anywhere; Marley gets only the words. `scripts/readers.py` fetches both once, pinned and checked, and it reads English.
 
-Marley never pays a bill or moves money. He can notify you while his page is open. For reminders at any other time, add his dates to your phone's calendar.
+Marley never pays a bill or moves money. It can notify you while the page is open. For reminders at any other time, use **Send to my calendar app**.
 
-He can also work with GitHub, Linear, Discord, files and shell commands. Those stay out of sight unless you connect them.
+It can also work with GitHub, Linear, Discord, files and shell commands. Those stay out of sight unless you connect them.
 
 ## The page
 
 Everything is on one page, in the order you need it.
 
-- **The brief.** One sentence: what Marley did, what needs you, what's next.
-- **One box** to ask for something or find anything (`Ctrl K` or `⌘K`), and **Give him something** for files.
-- **Decisions.** Edit the wording before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
-- **The chain.** Undo one link, a whole job, or everything since a point in time.
-- **What he may do alone**, set for each kind of action. Agree to something five times without taking it back and he offers to stop asking. Undo something he did alone and he goes back to asking. What can't be fully undone always needs you.
-- **Stop.** It takes hold between two actions, lasts until you start him again, and tells you what did and didn't happen.
+- **Today.** One sentence: what was done, what needs you, what's next.
+- **One box** to ask for something or find anything (`Ctrl K` or `⌘K`), and **Add a letter** for letters, photos and files.
+- **Suggestions.** Edit any detail before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
+- **Your lists.** Dates, to-dos, shopping, bills, birthdays and notes. Click any of them to edit it, or add your own.
+- **History.** Undo one thing, a whole job, or everything since a point in time.
+- **What happens automatically**, set for each kind of action in Settings. Approve something five times without undoing it and Marley offers to stop asking. Undo something automatic and it goes back to asking. What can't be fully undone always needs you.
+- **Pause.** It takes hold between two actions, lasts until you press Resume, and tells you what did and didn't happen.
 
 ## How it works
 
@@ -72,7 +76,7 @@ Everything is on one page, in the order you need it.
 - **Rehearsal** (`world.py`). Reads come from your apps and writes land in a copy-on-write overlay. A planner sees its own changes as if they were real, including things it has just "created". Placeholders become real references when you commit.
 - **The chain** (`journal.py`). An append-only, hash-linked event log in SQLite. Each action is recorded before it happens, with what is needed to reverse it.
 - **Undo** (`world.py`). Follows dependencies, so undoing one action takes only what relied on it. Each field is merged three ways, so other people's later edits are kept. A true conflict is left alone and reported.
-- **Crashes.** On restart, Marley checks whether each unfinished action really happened, then finishes it exactly once. If he can't tell whether a message was sent, he says so and doesn't send it again.
+- **Crashes.** On restart, Marley checks whether each unfinished action really happened, then finishes it exactly once. If it can't tell whether a message was sent, it says so and doesn't send it again.
 - **Shell commands** (`apps/files.py`) run on a copy of the workspace. The resulting file changes are what you review, and what you commit is those exact changes. The command isn't run again.
 - **Parallel repairs.** Given a failing command, Marley races several remedies in separate copies and picks the one that passes while changing the least.
 - **Learning** (`guard.py`, `mind.py`). An undo, and your reason for it, becomes a lesson. Similar actions are flagged next time.
@@ -83,7 +87,7 @@ Everything is on one page, in the order you need it.
 
 Marley needs a computer that keeps its disk, can be checkpointed and restored from the inside, and never holds a key. Each connected service is reached through a Sprites connector.
 
-A whole-machine rewind creates an odd problem: it erases Marley's record of what he did elsewhere, and your calendar doesn't rewind. So before restoring, he seals the chain in Pinecone and waits until he can read it back. When he wakes, he recovers the missing events, checks every hash, and sorts out what went back with the disk from what is still out there. If that can't be guaranteed, he refuses to rewind.
+A whole-machine rewind creates an odd problem: it erases Marley's record of what it did elsewhere, and your calendar doesn't rewind. So before restoring, it seals the chain in Pinecone and waits until it can read it back. When it wakes, it recovers the missing events, checks every hash, and sorts out what went back with the disk from what is still out there. If that can't be guaranteed, it refuses to rewind.
 
 ## What Pinecone does
 

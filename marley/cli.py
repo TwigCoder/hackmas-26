@@ -224,7 +224,7 @@ def main() -> int:
     add("log", log, "everything Marley has done")
     u = add("undo", undo, "take back one or more links, and whatever depends on them")
     u.add_argument("links", nargs="+")
-    u.add_argument("--why", help="he'll remember this")
+    u.add_argument("--why", help="remembered for next time")
     u.add_argument("--force", action="store_true", help="undo even over someone else's edit")
     add("doctor", doctor, "check the real connections")
     add("key", show_key, "the key that opens your page")

@@ -98,7 +98,8 @@ def describe(change: dict) -> str:
     if op == "create":
         extra = f" to {after['channel']}" if after.get("channel") else ""
         if change["kind"] == "bill":
-            what += f", {after.get('currency', '')}{float(after.get('amount') or 0):.2f}"
+            cost = after.get("amount") or 0
+            what += f", {after.get('currency', '')}{cost:.2f}" if isinstance(cost, (int, float)) else ""
         return f"Create {app} {kind}{extra}: {what}"
     if op == "remove":
         return f"Remove {app} {kind}: {what}"

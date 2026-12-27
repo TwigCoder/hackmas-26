@@ -74,3 +74,7 @@ def test_closing_a_home_while_it_connects_is_quiet(m):
     m.mind.cloud, m.mind.online = Slow(), False
     m.mind.run(lambda got: None)  # returns, rather than dying with an error
     assert not m.mind.online
+
+def test_whats_on_the_way_people_type_it(m):
+    for q in ("whats on this week?", "what’s on this week", "What's due this week?", "am I free on Thursday?", "are we busy this weekend?", "anything on tomorrow?"): assert "agenda" in papers.ask(m, q), q
+    for q in ("am I allowed to bring the dog?", "what's on the shopping list?", "are we allowed to park there?"): assert "agenda" not in papers.ask(m, q), q

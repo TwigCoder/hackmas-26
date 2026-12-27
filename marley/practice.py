@@ -59,26 +59,27 @@ class Practice:
     def furnish_home(self, m) -> None:
         now, today = m.clock(), m.clock().date()
         def on(n, clock=""): return (today + dt.timedelta(days=n)).isoformat() + (f" {clock}" if clock else "")
-        def say(n): d = today + dt.timedelta(days=n); return f"{d:%A} {d.day} {d:%B}"
+        def say(n): d = today + dt.timedelta(days=n); return f"{d:%A}, {d:%B} {d.day}" if m.us else f"{d:%A} {d.day} {d:%B}"
         weekday = next(n for n in range(18, 26) if (today + dt.timedelta(days=n)).weekday() == 2)
+        money = "$" if m.us else "£"
         mail = [
-            ("Oakfield Primary <office@oakfield.example>", "Year 3 trip to the aquarium", f"Dear parents,\n\nYear 3 will visit the aquarium on {say(weekday)}, leaving at 9:15am and returning at 3:30pm.\n\nPlease return the permission slip by {say(weekday - 9)}. Children should bring a packed lunch, a waterproof coat and a water bottle.\n\nThank you,\nMrs Bell"),
-            ("Northern Gas <bills@northerngas.example>", "Your gas bill is ready", f"Your latest bill is ready to view. £84.20 is payable by {say(11)}.\n\nYour usage went up 12% compared with last month."),
+            ("Oakfield School <office@oakfield.example>", "Class trip to the aquarium", f"Dear parents,\n\nThe class will visit the aquarium on {say(weekday)}, leaving at 9:15am and returning at 3:30pm.\n\nPlease return the permission slip by {say(weekday - 9)}. Children should bring a packed lunch, a rain jacket and a water bottle.\n\nThank you,\nMs Bell"),
+            ("Northern Energy <bills@northern.example>", "Your energy bill is ready", f"Your latest bill is ready to view. {money}84.20 is payable by {say(11)}.\n\nYour usage went up 12% compared with last month."),
             ("Bright Smiles <hello@brightsmiles.example>", "Dental check-up", f"This is a reminder of your check-up on {say(4)} at 4:40pm. Please call us if you need to change it."),
             ("MegaShop <offers@megashop.example>", "Last chance: 40% off everything", "Our biggest sale ends tonight. Shop now.\n\nUnsubscribe | View in browser"),
             ("Cosy Sofas <news@cosysofas.example>", "The January newsletter", "Don't miss these deals on corner sofas.\n\nManage your preferences or unsubscribe"),
-            ("Aunt Bea <bea@family.example>", "Lovely to see you all", "Thank you for a wonderful day. The children have grown so much! Speak soon, love Bea x")]
-        events = [("Swimming club", on(1, "17:00"), on(1, "18:00")), ("Parents' evening", on(3, "17:30"), on(3, "19:00")), ("Weekend in the Lakes, cottage booked", on(12, "10:00"), on(14, "16:00"))]
+            ("Aunt Bea <bea@family.example>", "Lovely to see you all", "Thank you for a wonderful day. The children have grown so much! Speak soon, love Bea")]
+        events = [("Swimming club", on(1, "17:00"), on(1, "18:00")), ("Parent-teacher meeting", on(3, "17:30"), on(3, "19:00")), ("Weekend away, cabin booked", on(12, "10:00"), on(14, "16:00"))]
         self.save({**self.data, "mail": {f"t{i}": {"id": f"t{i}", "messages": [{"id": f"m{i}", "sender": a, "subject": s, "plaintextBody": b, "snippet": b[:80], "date": f"{now:%Y-%m-%dT%H:%M:%S}", "labelIds": ["INBOX", "UNREAD"]}]} for i, (a, s, b) in enumerate(mail)},
                    "events": {f"e{i}": {"id": f"e{i}", "summary": t, "start": {"dateTime": a.replace(" ", "T") + ":00"}, "end": {"dateTime": b.replace(" ", "T") + ":00"}} for i, (t, a, b) in enumerate(events)}, "drafts": {}})
         desk = m.apps["desk"]
         birthday = today + dt.timedelta(days=9)
-        desk.create("person", {"name": "Gran", "birthday": f"{birthday.year - 80}-{birthday:%m-%d}" if birthday.day != 29 else f"{birthday:%m-%d}", "notes": "likes crosswords and good tea"}, new_id("k"))
-        desk.create("task", {"title": "Ring the plumber about the tap", "due": on(0)}, new_id("k"))
-        for t in ("Milk", "Washing-up liquid"): desk.create("item", {"title": t}, new_id("k"))
+        desk.create("person", {"name": "Grandma", "birthday": f"{birthday.year - 80}-{birthday:%m-%d}" if birthday.day != 29 else f"{birthday:%m-%d}", "notes": "likes crosswords and good tea"}, new_id("k"))
+        desk.create("task", {"title": "Call the plumber", "due": on(0)}, new_id("k"))
+        for t in ("Milk", "Dish soap"): desk.create("item", {"title": t}, new_id("k"))
         for k in ("mail/thread/update", "desk/bill/create"): m.trust.set(k, "do")
-        m.add_routine("Morning post", {"at": "07:30"}, recipe="post")
-        m.propose(recipe="post", goal="Morning post", origin="Morning post")
+        m.add_routine("Morning mail", {"at": "07:30"}, recipe="post")
+        m.propose(recipe="post", goal="Morning mail", origin="Morning mail")
 
     def _mcp(self, tools):
         def http(method, path, body=None, headers=None, raw=False):

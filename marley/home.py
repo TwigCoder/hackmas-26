@@ -65,7 +65,7 @@ def dinners(world: Rehearsal, now: dt.datetime, days: int = 5, diet: str = "", a
                 world.change("create", "desk:item", {"title": item[:1].upper() + item[1:], "for": meal[0]}, "", [got["ref"]])
     if not world.changes:
         return "Those days already have dinners planned."
-    return ("Quick ones on " + (", ".join(busy_days[:3][:-1]) + " and " + busy_days[:3][-1] if len(busy_days) > 1 else busy_days[0]) + ", when you're out. " if busy_days else "") + ("All " + diet + ". " if diet else "") + (f"Nothing with {' or '.join(sorted(bad))}. I go by ingredients I know, so always check the labels." if bad else "")
+    return ("Quick meals on " + (", ".join(busy_days[:3][:-1]) + " and " + busy_days[:3][-1] if len(busy_days) > 1 else busy_days[0]) + ", when you're out. " if busy_days else "") + ("All " + diet + ". " if diet else "") + (f"No {' or '.join(sorted(bad))}, as far as I can tell from the ingredients. Always check the labels." if bad else "")
 
 
 def birthdays(world: Rehearsal, now: dt.datetime, within: int = 21, **_) -> str:
@@ -83,18 +83,18 @@ def birthdays(world: Rehearsal, now: dt.datetime, within: int = 21, **_) -> str:
         age = f" turns {day.year - int(m.group(1))}" if m.group(1) else "'s birthday is"
         why = f"{p['name']}{age} on {day.day} {day:%B}"
         world.change("create", "desk:task", {"title": f"Get a present for {p['name']}", "due": max(now.date(), day - dt.timedelta(days=5)).isoformat(), "notes": p["notes"]}, why + (f". You noted: {p['notes']}" if p["notes"] else ""))
-        world.change("create", "desk:task", {"title": f"Post a card to {p['name']}", "due": max(now.date(), day - dt.timedelta(days=4)).isoformat()}, why)
-        world.change("create", "desk:event", {"title": f"{p['name']}'s birthday, give them a ring", "start": f"{day} 18:00", "end": f"{day} 18:15"}, why)
-    return f"{n} {'birthday' if n == 1 else 'birthdays'} in the next {within} days." if n else "No birthdays coming up. Tell me some, like “Gran's birthday is 3 January”."
+        world.change("create", "desk:task", {"title": f"Send a card to {p['name']}", "due": max(now.date(), day - dt.timedelta(days=4)).isoformat()}, why)
+        world.change("create", "desk:event", {"title": f"{p['name']}'s birthday, give them a call", "start": f"{day} 18:00", "end": f"{day} 18:15"}, why)
+    return f"{n} {'birthday' if n == 1 else 'birthdays'} in the next {within} days." if n else "No birthdays in the next three weeks."
 
 
 def bills(world: Rehearsal, now: dt.datetime, within: int = 10, **_) -> str:
     rows = [b for b in world.list("desk", "bill") if not b["paid"] and b["due"] and b["due"] <= (now.date() + dt.timedelta(days=int(within))).isoformat()]
     have = {t["title"] for t in world.list("desk", "task")}
     for b in rows:
-        title = f"Check {b['title']}: {b['currency']}{b['amount']:.2f}"
+        title = f"Pay {b['title']}: {b['currency']}{b['amount']:.2f}"
         if title not in have:
-            world.change("create", "desk:task", {"title": title, "due": b["due"]}, f"Due {b['due']}. I never pay anything myself")
+            world.change("create", "desk:task", {"title": title, "due": b["due"]}, "I never pay anything myself")
     return f"{b0(rows)} due in the next {within} days, {total(rows)} in all." if rows else "No bills due soon."
 
 
@@ -102,27 +102,27 @@ def b0(rows): return f"{len(rows)} {'bill' if len(rows) == 1 else 'bills'}"
 def total(rows): return (rows[0]["currency"] if rows else "") + f"{sum(b['amount'] for b in rows):,.2f}"
 
 
-TRIP = re.compile(r"\b(trip|flight|fly to|holiday|vacation|airbnb|hotel|cottage|camping|weekend (?:in|at)|travel)\b", re.I)
+TRIP = re.compile(r"\b(away|cabin|trip|flight|fly to|holiday|vacation|airbnb|hotel|cottage|camping|weekend (?:in|at)|travel)\b", re.I)
 
 
 def packing(world: Rehearsal, now: dt.datetime, **_) -> str:
     trips = sorted((e for e in world.list(cal(world), "event") if TRIP.search(e["title"]) and e["start"][:10] >= now.date().isoformat()), key=lambda e: e["start"])
     if not trips:
-        raise Refused("I can't see a trip in your calendar. Add one first, like “holiday in Wales on 2 January at 10am”.")
+        raise Refused("I can't see a trip in your calendar. Add one first, like “trip to Chicago from 4 June to 8 June”.")
     e = trips[0]
     start = dt.date.fromisoformat(e["start"][:10])
     nights = max(1, (dt.date.fromisoformat(e["end"][:10]) - start).days)
     t = e["title"].lower()
     kit = ["Phone chargers", "Toothbrushes and toothpaste", "Medicines", f"Underwear and socks for {nights + 1} days", "Something warm", "Keys and wallet"]
     if re.search(r"flight|fly|airport", t): kit += ["Passports", "Boarding passes", "Liquids in a clear bag"]
-    if re.search(r"beach|spain|greece|sun|pool", t): kit += ["Swimming things", "Sun cream"]
-    if re.search(r"camp", t): kit += ["Tent and pegs", "Sleeping bags", "Torch"]
+    if re.search(r"beach|spain|greece|sun|pool", t): kit += ["Swimwear", "Sunscreen"]
+    if re.search(r"camp", t): kit += ["Tent and pegs", "Sleeping bags", "Flashlight"]
     if start.month in (11, 12, 1, 2, 3): kit += ["Coats, hats and gloves"]
     eve = start - dt.timedelta(days=1)
     note = world.change("create", "desk:note", {"title": f"Packing for {e['title']}", "text": "\n".join("- " + k for k in kit)}, f"You leave on {start:%A} for {nights} {'night' if nights == 1 else 'nights'}")
-    for title, day in (("Pack, using the list", eve), ("Empty the bins and check the fridge", eve), ("Turn the heating down and lock up", start)):
+    for title, day in (("Pack, using the list", eve), ("Take out the trash and check the fridge", eve), ("Turn the heating down and lock up", start)):
         world.change("create", "desk:task", {"title": title, "due": max(day, now.date()).isoformat(), "notes": f"For: {e['title']}"}, "Before you go", [note["ref"]])
-    return f"For {e['title']}, leaving {start:%A} {start.day} {start:%B}."
+    return f"For {e['title']}, leaving {start:%A}."
 
 
 def post(world: Rehearsal, now: dt.datetime, us: bool = False, **_) -> str:
@@ -148,9 +148,9 @@ def post(world: Rehearsal, now: dt.datetime, us: bool = False, **_) -> str:
 
 JOBS = {"dinners": dinners, "birthdays": birthdays, "bills": bills, "packing": packing, "post": post}
 RECIPES = [
-    {"id": "post", "name": "Go through my post", "say": "Pull out dates, bills and things to do, and archive the adverts", "job": "post", "needs": ["mail", "letterbox"]},
-    {"id": "dinners", "name": "Plan this week's dinners", "say": "Quick ones on busy evenings, with one shopping list", "job": "dinners", "ask": {"days": 5}},
-    {"id": "bills", "name": "What bills are coming?", "say": "Put a reminder on each one before it's due", "job": "bills"},
-    {"id": "birthdays", "name": "Get ready for birthdays", "say": "Present, card and a reminder to ring", "job": "birthdays"},
+    {"id": "post", "name": "Go through my mail", "say": "Pull out dates, bills and things to do, and archive the ads", "job": "post", "needs": ["mail", "letterbox"]},
+    {"id": "dinners", "name": "Plan this week's dinners", "say": "Quick meals on busy evenings, with one shopping list", "job": "dinners", "ask": {"days": 5}},
+    {"id": "bills", "name": "Remind me about bills", "say": "One reminder for each bill due in the next 10 days", "job": "bills"},
+    {"id": "birthdays", "name": "Get ready for birthdays", "say": "A present, a card and a reminder to call", "job": "birthdays"},
     {"id": "packing", "name": "Get ready for a trip", "say": "A packing list and the jobs before you leave", "job": "packing"},
 ]

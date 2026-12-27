@@ -31,7 +31,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ics, papers, welcome
+from . import ics, letters, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -266,8 +266,11 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, welcome.tour(m, str(b.get("what", "")))
     if path == "/api/ask":
         return 200, papers.ask(m, str(b["question"]))
+    if path == "/api/draft":
+        if b.get("kind") not in letters.KINDS: raise Refused("I don't know that kind of letter")
+        return 200, letters.draft(m, b["kind"], str(b.get("about", "")) or "this")
     if path == "/api/paper":
-        return 200, m.journal.get(f"papers/{b['id']}") or {"title": "Gone", "text": "He's forgotten this one."}
+        return 200, m.journal.get(f"papers/{b['id']}") or {"title": "Gone", "text": "This letter has been deleted."}
     if path == "/api/paper/drop":
         papers.forget(m, str(b["id"]))
         return 200, {}
@@ -290,6 +293,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         m.go()
         return 200, {}
     if path == "/api/do":
+        m.seen_world = (0, None)
         return 200, m.do(b["op"], b["target"], dict(b.get("fields") or {}))
     if path == "/api/trust":
         m.trust.decline(b["key"]) if b["mode"] == "later" else m.trust.set(b["key"], b["mode"])
@@ -352,7 +356,7 @@ def handler(room):
                     return self.json(413, {"error": "That's too long."})
                 raw = self.rfile.read(size) if size else b"{}"
                 if room.practice and method == "POST" and room.slow_down(self.headers):
-                    return self.json(429, {"error": "That's a lot at once. Give him a minute."})
+                    return self.json(429, {"error": "That's a lot at once. Try again in a minute."})
                 if room.practice and path == "/api/erase" and method == "POST" and room.who(self.headers):
                     room.erase(self.headers)
                     return self.json(200, {})

@@ -1,0 +1,84 @@
+"""Letters people put off writing. Drafts only: Marley fills in what he knows, you check it and send it."""
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+from . import papers, say
+
+KINDS = {
+    "cancel": "Cancel something", "refund": "Ask for a refund", "repair": "Report a problem at home",
+    "absence": "Tell school or work about an absence", "decline": "Turn down an invitation", "accept": "Accept an invitation", "complain": "Make a complaint"}
+ASK = [
+    ("cancel", re.compile(r"^(?:please\s+)?(?:help me\s+)?(?:write (?:a letter |an email )?to )?cancel(?:ling)?\s+(?:my|our|the)?\s*(.+)$", re.I)),
+    ("refund", re.compile(r"^(?:please\s+)?(?:ask|write)?\s*(?:for\s+)?(?:a\s+)?refund\s+(?:for|on|from)\s+(?:my|our|the|a|an)?\s*(.+)$|^(?:ask for|get|request|write for) a refund (?:for|on|from)\s+(?:my|our|the|a|an)?\s*(.+)$", re.I)),
+    ("repair", re.compile(r"^(?:please\s+)?(?:report|tell (?:my|our|the) landlord about|write to (?:my|our|the) landlord about)\s+(?:the|a|our|my)?\s*(.+)$", re.I)),
+    ("absence", re.compile(r"^(?:please\s+)?(?:tell|let|write to|email)\s+(?:the\s+|my\s+)?(?:school|work|boss|nursery|teacher)\s+(?:know\s+)?(?:that\s+)?(.+)$|^(.+?\b(?:is|am|'m|’m) (?:ill|sick|off sick|unwell|poorly)\b.*)$", re.I)),
+    ("complain", re.compile(r"^(?:please\s+)?(?:complain|make a complaint|write a complaint)\s+(?:to .+? )?about\s+(?:the|my|our)?\s*(.+)$", re.I)),
+    ("decline", re.compile(r"^(?:please\s+)?(?:decline|turn down|say no to)\s+(?:the|my|our)?\s*(?:invitation to\s+)?(.+)$", re.I)),
+    ("accept", re.compile(r"^(?:please\s+)?(?:accept|say yes to|rsvp (?:yes )?to)\s+(?:the|my|our)?\s*(?:invitation to\s+)?(.+)$", re.I))]
+NUMBER = re.compile(r"\b(account|reference|ref|policy|membership|customer|order|booking)\s*(?:no\.?|number|id|ref(?:erence)?)?\s*[:#]?\s*([A-Z]{0,4}[ -]?\d[A-Z0-9-]{3,17})\b", re.I)
+
+
+def match(goal: str) -> tuple[str, str] | None:
+    g = goal.strip().rstrip(".!")
+    if len(g) > 160 or "\n" in g:
+        return None
+    for kind, pattern in ASK:
+        if m := pattern.match(g):
+            return kind, next(x for x in m.groups() if x).strip()
+    return None
+
+
+def known(m, about: str) -> dict:
+    """What your own letters say that would help: who wrote, the number to quote, how to do it."""
+    words = {w for w in re.findall(r"[a-z]{4,}", about.lower())} - {"membership", "subscription", "policy", "account", "service"}
+    best, score = None, 0
+    for n in m.journal.names("papers/"):
+        p = m.journal.get(n)
+        low = (p["title"] + " " + p["text"]).lower()
+        hits = sum(w in low for w in words)
+        if hits > score: best, score = p, hits
+    if not best:
+        return {}
+    out = {"paper": best["id"], "title": best["title"]}
+    if x := NUMBER.search(best["text"]):
+        out["number"], out["label"] = x.group(2).strip(), {"ref": "reference"}.get(x.group(1).lower(), x.group(1).lower())
+    return out
+
+
+def draft(m, kind: str, about: str) -> dict:
+    about = re.sub(r"\s+", " ", about).strip()[:160]
+    me, us, today = m.journal.get("name", "") or "[Your name]", m.us, m.clock().date()
+    facts = known(m, about) if kind in ("cancel", "refund", "complain") else {}
+    quote = f"\n\nMy {facts['label']} number is {facts['number']}." if facts.get("number") else ""
+    to, extra = "", ""
+    if kind == "cancel":
+        to = facts.get("title", "")
+        subject = f"Please cancel my {about}"
+        body = f"I'd like to cancel my {about}, please, from the earliest date you can.{quote}\n\nPlease confirm in writing the date it ends and any final amount, and make sure no more payments are taken after that."
+        got = papers.ask(m, f"How do I cancel {about}? How much notice?")["answers"] if facts else []
+        extra = next((a["said"] for a in got if a["kind"] == "paper" and re.search(r"cancel|notice", a["said"], re.I)), "")
+    elif kind == "refund":
+        subject = f"Refund for {about}"
+        body = f"I bought {about} on [date] and I'd like a refund, because [what went wrong].{quote}\n\nPlease let me know how you'd like it returned, and when the money will be back with me."
+    elif kind == "repair":
+        about = re.sub(r"\s+to (?:my|our|the) landlord$", "", about, flags=re.I)
+        subject = f"Repair needed: {about}"
+        body = f"I'm writing to report a problem at home: {about}. I first noticed it on {say.day(today, us)}.\n\nPlease let me know when someone can come and look at it. I can be in on [days that suit you]."
+    elif kind == "absence":
+        said = re.sub(r"\bi(?:'m|’m| am)\b", "I'm", about, flags=re.I)
+        when = say.day(today + dt.timedelta(days=1), us) if re.search(r"\btomorrow\b", said, re.I) else say.day(today, us)
+        who = re.sub(r"\s*\b(today|tomorrow)\b", "", said, flags=re.I).strip()
+        who = re.sub(r"^(my \w+|[a-z]+)\b", lambda x: x.group(0)[:1].upper() + x.group(0)[1:], who)
+        first = who.startswith("I'm")
+        subject = f"Absence on {when}"
+        body = f"{who} and won't be in on {when}. I'll let you know if it's longer than that.\n\n" + ("Please let me know if there's anything urgent I should pass on." if first else "Please let me know about anything that needs catching up on.")
+    elif kind in ("accept", "decline"):
+        subject = about[:1].upper() + about[1:]
+        body = f"Thank you for the invitation to {about}. " + ("We'd love to come. Is there anything we can bring?" if kind == "accept" else "I'm sorry, but we can't make it this time. I hope it goes well.")
+    else:
+        subject = f"Complaint about {about}"
+        body = f"I'm writing to complain about {about}.{quote}\n\nWhat happened: [a sentence or two, with dates].\n\nTo put this right, I'd like [what you want them to do]. Please reply within 14 days."
+    return {"kind": kind, "about": about, "to": to, "subject": subject, "body": f"Hello{' ' + to if to else ''},\n\n{body}\n\nThank you,\n{me}", "says": extra, "from": facts.get("title", ""), "paper": facts.get("paper", ""),
+            "chase": f"Check for a reply about {about}"[:70], "again": (today + dt.timedelta(days=14)).isoformat()}

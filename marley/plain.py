@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from . import say
 from .reader import DATES, date_of
 from .world import Refused, Rehearsal
 
@@ -53,12 +54,6 @@ def add_hour(clock: str) -> str:
     return f"{min(h + 1, 23):02d}:{m if h < 23 else 59:02d}"
 
 
-def spoken(day: str) -> str:
-    """2026-12-27 as a person would say it: Sunday 27 December."""
-    d = dt.date.fromisoformat(day)
-    return f"{d:%A} {d.day} {d:%B}"
-
-
 def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: bool = False) -> str | None:
     """Propose what was asked and say so, or return None if this isn't for us."""
     now, g = now or dt.datetime.now(), goal.strip().rstrip(".!")
@@ -70,7 +65,27 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
         for t in things:
             if t.lower() not in have:
                 world.change("create", "desk:item", {"title": t}, "You asked for it")
-        return "On the shopping list." if world.changes else "That's already on the list."
+        return "For your shopping list." if world.changes else "That's already on the list."
+    m = re.match(r"(?:my|our|the)?\s*(.+?)\s+(?:expires?|runs? out|(?:is|are) (?:up|due) for renewal|needs? renewing|ends?)\s+(?:on\s+|in\s+)?(.+)$", g, re.I)
+    if m and (d := DATES.search(m.group(2))) and (day := date_of(d, now.date(), us)) and day > now.date():
+        what = m.group(1)
+        early = 180 if re.search(r"passport|visa", what, re.I) else 30
+        start = max(now.date(), day - dt.timedelta(days=early))
+        world.change("create", "desk:task", {"title": f"Renew {what}", "due": start.isoformat(), "notes": f"Runs out on {say.day(day, us, year=True)}"}, "You told me when it runs out")
+        return f"I'll remind you on {say.day(start, us, year=start.year != now.year)}, which leaves {'six months' if early == 180 else 'a month'} to sort it out." if start > now.date() else "That's close, so I've made it due today."
+    if (again := say.repeats(g, now.date())) and not re.search(r"\bbill\b.*[£$€]|birthday", g, re.I):
+        left, every, first, hint = again
+        what, day, clock = when(re.sub(r"^(?:please\s+)?(?:remind me (?:to|about)|remember to|i need to)\s+", "", left, flags=re.I), now, us)
+        if m := re.search(r"\bon the (\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\b", what, re.I):
+            n = int(m.group(1)); what = (what[:m.start()] + what[m.end():]).strip()
+            first = say.following(now.date().replace(day=1) - dt.timedelta(days=1), "month", n) if 1 <= n <= 31 else None
+            if first and first < now.date(): first = say.following(first, "month", n)
+        what = re.sub(r"^(?:please\s+)?(?:remind me (?:to|about)|remember to|to)\s+", "", what, flags=re.I).strip(" ,")
+        if len(what) > 2:
+            clock = clock or hint
+            due = day or (first or now.date()).isoformat()
+            world.change("create", "desk:task", {"title": cap(what), "due": due, "time": clock, "every": every}, "You asked for a reminder")
+            return f"I'll remind you {say.how_often(every)}{' at ' + say.clock(clock) if clock else ''}, starting {'today' if due == now.date().isoformat() else say.day(due, us)}."
     m = re.match(r"(.+?)(?:'s|s'|s’|’s)?\s+birthday\s*(?:is|:)?\s*(?:on\s+)?(.+)$", g, re.I)
     if m and (d := DATES.search(m.group(2))) and (day := date_of(d, now.date(), us)):
         who = cap(re.sub(r"^(my|our)\s+", "", m.group(1), flags=re.I))
@@ -90,14 +105,14 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
         if last:
             what = re.sub(r"\s*\b(from|to|until|till)\b.*$", "", what, flags=re.I)
         world.change("create", f"{calendar}:event", {"title": cap(what), "start": f"{day} {clock}", "end": f"{last or day} {add_hour(clock)}"}, "You told me about it")
-        return f"{cap(what)}, {spoken(day)}{f' to {spoken(last)}' if last else ''}."
+        return f"{cap(what)}, {say.day(day, us)}{f' to {say.day(last, us)}' if last else ''}."
     m = re.match(r"(?:please\s+)?(?:remind me (?:to|about)|remember to|to-?do:?|task:?|add (?:a )?task(?: to)?:?)\s+(.+)", g, re.I | re.S)
     if m:
         what, day, clock = when(m.group(1), now, us)
         if not what:
             return None
-        world.change("create", "desk:task", {"title": cap(what), "due": day, "notes": f"At {clock}" if clock else ""}, "You asked for a reminder")
-        return f"I'll put it on your list{f' for {spoken(day)}' if day else ''}{f' at {clock}' if clock else ''}."
+        world.change("create", "desk:task", {"title": cap(what), "due": day, "time": clock}, "You asked for a reminder")
+        return f"I'll remind you{f' for {say.day(day, us)}' if day else ''}{f' at {say.clock(clock)}' if clock else ''}."
     m = re.match(r"(?:please\s+)?(?:note(?: down)?:?|write down:?|jot down:?)\s+(.+)", g, re.I | re.S)
     if m:
         text = m.group(1).strip()
@@ -112,7 +127,7 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
         end = add_hour(clock)
         busy = [e for e in world.list(calendar, "event") if e["start"] < f"{day} {end}" and e["end"] > f"{day} {clock}"]
         world.change("create", f"{calendar}:event", {"title": cap(what), "start": f"{day} {clock}", "end": f"{day} {end}"}, "You asked for it")
-        return f"{cap(what)}, {spoken(day)} from {clock} to {end}." + (f" It overlaps with {busy[0]['title']}." if busy else " You're free then.")
+        return f"{cap(what)}, {say.day(day, us)} from {say.clock(clock)} to {say.clock(end)}." + (f" It overlaps with {busy[0]['title']}." if busy else " You're free then.")
     m = re.match(r"(?:mark|tick off|finish|done:?|complete)\s+(.+?)(?:\s+(?:as )?done)?$", g, re.I)
     if m:
         want = m.group(1).lower()

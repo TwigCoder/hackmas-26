@@ -37,12 +37,12 @@ def test_letters_with_nothing_in_them(bare, text):
     assert read(bare, "S", text)[0] == []
 
 def test_the_morning_post(m):
-    p = next(p for p in m.proposals() if p["goal"] == "Morning post")
+    p = next(p for p in m.proposals() if p["goal"] == "Morning mail")
     done = {r["n"] for r in p["results"]}
     assert p["status"] == "partly" and sorted({(c["app"], c["kind"]) for c in p["changes"] if c["n"] in done}) == [("desk", "bill"), ("mail", "thread")]
     left = [c for c in p["changes"] if c["n"] not in done]
-    assert [c["fields"]["title"] for c in left if c["kind"] == "event"] == ["Year 3 trip to the aquarium", "Dental check-up"]
-    assert [c["fields"]["title"] for c in left if c["kind"] == "item"] == ["Packed lunch", "Waterproof coat", "Water bottle"]
+    assert [c["fields"]["title"] for c in left if c["kind"] == "event"] == ["Class trip to the aquarium", "Dental check-up"]
+    assert [c["fields"]["title"] for c in left if c["kind"] == "item"] == ["Packed lunch", "Rain jacket", "Water bottle"]
     assert len(m.apps["mail"].list("thread")) == 4 and "Lovely" in str(m.apps["mail"].list("thread"))
     m.commit(p["id"])
     assert len(m.apps["calendar"].list("event")) == 5
@@ -50,7 +50,7 @@ def test_the_morning_post(m):
     assert len(m.apps["calendar"].list("event")) == 3 and len(m.apps["mail"].list("thread")) == 6 and not m.apps["desk"].list("bill")
 
 def test_going_through_the_post_twice_adds_nothing_twice(m):
-    m.commit(next(p for p in m.proposals() if p["goal"] == "Morning post")["id"])
+    m.commit(next(p for p in m.proposals() if p["goal"] == "Morning mail")["id"])
     again = m.propose(recipe="post")
     assert not [c for c in again["changes"] if c["kind"] in ("event", "bill")], [c["text"] for c in again["changes"]]
 
@@ -58,7 +58,7 @@ def test_calendar_events_come_back_after_undo(m):
     e = m.apps["calendar"].list("event")[0]
     w = Rehearsal(m.apps); w.change("remove", e["ref"]); r = m.live.commit(w.changes, "r")[0]
     assert m.undo([r["link"]])[0]["status"] == "undone"
-    assert sorted(x["title"] for x in m.apps["calendar"].list("event")) == sorted(["Swimming club", "Parents' evening", "Weekend in the Lakes, cottage booked"])
+    assert sorted(x["title"] for x in m.apps["calendar"].list("event")) == sorted(["Swimming club", "Parent-teacher meeting", "Weekend away, cabin booked"])
 
 def test_a_partners_edit_stops_the_undo(m):
     r = m.commit(m.propose(goal="dentist on 9 March at 3pm")["id"])["results"][0]
@@ -81,9 +81,9 @@ def test_dinners_respect_diet_and_allergies(m):
 
 def test_birthday_bills_and_trip(m):
     titles = lambda r: [c["fields"]["title"] for c in m.propose(recipe=r)["changes"]]
-    assert titles("birthdays") == ["Get a present for Gran", "Post a card to Gran", "Gran's birthday, give them a ring"]
+    assert titles("birthdays") == ["Get a present for Grandma", "Send a card to Grandma", "Grandma's birthday, give them a call"]
     assert titles("bills") == []
-    assert "Packing for Weekend in the Lakes, cottage booked" in titles("packing")
+    assert "Packing for Weekend away, cabin booked" in titles("packing")
 
 @pytest.mark.parametrize("goal,kind,want", [
     ("buy milk, eggs and some bread", "item", ["Milk", "Eggs", "Bread"]), ("add nappies to the shopping list", "item", ["Nappies"]),
@@ -195,8 +195,8 @@ def test_the_practice_letter_always_reads_right(bare, lang, money, day):
     reader.letter(w, letter["name"], welcome.words(letter), now, us=lang == "en-US")
     got = {c["kind"]: c["fields"] for c in w.changes}
     assert len(w.changes) == 3 and set(got) == {"event", "task", "bill"}
-    assert got["event"]["start"].endswith("09:00") and got["event"]["end"].endswith("13:00") and dt.date.fromisoformat(got["event"]["start"][:10]).weekday() == 1
-    assert got["task"]["title"] == "Clear the cupboard around the boiler" and (got["bill"]["amount"], got["bill"]["currency"]) == (72.0, money)
+    assert got["event"]["start"].endswith("10:30") and got["event"]["end"].endswith("11:30") and dt.date.fromisoformat(got["event"]["start"][:10]).weekday() == 1
+    assert got["task"]["title"] == "Fill in the enclosed form" and (got["bill"]["amount"], got["bill"]["currency"]) == (72.0, money)
 
 def test_the_tour_leaves_nothing_behind(bare):
     from marley import welcome
@@ -274,3 +274,60 @@ def test_a_line_that_lost_its_ending_does_not_swallow_the_next(bare):
     text = "Oakfield Primary School\nDear Parent\nOn Thursday 21 January we will be holding our Science Day, from 9:15am to 3pm. Children should bring an old shirt and a packed\nPlease return the slip below by Monday 18 January."
     got = {c["kind"]: c["fields"]["title"] for c in bare.give("Pasted", text)["changes"] if c["kind"] != "item"}
     assert got == {"task": "Return the slip below", "event": "Science Day"}
+
+@pytest.mark.parametrize("said,title,due,every,time", [
+    ("take the trash out every Tuesday", "Take the trash out", "2026-12-29", "week", ""),
+    ("remind me to take my pills every day at 8am", "Take my pills", "2026-12-26", "day", "08:00"),
+    ("water the plants every 3 days", "Water the plants", "2026-12-26", "3 days", ""),
+    ("change the sheets every other week", "Change the sheets", "2026-12-26", "2 weeks", ""),
+    ("pay the rent on the 1st of every month", "Pay the rent", "2027-01-01", "month", ""),
+    ("walk the dog every morning", "Walk the dog", "2026-12-26", "day", "08:00"),
+    ("clean the filter monthly", "Clean the filter", "2026-12-26", "month", ""),
+    ("my passport expires on 3 May 2029", "Renew passport", "2028-11-04", "", ""),
+    ("our car registration runs out on 20 March", "Renew car registration", "2027-02-18", "", "")])
+def test_things_that_repeat_or_run_out(bare, said, title, due, every, time):
+    from marley import plain
+    w = Rehearsal(bare.apps); assert plain.understand(said, w, NOW, False)
+    f = w.changes[0]["fields"]
+    assert (f["title"], f["due"], f.get("every", ""), f.get("time", "")) == (title, due, every, time)
+
+def test_ticking_a_repeating_thing_moves_it_on(bare):
+    p = bare.propose("take the trash out every Tuesday"); bare.commit(p["id"]); t = bare.apps["desk"].list("task")[0]
+    r = bare.do("update", t["ref"], {"done": True}); now = bare.apps["desk"].list("task")[0]
+    assert not now["done"] and now["due"] == r["next"] and dt.date.fromisoformat(now["due"]).weekday() == 1 and now["due"] > t["due"]
+    bare.undo([r["link"]]); assert bare.apps["desk"].list("task")[0]["due"] == t["due"]
+
+@pytest.mark.parametrize("kind,fields", [("task", {"title": ""}), ("task", {"title": "x", "due": "2027-02-31"}), ("task", {"title": "x", "time": "25:00"}), ("task", {"title": "x", "every": "blue moon"}), ("bill", {"title": "x", "amount": "lots"}),
+    ("person", {"name": "x", "birthday": "13-40"}), ("event", {"title": "x", "start": "2027-01-02 10:00", "end": "2027-01-02 09:00"}), ("event", {"title": "x"})])
+def test_nothing_half_formed_is_kept(bare, kind, fields):
+    if kind == "event" and "start" not in fields: fields = {**fields, "start": "", "end": ""}
+    with pytest.raises(Refused): bare.do("create", f"desk:{kind}", fields)
+    assert not bare.apps["desk"].list(kind)
+
+def test_dates_can_be_corrected_before_agreeing(bare):
+    p = bare.give("Pasted", "Vet\nRex is booked in on 4 March at 10am.")
+    p = bare.edit(p["id"], 0, {"start": "2027-03-05 11:00", "end": "2027-03-05 11:30", "place": "High Street"})
+    with pytest.raises(Refused): bare.edit(p["id"], 0, {"start": "2027-03-05 12:00"})
+    bare.commit(p["id"]); e = bare.apps["desk"].list("event")[0]; assert (e["start"], e["place"]) == ("2027-03-05 11:00", "High Street")
+
+@pytest.mark.parametrize("said,kind,about", [("cancel my gym membership", "cancel", "gym membership"), ("Write to cancel my car insurance", "cancel", "car insurance"), ("ask for a refund for the kettle", "refund", "kettle"),
+    ("report the broken heating to my landlord", "repair", "broken heating to my landlord"), ("tell the school that Leo is ill tomorrow", "absence", "Leo is ill tomorrow"), ("I'm sick today", "absence", "I'm sick today"), ("decline the wedding invitation", "decline", "wedding invitation"), ("buy milk", None, None), ("dentist on 9 March at 3pm", None, None)])
+def test_letters_worth_writing(said, kind, about):
+    from marley import letters
+    got = letters.match(said); assert got == ((kind, about) if kind else None)
+
+def test_a_letter_uses_what_your_papers_say(bare):
+    from marley import welcome
+    welcome.welcome(bare, "Sam", [], [])
+    bare.give("Pasted", "Northern Motors Insurance\nDear customer\nPolicy number: NM-448812\nYour car insurance policy ends on 31 January 2027.\nTo cancel, write to us at least 14 days before.")
+    d = bare.propose("cancel my car insurance")["draft"]
+    assert "NM-448812" in d["body"] and "Northern Motors Insurance" in d["to"] and "14 days" in d["says"] and d["body"].endswith("Sam") and not bare.proposals()[0].get("draft")
+    d = bare.propose("tell the school that leo is ill tomorrow")["draft"]; assert "Leo is ill and won't be in on" in d["body"]
+
+def test_whats_on(bare):
+    from marley import papers
+    t = bare.clock().date(); iso = lambda n: (t + dt.timedelta(days=n)).isoformat()
+    bare.do("create", "desk:event", {"title": "Dentist", "start": iso(1) + " 15:00", "end": iso(1) + " 16:00"}); bare.do("create", "desk:bill", {"title": "Power", "amount": 40, "currency": "$", "due": iso(1)}); bare.do("create", "desk:task", {"title": "Late thing", "due": iso(-2)})
+    ask = lambda q: [r["title"] for r in papers.ask(bare, q)["agenda"]]
+    assert ask("What's on tomorrow?") == ["Dentist", "Power"] and ask("what bills are due tomorrow?") == ["Power"] and ask("what do I have to do today?") == ["Late thing"]
+    assert "agenda" not in papers.ask(bare, "what is on the shopping list?")

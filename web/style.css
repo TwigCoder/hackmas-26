@@ -147,7 +147,7 @@ kbd{font:500 15px Sans,sans-serif;color:var(--soft)}
 /* the margin */
 aside{grid-row:2/4;grid-column:2}
 aside>section{margin-bottom:40px}
-aside h2{font-size:25px;border-bottom:1px solid var(--strong);padding-bottom:7px}
+aside h2{font-size:25px}
 .lead{color:var(--soft);font-size:17px;line-height:1.35;padding:9px 0 3px}
 .list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:9px 0;border-bottom:1px solid var(--rule);line-height:1.32}
 .list li.tick{grid-template-columns:22px minmax(0,1fr) auto}
@@ -250,3 +250,41 @@ body[data-tour="3"] .ask>input{border-color:var(--brass);border-width:2px}
 .answered ul{margin-top:16px;border-top:1px solid var(--rule)}.answered li{padding:9px 0;border-bottom:1px solid var(--rule)}.answered .none{padding:0}.answered li.none{padding:9px 0}.answered .act{white-space:normal}
 #paperList .act{white-space:normal;padding:0;margin:0;color:var(--ink)}
 #sheet1{width:min(600px,calc(100vw - 28px));max-height:calc(100dvh - 40px);border:0;border-radius:3px;background:var(--paper);color:var(--ink);padding:18px 18px 20px}#sheet1::backdrop{background:rgb(10 25 22/.5)}#sheet1 .paper{box-shadow:none}
+
+/* lists you can add to and open */
+.head{display:flex;gap:4px 16px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--strong);padding-bottom:7px}
+.head h2{border:0;padding:0;margin-right:auto}
+button.open{display:block;width:100%;text-decoration:none}@media(hover:hover){button.open:hover{text-decoration:underline;text-decoration-color:var(--strong);text-underline-offset:3px}}
+button.open small,.list small{text-decoration:none}
+.list .none{padding:0}
+.list li.none{padding:9px 0}
+.dayhead{color:var(--soft);font-size:16px;padding:14px 0 5px!important}
+.list li.dayhead:first-child{padding-top:10px!important}
+.under{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px}
+.side{display:flex;gap:14px}
+.row label{cursor:pointer}.pre{white-space:pre-wrap}
+.act.red,.red{color:var(--red)}
+.hint,.step .hint{color:var(--soft);font-size:17px;margin:0 0 12px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;margin:16px 0 4px}
+.fields .wide{grid-column:1/-1}.f{display:grid;gap:5px;align-content:start}.f label{color:var(--soft);font-size:17px}
+.f input,.f select,.f textarea{width:100%;min-width:0;min-height:46px;padding:8px 12px;background:var(--raised);border:1px solid var(--strong);border-radius:3px;font:inherit;color:inherit;color-scheme:light dark}
+.edit .f input,.edit .f select,.edit .f textarea{background:var(--paper)}
+.f textarea{resize:vertical;line-height:1.42}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f select,.pair select{appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--soft) 50%),linear-gradient(-45deg,transparent 50%,var(--soft) 50%);background-size:6px 6px;background-position:right 16px center,right 10px center;background-repeat:no-repeat}
+dialog.form{width:min(600px,calc(100vw - 28px));max-height:calc(100dvh - 32px);border:1px solid var(--strong);border-radius:3px;background:var(--paper);color:var(--ink);padding:24px 28px 26px}
+dialog.form::backdrop,#scan::backdrop{background:rgb(10 25 22/.5)}dialog.form h2{font-size:32px}dialog .say{background:none;padding:0;margin:12px 0 0}
+dialog.form .act.red{margin-left:auto}
+.aside{border-left:3px solid var(--brass);padding:4px 0 4px 14px;margin-top:14px}
+#write #wb{min-height:260px}
+/* reading, where you can see it */
+#scan{width:min(620px,calc(100vw - 28px));max-height:calc(100dvh - 32px);border:0;padding:0;background:none;overflow:auto}
+.scanbar{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;gap:16px;background:var(--btn);color:var(--btnink);padding:12px 20px}.scanbar .act{color:inherit}
+#scan .paper{box-shadow:none}#scan mark{border-color:transparent;transition:border-color .25s,background .25s;padding:1px 0}#scan mark.on{border-color:#a1283f;background:#f6e7c1}
+#scan em{display:none}#scan em.on+.nl{display:none}#scan em.on{display:block;animation:rise .22s var(--ease)}
+/* settings */
+#settings{margin-bottom:34px}#settings summary{font:25px/1.2 Fell,Georgia,serif;cursor:pointer;border-bottom:1px solid var(--strong);padding-bottom:7px;list-style-position:outside}
+#settings h3{font-size:21px;margin-top:22px}#settings .lead{padding:3px 0 6px}
+.answered .when{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px}
+.person{grid-template-columns:minmax(0,1fr) 150px 96px auto!important}
+.brief button{text-decoration-color:var(--red)}
+@media(max-width:620px){.person{grid-template-columns:1.3fr 1fr auto!important}.fields{grid-template-columns:1fr 1fr}.row .side,.link .side{gap:10px}dialog.form{padding:18px 16px 20px}}

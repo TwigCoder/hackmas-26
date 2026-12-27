@@ -11,6 +11,7 @@ import io
 import re
 from collections import defaultdict
 
+from . import say
 from .world import Refused, Rehearsal
 
 MONTHS = {m: i for i, names in enumerate(("january jan", "february feb", "march mar", "april apr", "may", "june jun", "july jul", "august aug",
@@ -144,7 +145,7 @@ def subject_of(text: str, today: dt.date, us: bool) -> str:
     def fits(l): return 2 < len(l) < 80 and re.search(r"[A-Za-z]{3}", l) and not STREET.search(l) and not DATES.search(l) and not HELLO.match(l)
     nice = lambda l: " ".join(w.capitalize() for w in l.split()) if l.isupper() else l
     about = next((re.sub(r"^(re|subject|regarding)\s*:\s*", "", l, flags=re.I) for l in lines[:25] if re.match(r"(re|subject|regarding)\s*:\s*\S", l, re.I)), "")
-    if not about and hello is not None and hello + 1 < len(lines) and fits(lines[hello + 1]) and len(lines[hello + 1].split()) <= 8 and not re.search(r"[.,;!?]$", lines[hello + 1]) and lines[hello + 1][0].isupper() and hello + 2 < len(lines) and lines[hello + 2][0].isupper():
+    if not about and hello is not None and hello + 1 < len(lines) and fits(lines[hello + 1]) and len(lines[hello + 1].split()) <= 8 and not re.search(r"[.,;!?]$|[:\d]", lines[hello + 1]) and lines[hello + 1][0].isupper() and hello + 2 < len(lines) and lines[hello + 2][0].isupper():
         about = lines[hello + 1]  # a heading under "Dear customer"
     if about: return nice(about)
     head = next((l for l in (lines[:hello] if hello is not None else lines[:1]) if fits(l)), "")
@@ -187,10 +188,10 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
         if not dates and (m := WITHIN.search(s)) and (ASKS.search(s) or LAST.search(s)):
             days = (int(m.group(1)) if m.group(1).isdigit() else COUNT[m.group(1).lower()]) * (7 if m.group(3).lower() == "week" else 1)
             due = today + dt.timedelta(days=days)
-            add("task", {"title": short(s[:m.start()].strip() or s), "due": due.isoformat(), "notes": f"For: {subject}"}, f"It says: {short(s, 110)}. I counted from today, so check the date on it.", "deadlines")
+            add("task", {"title": short(s[:m.start()].strip() or s), "due": due.isoformat(), "notes": f"For: {subject}"}, f"It says: {short(s, 110)}. I counted from today, so check the date on the letter.", "deadlines")
             continue
         if not dates and (m := SOON.search(s)) and (CLOCK.search(s) or LAST.search(s[:m.start() + 12]) or m.group(1) or m.group(3)):
-            dates, guess = [(m.start(), m.end(), soon(m, today))], f" I took “{m.group(0).strip()}” to mean {soon(m, today):%A} {soon(m, today).day} {soon(m, today):%B}."
+            dates, guess = [(m.start(), m.end(), soon(m, today))], f" I took “{m.group(0).strip()}” to mean {say.day(soon(m, today), us)}."
         cash = MONEY.search(s)
         span = len(dates) == 2 and dates[1][2] > dates[0][2] and re.fullmatch(rf"[\s,]*(?:to|until|till|through|-|–|—|and)\s+(?:{WEEKDAY},?\s*)?", s[dates[0][1]:dates[1][0]], re.I)
         for i, (a, z, d) in enumerate(dates[:1] if span else dates):
@@ -207,7 +208,7 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
             if late and cash and re.search(r"\b(due|pay|payable|bill|invoice|balance|amount|total|cost|charge)", s, re.I) and not re.search(r"\b(ends?|expires?)\s+(?:on\s+)?$", before, re.I) and not re.match(r"\s*(please\s+)?(send|bring|return)\b", s, re.I):
                 if ("bill", d) not in seen:
                     seen.add(("bill", d))
-                    add("bill", {"title": subject, "amount": float(cash.group(2).replace(",", "") + (cash.group(3) or "")), "currency": cash.group(1), "due": d.isoformat()}, f"It says: {short(s, 120)}{guess}", "bills")
+                    add("bill", {"title": READY.sub(lambda m: m.group(1)[:1].upper() + m.group(1)[1:], subject), "amount": float(cash.group(2).replace(",", "") + (cash.group(3) or "")), "currency": cash.group(1), "due": d.isoformat()}, f"It says: {short(s, 120)}{guess}", "bills")
             elif late:
                 if ("task", d) not in seen:
                     seen.add(("task", d))
@@ -224,7 +225,7 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
                 end = times[1] if len(times) > 1 and (times[1] > start or span) else f"{min(int(start[:2]) + 1, 23):02d}:{start[3:]}"
                 if span and not times: end = "17:00"
                 events.append(({"title": subject, "start": f"{d} {start}", "end": f"{last} {end}"}, name_of(s, a, z),
-                               f"It says: {short(s, 120)}{guess}" + ("" if times else " No time is given, so I guessed 9 o'clock.")))
+                               f"It says: {short(s, 120)}{guess}" + ("" if times else " No time was given, so I put 9am.")))
         b = BRING.search(s)
         if b and not re.search(r"\b(back|together|forward)\b", b.group(1)):
             for thing in re.split(r",|\band\b|&", b.group(1)):
@@ -250,15 +251,20 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
     return dict(found)
 
 
+READY = re.compile(r"^(?:your|my)\s+(?:latest\s+|new\s+)?([a-z].{2,}?\b(?:bill|invoice|statement))\b(?:\s+(?:is|for)\b.*)?$", re.I)  # "Your energy bill is ready"
+SMALL = ("no", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
 def tell(found: dict, subject: str) -> str:
-    one = {"bills": "bill", "deadlines": "deadline", "dates": "date", "things to get": "thing to get", "requests": "request"}
-    parts = [f"{n} {k if n != 1 else one[k]}" for k, n in found.items() if n and k in one]
+    one = {"dates": "date", "bills": "bill", "deadlines": "to-do", "things to get": "thing to bring"}
+    many = {**{k: k for k in one}, "deadlines": "to-dos", "things to get": "things to bring"}
+    found = {**found, "deadlines": found.get("deadlines", 0) + found.get("requests", 0), "requests": 0}
+    parts = [f"{SMALL[n] if n < len(SMALL) else n} {many[k] if n != 1 else one[k]}" for k in one for n in [found.get(k, 0)] if n]
     if found.get("already") and not parts:
         return "You already have everything in this."
-    said = f"I found {', '.join(parts[:-1]) + ' and ' if len(parts) > 1 else ''}{parts[-1]}." if parts else "I couldn't find a date, a bill or a request in this."
-    if found.get("past"): said += " I skipped dates that have passed."
-    if found.get("already"): said += " Some of it you already have."
-    return said + (" Check them against the original." if parts else "")
+    out = f"I found {', '.join(parts[:-1]) + ' and ' if len(parts) > 1 else ''}{parts[-1]}." if parts else "I couldn't find a date, a bill or anything to do in this."
+    if found.get("past"): out += " I skipped dates that have passed."
+    if found.get("already"): out += " You already have the rest."
+    return out
 
 
 # -- bank statements ---------------------------------------------------------------------

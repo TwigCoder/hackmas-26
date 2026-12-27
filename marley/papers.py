@@ -11,7 +11,7 @@ import hashlib
 import re
 import time
 
-from . import reader
+from . import reader, say
 from .memory import MemoryError_
 from .mind import similar
 
@@ -51,14 +51,47 @@ def forget(m, _id: str) -> None:
     m.journal.drop(f"papers/{_id}")
 
 
-def _day(iso: str) -> str:
-    d = dt.date.fromisoformat(iso[:10])
-    return f"{d:%A} {d.day} {d:%B}"
+WHEN = re.compile(r"\b(today|tonight|tomorrow|this week|next week|this weekend|this month|next month|coming up|(?:on )?(?:this |next )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b", re.I)
+WHAT = re.compile(r"^(?:so )?(?:what(?:'?s|’s| is| do i have| do we have| have (?:i|we) got| are we doing| am i doing)?|anything|do (?:i|we) have anything|am i|are we)\b.{0,30}?\b(on|due|happening|planned|coming up|doing|have|got|to do|to pay|bills?|tasks?|free|busy)\b", re.I)
+
+
+def agenda(m, q: str) -> dict | None:
+    """"What's on this week?" has an exact answer, so it gets one."""
+    if not WHAT.search(q) or len(q) > 70 or re.search(r"\b(list|shopping|menu|bring|wear|for|about)\b", q, re.I):
+        return None
+    today, hit = m.clock().date(), WHEN.search(q)
+    span, name = (today, today + dt.timedelta(days=13)), "in the next two weeks"
+    if hit:
+        w = hit.group(1).lower()
+        monday = today - dt.timedelta(days=today.weekday())
+        if w in ("today", "tonight"): span, name = (today, today), "today"
+        elif w == "tomorrow": span, name = (today + dt.timedelta(days=1),) * 2, "tomorrow"
+        elif w == "this week": span, name = (today, today + dt.timedelta(days=6)), "in the next seven days"  # on a Saturday, "this week" still means the days ahead
+        elif w == "next week": span, name = (monday + dt.timedelta(days=7), monday + dt.timedelta(days=13)), "next week"
+        elif w == "this weekend": span, name = (max(today, monday + dt.timedelta(days=5)), monday + dt.timedelta(days=6)), "this weekend"
+        elif w == "this month": span, name = (today, say.following(today.replace(day=1), "month") - dt.timedelta(days=1)), "this month"
+        elif w == "next month": first = say.following(today.replace(day=1), "month"); span, name = (first, say.following(first, "month") - dt.timedelta(days=1)), "next month"
+        elif hit.group(2):
+            d = today + dt.timedelta(days=(say.DAYS.index(hit.group(2).lower()) - today.weekday()) % 7); span, name = (d, d), f"on {say.day(d, m.us)}"
+    a, b, rows, desk = span[0].isoformat(), span[1].isoformat(), [], m.apps["desk"]
+    money = re.search(r"\b(bills?|pay)\b", q, re.I)
+    if not money:
+        events = desk.list("event") + (m.apps["calendar"].list("event") if "calendar" in m.apps else [])
+        rows += [{"when": e["start"][:10], "time": e["start"][11:], "kind": "event", "title": e["title"], "note": e.get("place", "")} for e in events if e["start"][:10] <= b and e["end"][:10] >= a]
+        rows += [{"when": t["due"], "time": t.get("time", ""), "kind": "task", "title": t["title"], "note": ""} for t in desk.list("task") if not t["done"] and t["due"] and (a <= t["due"] <= b or t["due"] < a == today.isoformat())]
+        for p in desk.list("person"):
+            for y in {span[0].year, span[1].year}:
+                try: d = dt.date(y, int(p["birthday"][-5:-3]), int(p["birthday"][-2:])).isoformat()
+                except ValueError: continue
+                if a <= d <= b: rows.append({"when": d, "time": "", "kind": "person", "title": f"{p['name']}'s birthday", "note": ""})
+    rows += [{"when": x["due"], "time": "", "kind": "bill", "title": x["title"], "note": f"{x['currency']}{x['amount']:.2f}"} for x in desk.list("bill") if not x["paid"] and x["due"] and (a <= x["due"] <= b or x["due"] < a == today.isoformat())]
+    return {"question": q, "answers": [], "how": "yours", "papers": 1, "agenda": sorted(rows, key=lambda r: (r["when"], r["time"] or "~")), "name": name, "money": bool(money)}
 
 
 def yours(m) -> list[dict]:
     """Your dates, tasks, bills, people and lists, each as a sentence."""
     out, desk, today = [], m.apps["desk"], m.clock().date().isoformat()
+    def day(iso): return say.day(iso, m.us)
     def add(text, kind, title, ref=""): out.append({"text": text, "said": text, "kind": kind, "title": title, "ref": ref})
     events = desk.list("event")
     if "calendar" in m.apps:
@@ -67,15 +100,15 @@ def yours(m) -> list[dict]:
     for e in sorted(events, key=lambda e: e["start"]):
         if e["end"][:10] >= today:
             same = e["start"][:10] == e["end"][:10]
-            add(f"{e['title']} is on {_day(e['start'])}, {e['start'][11:]} to {e['end'][11:]}" + (f" at {e['place']}" if e.get("place") else "") + "." if same else f"{e['title']} is from {_day(e['start'])} to {_day(e['end'])}.", "date", e["title"], e["ref"])
+            add(f"{e['title']} is on {day(e['start'])}, {say.clock(e['start'][11:])} to {say.clock(e['end'][11:])}" + (f" at {e['place']}" if e.get("place") else "") + "." if same else f"{e['title']} is from {day(e['start'])} to {day(e['end'])}.", "date", e["title"], e["ref"])
     for t in desk.list("task"):
-        if not t["done"]: add(f"To do: {t['title']}" + (f", by {_day(t['due'])}" if t["due"] else "") + ".", "task", t["title"], t["ref"])
+        if not t["done"]: add(f"To do: {t['title']}" + (f", by {day(t['due'])}" if t["due"] else "") + (f", every {t['every']}" if t.get("every") else "") + ".", "task", t["title"], t["ref"])
     for b in desk.list("bill"):
-        if not b["paid"]: add(f"{b['title']} costs {b['currency']}{b['amount']:.2f}" + (f" every {b['every']}" if b["every"] else "") + (f", due {_day(b['due'])}" if b["due"] else "") + ".", "bill", b["title"], b["ref"])
+        if not b["paid"]: add(f"{b['title']} costs {b['currency']}{b['amount']:.2f}" + (f" every {b['every']}" if b["every"] else "") + (f", due {day(b['due'])}" if b["due"] else "") + ".", "bill", b["title"], b["ref"])
     for p in desk.list("person"):
         if p["birthday"]:
             d = dt.date.fromisoformat("2028-" + p["birthday"][-5:])
-            add(f"{p['name']}'s birthday is {d.day} {d:%B}" + (f" {p['birthday'][:4]}" if len(p["birthday"]) > 5 else "") + ".", "birthday", p["name"], p["ref"])
+            add(f"{p['name']}'s birthday is " + (f"{d:%B} {d.day}" if m.us else f"{d.day} {d:%B}") + (f" {p['birthday'][:4]}" if len(p["birthday"]) > 5 else "") + ".", "birthday", p["name"], p["ref"])
     for n in desk.list("note"): add(f"{n['title']}: {n['text']}"[:600], "note", n["title"], n["ref"])
     items = [i["title"] for i in desk.list("item") if not i["got"]]
     if items: add("On the shopping list: " + ", ".join(items[:60]) + ".", "list", "Shopping")
@@ -89,6 +122,8 @@ def _plain(q: str, texts: list[str]) -> list[float]:
 
 def ask(m, question: str) -> dict:
     q = " ".join(question.split())[:300]
+    if plan := agenda(m, q):
+        return plan
     papers = {r["id"]: {"text": r["text"], "said": r["said"], "kind": "paper", "title": r["title"], "paper": r["paper"], "at": r["at"]} for r in m.mind.all("paper")}
     picked = {i for s, i in sorted(zip(_plain(q, [p["text"] for p in papers.values()]), papers), reverse=True)[:10] if s > 0}
     how, cloud = "words", m.mind.cloud if m.mind.online else None

@@ -67,7 +67,7 @@ def test_visitors_are_separate(practice):
 def test_a_new_visitor_arrives_mid_morning(practice):
     s = json.loads(call(practice[0], "/api/state", X_Marley_Visitor="c" * 32, X_Marley_World="pretend")[1])
     assert {l["status"] for l in s["links"]} == {"done"} and {l["by"] for l in s["links"]} == {"marley"} and len(s["links"]) == 3
-    assert [p["goal"] for p in s["proposals"] if p["status"] == "partly"] == ["Morning post"]
+    assert [p["goal"] for p in s["proposals"] if p["status"] == "partly"] == ["Morning mail"]
 
 def test_giving_him_a_letter(practice):
     code, out = call(practice[0], "/api/give", {"name": "Pasted", "text": "Vet\nRex is booked in on 2027-03-04 at 10am."}, **B)

@@ -297,7 +297,7 @@ def test_stop_lands_between_actions_and_lasts(m, tmp_path):
     app.create = create
     got = m.commit(p["id"])
     assert [r["status"] for r in got["results"]] == ["done", "done"] + ["stopped"] * 6 and got["status"] == "partly"
-    with pytest.raises(Refused, match="stopped"): m.commit(p["id"])
+    with pytest.raises(Refused, match="paused"): m.commit(p["id"])
     again = Marley(tmp_path / "s", practice=True, connected={})
     assert again.stopped and again.tick(dt.datetime.now() + dt.timedelta(days=9)) == []
     again.go()
@@ -324,7 +324,7 @@ def test_an_edit_cannot_slip_past_a_rule(m):
 # -- plain words
 NOW = dt.datetime(2026, 12, 26, 14, 0)  # a Saturday
 @pytest.mark.parametrize("goal,kind,want", [
-    ("remind me to call Mum tomorrow at 6pm", "task", {"title": "Call Mum", "due": "2026-12-27", "notes": "At 18:00"}),
+    ("remind me to call Mum tomorrow at 6pm", "task", {"title": "Call Mum", "due": "2026-12-27", "time": "18:00"}),
     ("Remind me to post the parcel on Monday.", "task", {"title": "Post the parcel", "due": "2026-12-28"}),
     ("todo: water plants in 2 weeks", "task", {"title": "Water plants", "due": "2027-01-09"}),
     ("lunch with Priya on Saturday at noon", "event", {"title": "Lunch with Priya", "start": "2027-01-02 12:00", "end": "2027-01-02 13:00"}),
@@ -389,7 +389,7 @@ def test_a_question_gets_answered(m, tmp_path):
     with pytest.raises(Refused): m.answer(p["id"], "A")
 
 def test_without_a_model_it_says_what_it_can_do(m):
-    with pytest.raises(Refused, match="no brain is connected"): m.propose(goal="compose a symphony")
+    with pytest.raises(Refused, match="I didn't understand that"): m.propose(goal="compose a symphony")
     assert m.propose(goal="tidy up my stale github issues")["recipe"] == "tidy"
 
 # -- MCP

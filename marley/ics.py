@@ -21,7 +21,7 @@ def _text(s: str) -> str:
     return re.sub(r"([\\;,])", r"\\\1", str(s)).replace("\n", "\\n")
 
 
-def _event(ref, title, start, end=None, before="-PT1H", notes="", place="", yearly=False) -> list[str]:
+def _event(ref, title, start, end=None, before="-PT1H", notes="", place="", yearly=False, every="") -> list[str]:
     whole = isinstance(start, dt.date) and not isinstance(start, dt.datetime)
     stamp = (lambda d: f";VALUE=DATE:{d:%Y%m%d}") if whole else (lambda d: f":{d:%Y%m%dT%H%M%S}")
     end = end or start + (dt.timedelta(days=1) if whole else dt.timedelta(minutes=15))
@@ -29,7 +29,12 @@ def _event(ref, title, start, end=None, before="-PT1H", notes="", place="", year
             "DTSTART" + stamp(start), "DTEND" + stamp(end), _line("SUMMARY", _text(title))]
     if notes: rows.append(_line("DESCRIPTION", _text(notes)))
     if place: rows.append(_line("LOCATION", _text(place)))
-    if yearly: rows.append("RRULE:FREQ=YEARLY")
+    if yearly: every = "year"
+    if every == "weekday": rows.append("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")
+    elif every:
+        n, unit = (every.split() if " " in every else ("1", every))
+        if unit == "quarter": n, unit = "3", "month"
+        rows.append("RRULE:FREQ=" + {"day": "DAILY", "week": "WEEKLY", "month": "MONTHLY", "year": "YEARLY"}[unit.rstrip("s")] + (f";INTERVAL={n}" if n != "1" else ""))
     return rows + ["BEGIN:VALARM", "ACTION:DISPLAY", _line("DESCRIPTION", _text(title)), f"TRIGGER:{before}", "END:VALARM", "END:VEVENT"]
 
 
@@ -47,12 +52,12 @@ def calendar(desk: dict, now: dt.datetime) -> tuple[str, int]:
     for t in desk["task"]:
         if t["done"] or not t["due"] or t["due"] < today.isoformat():
             continue
-        day, at = dt.date.fromisoformat(t["due"]), re.match(r"At (\d\d):(\d\d)", t["notes"] or "")
-        if at: add(t["ref"], t["title"], dt.datetime.combine(day, dt.time(int(at[1]), int(at[2]))), before="PT0S")
-        else: add(t["ref"], t["title"], day, before="PT9H", notes=t["notes"])
+        day, at = dt.date.fromisoformat(t["due"]), re.match(r"(?:At )?(\d\d):(\d\d)", t.get("time") or t["notes"] or "")
+        if at: add(t["ref"], t["title"], dt.datetime.combine(day, dt.time(int(at[1]), int(at[2]))), before="PT0S", every=t.get("every", ""))
+        else: add(t["ref"], t["title"], day, before="PT9H", notes=t["notes"], every=t.get("every", ""))
     for b in desk["bill"]:
         if not b["paid"] and b["due"] and b["due"] >= today.isoformat():
-            add(b["ref"], f"Pay {b['title']}, {b['currency']}{b['amount']:.2f}", dt.date.fromisoformat(b["due"]), before="-PT15H")
+            add(b["ref"], f"Pay {b['title']}, {b['currency']}{b['amount']:.2f}", dt.date.fromisoformat(b["due"]), before="-PT15H", every=b["every"])
     for p in desk["person"]:
         m = re.fullmatch(r"(?:\d{4}-)?(\d\d)-(\d\d)", p["birthday"] or "")
         if m:

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#e3ebdd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#192a26" media="(prefers-color-scheme: dark)">
 <title>Marley</title>
-<meta name="description" content="Marley looks after the small jobs at home, and you can take back anything he does.">
+<meta name="description" content="Marley keeps track of the small stuff at home. You approve everything, and can undo anything.">
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="fell.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,48 +19,56 @@
 <header class="bar" id="bar" hidden>
   <a class="mark" href="/">Marley</a>
   <form class="ask" id="ask" role="search">
-    <input id="q" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="menu" aria-autocomplete="list" aria-label="Ask Marley, or find anything" placeholder="Ask for something, or find anything">
+    <input id="q" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="menu" aria-autocomplete="list" aria-label="Tell Marley what you need, or search" placeholder="Tell me what you need, or ask a question">
     <kbd id="hint" aria-hidden="true"></kbd>
     <div class="menu" id="menu" role="listbox" aria-label="Suggestions" hidden></div>
   </form>
-  <button class="give" id="give" type="button">Give him something</button>
+  <button class="give" id="give" type="button">Add a letter</button>
   <input type="file" id="file" multiple hidden accept="image/*,.pdf,.csv,.tsv,.ics,.eml,.txt,.md,text/*">
-  <button class="stop" id="stop" type="button">Stop</button>
+  <button class="stop" id="stop" type="button">Pause</button>
 </header>
 <div class="sheet" id="sheet" hidden>
-  <section class="brief" id="brief" aria-label="Your brief"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><p>This is a pretend household, so you can’t break anything real. Agree to the suggestions below, then undo just one.</p><a class="act" href="#" id="leave">Go to your own home</a></div></section>
+  <section class="brief" id="brief" aria-label="Today"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><p>This is a made-up household, so try anything.</p><a class="act" href="#" id="leave">Start my own</a></div></section>
   <main>
     <p class="say" id="say" role="status" hidden></p>
-    <section id="answer" aria-label="Your answer" aria-live="polite"></section>
-    <section id="tour" aria-label="Getting started"></section>
-    <section id="needs" aria-label="Needs you"></section>
+    <section id="answer" aria-label="Answer" aria-live="polite"></section>
+    <section id="tour" aria-label="Quick tour"></section>
+    <section id="needs" aria-label="Suggestions"></section>
     <section id="back" aria-label="Your private link"></section>
-    <section id="ideas" aria-label="Things to try"></section>
-    <section id="done"><div class="title"><h2>What Marley has done</h2><p id="doneNote"></p></div><div id="chain"></div></section>
+    <section id="ideas" aria-label="Things I can do"></section>
+    <section id="done"><div class="title"><h2>History</h2></div><div id="chain"></div></section>
   </main>
   <aside>
-    <section id="day"><h2>Coming up</h2><ul class="list" id="coming"></ul><button class="act keep" id="toPhone" type="button" hidden>Put these in my phone’s calendar</button></section>
-    <section id="shop"><h2>Shopping</h2><ul class="list" id="items"></ul></section>
-    <section id="money"><h2>Bills</h2><ul class="list" id="bills"></ul></section>
-    <section id="papers" hidden><h2>Papers</h2><p class="lead">Letters you’ve given him. Ask about them at the top.</p><ul class="list" id="paperList"></ul></section>
-    <section id="trust"><h2>What he may do alone</h2><p class="lead">He asks until you say otherwise. Undo something he did alone and he goes back to asking.</p><div id="trustRows"></div></section>
-    <section id="learned"><h2>What he’s learned</h2><ul class="list" id="lessons"></ul>
-      <form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something Marley must never touch" placeholder="Never touch anything about…"><button class="btn small">Add</button></form></section>
-    <section id="plugs"><h2>Connected</h2><ul class="list" id="connections"></ul></section>
-    <section id="yours"><h2>Your home</h2><ul class="list" id="yourList"></ul></section>
+    <section id="day"><div class="head"><h2>Coming up</h2><button class="act" type="button" data-add="event">Add date</button><button class="act" type="button" data-add="task">Add to-do</button></div><ul class="list" id="coming"></ul><div class="under"><button class="act" id="toPhone" type="button" hidden>Send to my calendar app</button><span id="bell"></span></div></section>
+    <section id="shop"><div class="head"><h2>Shopping</h2><button class="act" id="share" type="button" hidden>Share</button></div><ul class="list" id="items"></ul>
+      <form id="itemForm" class="inline"><input id="itemNew" type="text" autocomplete="off" aria-label="Add to shopping list" placeholder="Add an item"><button class="btn small">Add</button></form></section>
+    <section id="money"><div class="head"><h2>Bills</h2><button class="act" type="button" data-add="bill">Add</button></div><ul class="list" id="bills"></ul></section>
+    <section id="papers" hidden><div class="head"><h2>Letters</h2></div><ul class="list" id="paperList"></ul></section>
+    <section id="people" hidden><div class="head"><h2>Birthdays</h2><button class="act" type="button" data-add="person">Add</button></div><ul class="list" id="peopleList"></ul></section>
+    <section id="notes" hidden><div class="head"><h2>Notes</h2><button class="act" type="button" data-add="note">Add</button></div><ul class="list" id="noteList"></ul></section>
+    <section id="plugs"><div class="head"><h2>Connections</h2></div><ul class="list" id="connections"></ul></section>
+    <details id="settings"><summary>Settings</summary>
+      <h3>What I do automatically</h3><p class="lead">I ask before every change. Choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div>
+      <h3>Leave alone</h3><p class="lead">Name something, and I won’t suggest changes to it.</p><form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something to leave alone" placeholder="For example, Dad’s birthday"><button class="btn small">Add</button></form>
+      <div id="learnedBox"><h3>What I’ve learned</h3><ul class="list" id="lessons"></ul></div>
+      <div id="yours"><h3>Your account</h3><ul class="list" id="yourList"></ul></div>
+    </details>
     <footer id="foot"></footer>
   </aside>
-  <section id="apps" aria-label="Your apps right now"><div class="title"><h2 id="appsHead">Your apps right now</h2><button class="btn small" id="meddle" type="button" hidden>Have your partner change an event</button></div><div class="now" id="now"></div></section>
+  <section id="apps" aria-label="Connected apps"><div class="title"><h2>Your apps</h2><button class="btn small" id="meddle" type="button" hidden>Have your partner change an event</button></div><div class="now" id="now"></div></section>
 </div>
-<div class="drop" id="drop" hidden><p>Drop it anywhere</p><span>A letter, a bank statement, a calendar file, a photo</span></div>
+<div class="drop" id="drop" hidden><p>Drop it here</p><span>A letter, photo, PDF, bank statement or calendar file</span></div>
 <dialog id="hand" aria-labelledby="handHead"><form id="handForm">
-  <h2 id="handHead">Give him something to read</h2><p id="handNote"></p>
-  <textarea id="handText" aria-label="Paste a letter or email" placeholder="Paste a letter or email here"></textarea>
+  <h2 id="handHead">Add a letter</h2><p id="handNote"></p>
+  <textarea id="handText" aria-label="Letter or email" placeholder="Paste it here"></textarea>
   <div class="reading" id="handBusy" hidden><span id="handSaid" role="status"></span><progress id="handBar" max="1" value="0" aria-label="Reading"></progress></div>
   <p class="say" id="handWrong" role="alert" hidden></p>
-  <div class="go"><button class="btn main">Read this</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
+  <div class="go"><button class="btn main">Read it</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
 </form></dialog>
-<dialog id="sheet1" aria-labelledby="paperHead"><div class="paper"><div class="from" id="paperHead"></div><div class="typed" id="paperText"></div></div><div class="go"><button class="btn main" type="button" id="paperShut">Close</button><button class="act" type="button" id="paperDrop">Forget this one</button></div></dialog>
+<dialog id="scan" aria-labelledby="scanHead"><div class="scanbar"><span id="scanSaid" role="status"></span><button class="act" type="button" id="scanSkip">Skip</button></div><div class="paper"><div class="from" id="scanHead"></div><div class="typed" id="scanText"></div></div></dialog>
+<dialog id="sheet1" aria-labelledby="paperHead"><div class="paper"><div class="from" id="paperHead"></div><div class="typed" id="paperText"></div></div><div class="go"><button class="btn main" type="button" id="paperShut">Close</button><button class="act red" type="button" id="paperDrop">Delete</button></div></dialog>
+<dialog id="thing" class="form" aria-labelledby="thingHead"></dialog>
+<dialog id="write" class="form" aria-labelledby="writeHead"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="read.js"></script>
 <script src="start.js"></script>

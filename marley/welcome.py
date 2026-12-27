@@ -7,8 +7,8 @@ import time
 
 from .world import Refused, Rehearsal
 
-TRY = "Remind me to ring Mum tomorrow at 6pm"
-FOOD = ("Vegetarian", "Vegan", "Pescatarian", "Nuts", "Dairy", "Gluten", "Eggs", "Fish")
+TRY = "Remind me to call Grandma tomorrow at 6pm"
+FOOD = ("Vegetarian", "Vegan", "Pescatarian", "Nuts", "Dairy", "Gluten", "Eggs", "Fish", "Shellfish")
 
 
 def sample(now: dt.datetime, us: bool) -> dict:
@@ -18,11 +18,11 @@ def sample(now: dt.datetime, us: bool) -> dict:
         return f"{d:%A}, {d:%B} {d.day}" if us else f"{d:%A} {d.day} {d:%B}"
     first = next(n for n in range(10, 17) if (now.date() + dt.timedelta(days=n)).weekday() == 1)
     money = "$" if us else "£"
-    return {"name": "Boiler service", "from": "Hearth and Flue Heating", "parts": [
-        ["Dear customer,\n\nYour yearly boiler service is booked for ", ""],
-        [f"{say(first)} between 9am and 1pm", "Goes in your calendar"], [".\n\nPlease ", ""],
-        [f"clear the cupboard around the boiler by {say(first - 1)}", "Goes on your list"], [".\n\n", ""],
-        [f"{money}72.00 is payable by {say(first + 14)}", "Noted as a bill"], [".\n\nKind regards,\nHearth and Flue", ""]]}
+    return {"name": "Dental check-up", "from": "Riverside Dental", "parts": [
+        ["Dear patient,\n\nYour check-up is booked for ", ""],
+        [f"{say(first)} at 10:30am", "Calendar"], [".\n\nPlease ", ""],
+        [f"fill in the enclosed form by {say(first - 4)}", "To-do"], [".\n\n", ""],
+        [f"{money}72.00 is payable by {say(first + 14)}", "Bill"], [".\n\nThank you,\nRiverside Dental", ""]]}
 
 
 def words(letter: dict) -> str:
@@ -68,7 +68,7 @@ def practise(m) -> dict:
     letter = sample(m.clock(), m.us)
     p = m.give(letter["name"], words(letter), keep=False)
     if p["status"] == "empty":
-        raise Refused("You've already done this one. Clear the examples to try it again.")
+        raise Refused("You've already added this one.")
     p["sample"] = True
     m.journal.set(f"proposal/{p['id']}", p)
     return p
