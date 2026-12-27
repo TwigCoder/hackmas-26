@@ -47,7 +47,8 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | "Write to my neighbor about the hedge" | A message, with gaps marked for you to fill. Ask for it shorter, friendlier or firmer | Gemini |
 | Your Gmail and Google Calendar | Goes through the morning mail, archives adverts, adds events | Google Workspace |
 | A letter forwarded to Marley's own email address | Reads it, along with its attachments. The first one from someone new waits for you. Scams and adverts go to **Kept out** with the reason, and add nothing. Forward one to ask, and it answers by email | AgentMail |
-| Your email address | A short email on mornings when there's something on, even while the Sprite sleeps | AgentMail |
+| Your email address | An email on mornings with something on, one before each thing on your calendar, one at the time of a reminder, and one when urgent mail comes in. Answer "done" or "later" and it's dealt with | AgentMail |
+| "Message me if my landlord writes", "tell me if a bill over $100 comes in" | Looks out for it, and writes to you when it happens | AgentMail; Gemini to judge the less obvious ones |
 
 | "Will it rain tomorrow?", or "do I need a coat for soccer?" | The forecast for your town at that time | Your town |
 
@@ -66,6 +67,12 @@ Things can be said out loud too, with the microphone in the box (in browsers tha
 The forecast comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use, no key). Only your town's position is sent.
 
 Each suggestion quotes the words it came from, so you can check it.
+
+### It wakes itself up
+
+The Sprite sleeps when nobody's using it. Marley sets its own Sprite automations (`wake.py`): one at the exact minute the next thing is due, moved whenever your plans change, and one every 15 minutes from 7am to 10pm to look for mail. Each wake runs one round: read the mail, set aside the scams, write to you if something's due or can't wait, set the next alarm, and go back to sleep.
+
+`alert.py` decides what's worth interrupting you for. It writes only to the address you confirmed, sends nothing twice, keeps what can wait until morning, and stops at 12 emails a day.
 
 ### The AI, and what keeps it honest
 

@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ahead, ai, doorstep, errors, family, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
+from . import ahead, ai, alert, doorstep, errors, family, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
 from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -56,6 +56,7 @@ class Marley:
         self.posting, self.giving = threading.RLock(), threading.RLock()
         self.trial = False  # the tour's own home, deleted at the end
         self.spare = None  # an inbox that's already there, when the key can't make one
+        self.wakes = False  # whether the Sprite can wake itself, so I can write to you at the right minute
         self.mail = None  # AgentMail, when it's connected
         self.private = False  # a home of someone else's, where the model is only used if they say so
         self.brain = ai.Brain(self, ai.engine(self.connected))
@@ -146,6 +147,7 @@ class Marley:
     def propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
                 check: str = "", folder: str = "", origin: str = "you", work=None, hold: bool = False) -> dict:
         goal = goal.strip()
+        if origin == "you": goal = alert.LATER.sub("Remind me ", goal)  # "message me at 5 to call mom"
         typed, goal = goal, goal[:1].upper() + goal[1:]
         if hit := re.match(r"(?:set |make |change )?(?:my |our |the )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b", plain.tidy(typed), re.I):
             v = money.budget(self, hit.group(1).replace(",", ""))
@@ -161,6 +163,7 @@ class Marley:
             goal = goal or commands[0]
             extra = {"shell": [{"command": c, **shell(world, c, folder)} for c in commands]}
         else:
+            if origin == "you" and not recipe and not self.made_up and (told := alert.wants(self, typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": told}
             if origin == "you" and not recipe and (each := say.split(typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": each}
             # With a model connected, only the simplest requests skip it.
             simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
@@ -658,4 +661,4 @@ class Marley:
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] in ("event", "person") and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
-                **soon, "post": mailbox.state(self), "aside": doorstep.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
+                **soon, "post": mailbox.state(self), "aside": doorstep.state(self), "alerts": alert.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}

@@ -17,7 +17,7 @@ import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from . import ahead, doorstep, papers, reader, say, solve
+from . import ahead, alert, doorstep, papers, reader, say, solve
 from .apps.gateway import Unreachable
 from .world import Refused
 
@@ -159,12 +159,12 @@ def _plan(m, now_: bool) -> None:
     p = get(m)
     if not m.mail or not p.get("inbox"): return
     now, had, keep = m.clock(), dict(p.get("drafts") or {}), {}
-    mark = [m.journal.head(), hashlib.sha256(json.dumps([(m.journal.get("sky") or {}).get("days", [])[:2], (m.journal.get("sky") or {}).get("tips")]).encode()).hexdigest()[:8], now.date().isoformat(), p.get("at", "07:30"), p.get("to"), bool(p.get("brief"))]
+    mark = [m.journal.head(), m.wakes, hashlib.sha256(json.dumps([(m.journal.get("sky") or {}).get("days", [])[:2], (m.journal.get("sky") or {}).get("tips")]).encode()).hexdigest()[:8], now.date().isoformat(), p.get("at", "07:30"), p.get("to"), bool(p.get("brief"))]
     if not now_ and (p.get("mark") == mark or time.time() < p.get("wait", 0)): return
     zone, h = m.zone() or dt.timezone.utc, p.get("at", "07:30")
     for n in range(AHEAD + 1):
         day = now.date() + dt.timedelta(days=n); at = dt.datetime.combine(day, dt.time.fromisoformat(h))
-        if not p.get("brief") or not p.get("to") or at <= now + dt.timedelta(minutes=2): continue
+        if m.wakes or not p.get("brief") or not p.get("to") or at <= now + dt.timedelta(minutes=2): continue
         said, key = write(m, day), day.isoformat()
         if not said: continue
         send = at.replace(tzinfo=zone).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -258,7 +258,7 @@ def take(m, full: dict) -> str:
         doorstep.aside(m, "advert", sender, subject, words, reader.selling(subject, words)); return "advert"
     files = _files(m, full); apart = [f for f in files if re.search(r"\.(csv|tsv|ofx|qfx|qbo|ics)$", f[0], re.I)]
     whole = "\n\n".join(x for x in [words, *(t for n, t in files if (n, t) not in apart)] if len(x) > 15)  # a letter and its attachment are one letter
-    found = 0
+    found, got = 0, []
     for name, body in ([(subject or "An email", whole)] if whole else []) + apart:
         try: pr = m.give(name, body, first=None if known else False, mail=sender if "<" in sender else _addr(sender))
         except Refused: continue
@@ -267,12 +267,14 @@ def take(m, full: dict) -> str:
             doorstep.aside(m, "scam", sender, subject, body, (pr.get("letter") or {}).get("gist", "").replace(" Don’t open the link, reply or pay.", ""))
             if you: _reply(m, subject, pr["letter"]["gist"] if pr["letter"]["gist"].startswith("This looks") else f"This looks like a scam. {pr['letter']['gist']}")  # you sent it on to find out
             return "scam"
-        found += len(pr["changes"])
+        found += len(pr["changes"]); got.append(pr)
+    if not you and (whole or words): alert.mail(m, sender, subject, whole or words, got)
     return "sorted" if found else "kept"
 
 
 def _asked(m, said: str, subject: str) -> str:
     """Something you wrote to him yourself. Done like anything you'd type, and a question gets its answer by email."""
+    if alert.reply(m, subject, said): return "asked"
     pr, back = m.propose(goal=said), ""
     if pr.get("sure"): m.commit(pr["id"], [c["n"] for c in pr["changes"]], pr["seal"], by="marley")
     elif pr["status"] == "ask" or pr["status"] == "unsure" and "?" in said:
@@ -329,7 +331,7 @@ def _check(m, wait: int) -> int:
 
 def tick(m) -> None:
     if not m.mail or not get(m).get("inbox") or m.stopped: return
-    check(m); plan(m)
+    check(m); plan(m); alert.tick(m)
 
 
 def close(m) -> None:

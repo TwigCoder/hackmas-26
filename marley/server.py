@@ -32,7 +32,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ahead, ai, doorstep, family, lessons, mailbox, money, remind, ics, letters, papers, solve, welcome
+from . import ahead, ai, alert, doorstep, family, lessons, mailbox, money, remind, ics, letters, papers, solve, wake, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -120,6 +120,7 @@ class Homes:
         self.engine, self.setup, self.mail = ai.engine(self.connected), setup_links(), self.post()
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
         self.spare = mailbox.Spare(root)
+        self.wake = wake.Wake(root, int(os.environ.get("PORT", "8080"))); self.stir, self.quiet = threading.Event(), {}
         self.made: list[float] = []
         self.erased: dict[str, float] = {}
         self.busy: dict[str, list[float]] = {}
@@ -181,6 +182,7 @@ class Homes:
             m.model, m.private, m.trial = None, not pretend, trial
             m.brain.engine, m.setup, m.mail = self.engine, self.setup, None if spare else self.mail
             m.spare = None if spare else self.spare
+            m.wakes = not spare and self.wake.can
             if new and cloud and time.time() - self.erased.get(name, 0) > 900:
                 try:
                     m.back = m.mind.restore()
@@ -200,6 +202,41 @@ class Homes:
             if trial: family.start(m, own.journal.get("name", ""), a if (a := own.journal.get("ai")) is not None else not own.journal.get("welcomed"))
             self.rooms[name] = m
             return m
+
+    def own(self, folder: str) -> Marley:
+        """Someone's home, opened with nobody there. The folder already says everything needed but the key."""
+        with self.lock:
+            name = f"homes/{folder}"
+            if name in self.rooms: return self.rooms[name]
+            while len(self.rooms) >= VISITORS: self.shut(next(iter(self.rooms)))
+            m = Marley(self.root / name, practice=False, connected={}, cloud=Memory(self.url, "homes") if self.url else None, scope=f"{folder[:12]}/")
+            m.model, m.private = None, True
+            m.brain.engine, m.setup, m.mail, m.spare, m.wakes = self.engine, self.setup, self.mail, self.spare, self.wake.can
+            m.start(); self.rooms[name] = m; self.rooms.move_to_end(name, last=False)  # first to make way for someone who's really here
+            return m
+
+    def written_to(self) -> list[Marley]:
+        """The homes with an address to write to, open or not."""
+        out = []
+        for d in (self.root / "homes").iterdir():
+            m = self.rooms.get(f"homes/{d.name}"); when = max((f.stat().st_mtime for f in d.glob("journal.db*")), default=0)
+            if not m and self.quiet.get(d.name) == when: continue  # looked before, and nothing has changed
+            try:
+                post = m.journal.get("post") if m else Journal(d / "journal.db").get("post") if (d / "journal.db").exists() else None
+                if post and post.get("to") and post.get("inbox"): out.append(m or self.own(d.name))
+                elif not m: self.quiet[d.name] = max((f.stat().st_mtime for f in d.glob("journal.db*")), default=0)
+            except Exception: traceback.print_exc()
+        return out
+
+    def rounds(self) -> dict:
+        """What happens on each wake: look for mail, write what's due, set the next alarm."""
+        homes, sent = self.written_to(), 0
+        for m in homes:
+            try:
+                n = len(alert.get(m)["log"]); m.tick(); ahead.tick(m); mailbox.check(m, 0); alert.tick(m); alert.put(m, woke=time.time()); sent += max(0, len(alert.get(m)["log"]) - n)
+            except Exception: traceback.print_exc()
+        self.wake.set(homes); print(f"A round: {len(homes)} home{'s' * (len(homes) != 1)}, {sent} sent. Next: {(self.wake.had or {}).get(wake.NEXT, 'nothing due')}", flush=True)
+        return {"homes": len(homes), "sent": sent, "alarms": self.wake.had}
 
     def slow_down(self, headers) -> bool:
         """More than anyone could click, but enough to stop a loop."""
@@ -248,13 +285,15 @@ class Homes:
 
     def clock(self):
         while True:
-            time.sleep(20)
+            self.stir.wait(20); self.stir.clear(); time.sleep(1)
             if time.time() - self.looked > (600 if self.engine and self.url and self.mail else 120): self.look()  # a key can be swapped too
             for name, m in list(self.rooms.items()):
                 try:
                     if name.startswith("homes/"): m.tick(); ahead.tick(m); mailbox.tick(m)
                 except Exception:
                     traceback.print_exc()
+            try: self.wake.set(self.written_to())
+            except Exception: traceback.print_exc()
 
 
 def answer(m: Marley, room, method: str, path: str, b: dict):
@@ -387,6 +426,13 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         if do == "code": return 200, mailbox.confirm(m, str(b.get("code", "")))
         if do == "brief": return 200, mailbox.brief(m, bool(b.get("on")), str(b.get("at", "")))
         if do == "check": mailbox.check(m, 5); return 200, mailbox.state(m)
+        if do == "alerts":
+            alert.put(m, **{k: (int(b[k]) if k == "lead" and str(b[k]).isdigit() and int(b[k]) <= 1440 else bool(b[k])) for k in ("on", "urgent", "lead") if k in b}); return 200, {}
+        if do == "watch":
+            said = alert.wants(m, f"message me {s}" if re.match(r"(?i)(?:if|when|about|as soon as)\b", s := str(b.get("say", ""))[:220].strip()) else f"message me if {s}")
+            if not said: raise Refused("Tell me what to look out for, like “my landlord writes”.")
+            return 200, {"said": said}
+        if do == "unwatch": alert.put(m, watch=[w for w in alert.get(m)["watch"] if w["id"] != str(b.get("id"))]); return 200, {}
         if do == "gmail": mailbox.put(m, gmail=""); return 200, {}
     if path == "/api/amend":
         m.seen_world = (0, None)
@@ -449,6 +495,9 @@ def handler(room):
                 if room.practice and path == "/api/erase" and method == "POST" and room.who(self.headers):
                     room.erase(self.headers)
                     return self.json(200, {})
+                if room.practice and path == "/api/rounds" and method == "POST":
+                    if not (k := room.wake.key()) or not hmac.compare_digest(self.headers.get("X-Marley-Rounds", "").encode(), k.encode()): return self.json(401, {"error": "Not for you."})
+                    return self.json(200, room.rounds())
                 if room.practice and path == "/api/connect" and method == "POST": room.look()
                 m = room.get(self.headers)
                 if m is None:
@@ -461,6 +510,7 @@ def handler(room):
                 if not isinstance(body, dict):
                     raise Refused("Send an object")
                 self.json(*answer(m, room, method, path, body))
+                if room.practice and method == "POST": room.stir.set()  # plans changed, so the alarm might have to move
             except (BrokenPipeError, ConnectionResetError): self.close_connection = True  # they closed the page
             except (Refused, MemoryError_, Broken) as e:
                 self.json(409, {"error": str(e)})

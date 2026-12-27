@@ -522,6 +522,16 @@ class Brain:
             f"Question: {question[:900]}\n<<<\n" + "\n\n".join(f"[{n}] {p['title']}\n{p['text'][:room]}" for n, p in enumerate(kept, 1)) + "\n>>>",
             O({"known": {"type": "boolean"}, "answer": T(), "points": L(O({"paper": {"type": "integer"}, "quote": T(), "says": T(), "helps": T(enum=["yes", "no", "unclear"])}), 8), "cost": {"type": "number"}, "excess": {"type": "number"}, "limit": {"type": "number"}, "days": {"type": "integer"}, "since": T("YYYY-MM-DD")}, ["known", "answer", "points"]))
 
+    def worth(self, rules: list[str], sender: str, words: str) -> dict:
+        """Whether something that came in is worth interrupting someone for."""
+        return self.ask(
+            f"{week(self.m.clock())} An email has just come in for someone who isn't at their computer. Decide whether to tell them now. {SAFE}\n"
+            "- rules: the numbers of the things they asked to be told about that this email really is. Read them as they'd mean them: 'if my landlord writes' fits a message from the landlord or the letting office, and doesn't fit an advert for flats. Empty when none fits.\n"
+            "- urgent: true only if waiting until tomorrow morning would cost them something: a deadline today or tomorrow, a plan today that changed, someone who needs an answer now, a problem with their home, health, money or travel. A newsletter, receipt, ordinary bill, sale or something due next week is not urgent, whatever words it uses.\n"
+            "- say: one short plain sentence telling them what it is and what it needs, calling them you.",
+            "They asked to be told:\n" + ("\n".join(f"{n}. {r}" for n, r in enumerate(rules, 1)) or "nothing in particular") + f"\nFrom: {_clean(sender, 120)}\n<<<\n{words[:7000]}\n>>>",
+            O({"rules": L({"type": "integer"}, 6), "urgent": {"type": "boolean"}, "say": T()}))
+
     # -- writing -----------------------------------------------------------------------
     def write(self, want: str, facts: list[str], had: dict | None = None, change: str = "") -> dict | None:
         """A letter or message for them to send. Anything it wasn't told goes in [square brackets]."""
