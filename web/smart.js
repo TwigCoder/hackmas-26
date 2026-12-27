@@ -35,6 +35,37 @@ function drawAi() {
     a.there ? el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => setAi(!a.on) }, a.on ? 'Turn AI off' : 'Turn AI on') : el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => act('ai', async () => { S = await api('connect', {}); toast(S.ai.there ? `${S.ai.name} is connected.` : 'Nothing’s connected yet.'); }) }, 'Check again'))]]);
 }
 
+// ---- telling someone else about it
+async function tellOthers(e, day) {
+  const d = day || e.start.slice(0, 10), text = `${e.title}\n${fullDay(d)}${e.allday ? '' : `, ${clock(e.start.slice(11))} to ${clock(e.end.slice(11))}`}${e.place ? `\n${e.place}` : ''}`;
+  try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: e.title, text }); else { await navigator.clipboard.writeText(text); toast('Copied, ready to paste into a message.'); } } catch { /* they changed their mind */ }
+}
+
+// ---- where you live, for the weather
+let townPick = null, townWrong = '';
+function drawTown() {
+  const t = S.town, find_ = (name, pick) => act('town', async () => { townWrong = ''; try { const r = await api('town', { name, pick }); townPick = r.choose ? { name, list: r.choose } : null; if (r.town) toast(`I’ll watch the weather in ${r.town.name}.`); } catch (e) { townWrong = e.message; } });
+  if (S.practice) return keyed($('townSet'), []);
+  keyed($('townSet'), [['t', [t, townPick, townWrong, busy], () => { const i = el('input', { type: 'text', id: 'town', autocomplete: 'address-level2', maxlength: '80', placeholder: S.you.us ? 'Austin, Texas' : 'Leeds' });
+    return el('div', {}, el('h3', {}, 'Your town'), t ? el('p', { class: 'addr' }, el('b', {}, [t.name, t.area].filter(Boolean).join(', ')), el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => act('town', () => api('town', { name: '' })) }, 'Change')) : el('form', { onsubmit: e => { e.preventDefault(); i.value.trim() ? find_(i.value.trim()) : i.focus(); } }, el('label', { for: 'town', class: 'hid' }, 'Your town'), el('div', { class: 'inline' }, i, el('button', { class: 'btn small', disabled: !!busy }, 'Save'))),
+      townPick && !t ? el('div', { class: 'go', role: 'group', 'aria-label': 'Which one?' }, el('span', {}, 'Which one?'), townPick.list.map((p, n) => el('button', { class: 'btn small', type: 'button', disabled: !!busy, onclick: () => find_(townPick.name, n) }, [p.name, p.area].filter(Boolean).join(', ')))) : '', townWrong ? el('p', { class: 'flag', role: 'alert' }, townWrong) : '',
+      el('p', { class: 'hint' }, 'I check your plans against the forecast. Only the town is sent. Weather by ', el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'), '.')); }]]);
+}
+
+// ---- talking instead of typing
+const Hearing = window.SpeechRecognition || window.webkitSpeechRecognition;
+let ear = null;
+function listen() {
+  if (ear) return ear.stop();
+  let said = '', went = ''; ear = new Hearing(); ear.lang = navigator.language; ear.interimResults = true; $('mic').setAttribute('aria-pressed', 'true'); $('q').value = ''; $('q').placeholder = 'Listening';
+  if (!store.get('mic-told')) { store.set('mic-told', '1'); toast('Your browser turns speech into words, and may send the sound to the company that makes it.'); }
+  ear.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(''); $('q').value = said; };
+  ear.onerror = e => { went = { 'not-allowed': 'I can’t hear you until you allow the microphone in your browser.', 'no-speech': 'I didn’t hear anything. Try again.', network: 'Your browser needs a connection to hear you.' }[e.error] || (e.error === 'aborted' ? '' : 'That didn’t work. Try typing it.'); };
+  ear.onend = () => { ear = null; $('mic').setAttribute('aria-pressed', 'false'); $('q').placeholder = holder; const t = said.trim(); $('q').value = ''; if (went && !t) return toast(went); if (t) { const c = cap(t); asking(c) ? find(c) : ask({ goal: c }); } };
+  try { ear.start(); } catch { ear.onend(); }
+}
+if (Hearing) { $('mic').hidden = false; $('ask').classList.add('hears'); $('mic').onclick = listen; }
+
 // ---- no signal: show what we had, and keep what you do until we're back
 const KEPT = 'kept-state', TODO = 'to-send';
 let offline = false, queued = (() => { try { return JSON.parse(store.get(TODO) || '[]'); } catch { return []; } })();
@@ -72,7 +103,7 @@ async function sendQueue() {
   setOffline(false); if (!queued.length) toast(lost_ ? `Back online. ${cap(words(lost_, 'change'))} didn’t fit any more, because something else had changed.` : 'Back online, and everything’s saved.'); refresh();
 }
 function openKept() {
-  try { const k = JSON.parse(store.get(KEPT) || 'null'); if (!k || k.me !== me || world) return false; S = k.s; S.now = new Date().toISOString(); queued.forEach(q => apply(S, q)); W = W || {}; setOffline(true); draw(); return true; } catch { return false; }
+  try { const k = JSON.parse(store.get(KEPT) || 'null'); if (!k || k.me !== me || world) return false; S = { ahead: [], sky: [], town: null, post: {}, first: true, ...k.s }; S.now = new Date().toISOString(); queued.forEach(q => apply(S, q)); W = W || {}; setOffline(true); draw(); return true; } catch { return false; }
 }
 addEventListener('online', () => refresh());
 

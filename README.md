@@ -47,6 +47,22 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | A letter forwarded to Marley's own email address | Reads it, along with its attachments. The first one from someone new waits for you | AgentMail |
 | Your email address | A short email on mornings when there's something on, even while the Sprite sleeps | AgentMail |
 
+| "Will it rain tomorrow?", or "do I need a coat for soccer?" | The forecast for your town at that time | Your town |
+
+Things can be said out loud too, with the microphone in the box (in browsers that support it).
+
+### Before it happens
+
+`ahead.py` watches for things you'd want to know early, and puts them in **Needs you** with a button for each fix:
+
+- **Weather.** Rain on a match, a storm on a picnic, heat, ice or strong wind, up to three days ahead. It says what to bring, and when it may be worth checking the plan is still on. Gemini judges what the weather means for each plan. The figures always come from the forecast.
+- **Clashes.** Two things at the same time.
+- **Not packed yet.** The evening before, anything a letter told you to bring that's still on your list.
+- **Money.** A subscription that went up, the same charge twice in a day, or a budget running out early.
+- **Presents.** A birthday coming up with nothing planned.
+
+The forecast comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use, no key). Only your town's position is sent.
+
 Each suggestion quotes the words it came from, so you can check it.
 
 ### The AI, and what keeps it honest

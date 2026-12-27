@@ -4,6 +4,7 @@
 const ICONS = {
   today: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', lists: 'M4 6l2 2 3-4M4 13l2 2 3-4M12 7h8M12 14h8M5 20h1M12 20h8', money: 'M3 6h18v13H3zM3 10h18M7 15h4',
   letters: 'M3 6h18v13H3zM3 7l9 7 9-7', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', event: 'M5 6h14v13H5zM5 10h14', task: 'M5 5h14v14H5zM8 12l3 3 5-6', bill: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', person: 'M4 20h16v-8H4zM4 15h16M12 12V8M12 5v1' };
+Object.assign(ICONS, { clear: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19', cloud: 'M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z', rain: 'M7 14h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 6.5 3.8 3.8 0 0 0 7 14zM8 17l-1 4M12.5 17l-1 4M17 17l-1 4', snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5', storm: 'M7 14h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 6.5 3.8 3.8 0 0 0 7 14zM13 13l-3 5h4l-2 4', fog: 'M4 8h16M4 12h16M7 16h10M9 20h6', warn: 'M12 3l10 18H2zM12 10v5M12 18v.5', gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7c-6 0-5-6 0 0M12 7c6 0 5-6 0 0', price: 'M3 17l6-6 4 4 8-9M15 6h6v6', pack: 'M6 8h12v13H6zM9 8V5a3 3 0 0 1 6 0v3M9 13h6' }); ICONS.ice = ICONS.snow;
 const icon = name => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'icon'); p.setAttribute('d', ICONS[name]); s.append(p); return s; };
 
 // ---- moving between them
@@ -89,10 +90,11 @@ function byAisle(list) {
 const whole = n => cash({ currency: S.money.symbol, amount: Math.round(n) }).replace(/\.00$/, '');
 
 // ---- today
+const SKY = { clear: 'Clear', cloud: 'Cloudy', fog: 'Fog', rain: 'Rain', ice: 'Freezing rain', snow: 'Snow', storm: 'Thunderstorms' };
 function drawToday() {
-  const t = dayOf(now()), days = between(t, plus(t, 6)), late = openTasks().filter(x => x.due && x.due < t), lateBills = openBills().filter(b => b.due && b.due < t);
-  keyed($('week'), Array.from({ length: 7 }, (_, n) => { const iso = plus(t, n), rows = days[iso] || []; return [iso, [rows.map(r => [r.key, r.title, r.at, r.row]), iso === t], () => el('li', { class: (n ? '' : 'now') + (rows.length ? '' : ' bare'), ...drops(iso) },
-    el('button', { class: 'daytop', type: 'button', onclick: () => { picked = iso; showing = iso.slice(0, 7); go('calendar'); } }, el('span', {}, n ? at12(iso).toLocaleDateString([], { weekday: 'short' }) : 'Today'), el('b', {}, String(at12(iso).getDate())), el('span', { class: 'hid' }, `, open ${fullDay(iso)} in the calendar`)), rows.map(chip))]; }));
+  const t = dayOf(now()), sky = Object.fromEntries((S.sky || []).map(d => [d.day, d])), days = between(t, plus(t, 6)), late = openTasks().filter(x => x.due && x.due < t), lateBills = openBills().filter(b => b.due && b.due < t);
+  keyed($('week'), Array.from({ length: 7 }, (_, n) => { const iso = plus(t, n), rows = days[iso] || []; return [iso, [rows.map(r => [r.key, r.title, r.at, r.row]), iso === t, sky[iso]], () => el('li', { class: (n ? '' : 'now') + (rows.length ? '' : ' bare'), ...drops(iso) },
+    el('button', { class: 'daytop', type: 'button', onclick: () => { picked = iso; showing = iso.slice(0, 7); go('calendar'); } }, el('span', {}, n ? at12(iso).toLocaleDateString([], { weekday: 'short' }) : 'Today'), el('b', {}, String(at12(iso).getDate())), el('span', { class: 'hid' }, `, open ${fullDay(iso)} in the calendar`)), sky[iso] ? el('span', { class: 'sky', title: `${SKY[sky[iso].kind]}, ${sky[iso].lo} to ${sky[iso].hi}` }, icon(sky[iso].kind), el('span', { class: 'hid' }, `${SKY[sky[iso].kind]}, high of `), sky[iso].hi.replace(/[FC]$/, '')) : '', rows.map(chip))]; }));
   const soon = openTasks().filter(x => !x.due || x.due <= t), shop = shopping(), bills = openBills().filter(b => b.due && b.due <= plus(t, 14));
   keyed($('todayTasks'), soon.length ? soon.slice(0, 6).map(x => taskRow(x)) : none(openTasks().length ? 'Nothing due today.' : 'Nothing to do yet.'));
   keyed($('todayShop'), shop.length ? shop.slice(0, 6).map(i => itemRow(i)) : none('The list is empty.'));

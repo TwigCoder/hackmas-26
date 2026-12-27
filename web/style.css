@@ -470,3 +470,9 @@ details>summary{cursor:pointer;font:24px/1.3 Fell,Georgia,serif;padding:10px 0}
 @media(max-width:620px){.row.plain{grid-template-columns:minmax(0,1fr) auto!important}.row.plain .app,.row.plain .body{grid-column:1}.row.plain .side{grid-column:2;grid-row:1/span 2}}
 #needList>:first-child{border-top:0}
 @media(min-width:901px){#v-settings .duo{display:block;columns:2;column-gap:48px}#v-settings .duo>section{break-inside:avoid;margin:0 0 38px}}
+
+/* weather, talking, and things to know ahead */
+.sky{display:flex;gap:6px;align-items:center;color:var(--soft);font-size:16px;padding:0 1px 3px}.sky .icon{width:18px;height:18px}
+.mic{right:51px}.mic[aria-pressed=true]{background:var(--red);color:var(--paper)}.ask.hears>input{padding-right:106px}
+.first .town{width:100%;max-width:420px}#townSet h3{margin-top:22px}#townSet .go{align-items:center;flex-wrap:wrap}.go.extra{margin:14px 0 0}.go.extra a{text-decoration:none}
+#townSet a{color:inherit}#townSet .hint{margin-top:12px}

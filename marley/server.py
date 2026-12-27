@@ -32,7 +32,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ai, lessons, mailbox, money, remind, ics, letters, papers, welcome
+from . import ahead, ai, lessons, mailbox, money, remind, ics, letters, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -246,7 +246,7 @@ class Homes:
             if (not self.engine or not self.url or not self.mail) and time.time() - self.looked > 120: self.look()
             for name, m in list(self.rooms.items()):
                 try:
-                    if name.startswith("homes/"): m.tick(); mailbox.tick(m)
+                    if name.startswith("homes/"): m.tick(); ahead.tick(m); mailbox.tick(m)
                 except Exception:
                     traceback.print_exc()
 
@@ -281,7 +281,12 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, m.give(str(b.get("name", ""))[:200], str(b.get("text", ""))[:400_000], str(b.get("data", "")), str(b.get("kind", ""))[:80], first=False if b.get("doubt") else None)
     if path == "/api/welcome":
         m.seen_world = (0, None)
-        return 200, welcome.welcome(m, b.get("name", ""), [p for p in b.get("people") or [] if isinstance(p, dict)], list(b.get("food") or []))
+        wrong = ""
+        if str(b.get("town") or "").strip():
+            try: ahead.set_town(m, str(b["town"])[:80], 0)
+            except Refused as e: wrong = str(e)
+        got = welcome.welcome(m, b.get("name", ""), [p for p in b.get("people") or [] if isinstance(p, dict)], list(b.get("food") or [])); got["townWrong"] = wrong
+        return 200, got
     if path == "/api/practise":
         return 200, welcome.practise(m)
     if path == "/api/tour":
@@ -353,6 +358,10 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/undo":
         m.seen_world = (0, None)
         return 200, {"results": m.undo(b["ids"], str(b.get("reason", ""))[:300], bool(b.get("force")))}
+    if path == "/api/town":
+        return 200, ahead.set_town(m, str(b.get("name", "")), int(b["pick"]) if str(b.get("pick", "")).isdigit() else None)
+    if path == "/api/ahead/seen":
+        ahead.seen(m, str(b.get("key", ""))[:20]); return 200, {}
     if path == "/api/first":
         m.journal.set("first", bool(b.get("on"))); return 200, {}
     if path.startswith("/api/post/"):

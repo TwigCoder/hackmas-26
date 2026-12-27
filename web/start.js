@@ -34,8 +34,8 @@ function firstPage() {
     fail('');
     try {
       const who = skip ? [] : peopleIn(people); b.disabled = true;
-      S = await api('welcome', { name: name.value, people: who, food: skip ? [] : [...diets, ...avoid].filter(x => x.getAttribute('aria-pressed') === 'true').map(x => x.textContent) });
-      first = null; await refresh(); scrollTo(0, 0); const h = document.querySelector('#tour .btn.main, #tour .lift'); if (h) h.focus({ preventScroll: true });
+      const said = await api('welcome', { name: name.value, people: who, town: skip ? '' : town.value.trim(), food: skip ? [] : [...diets, ...avoid].filter(x => x.getAttribute('aria-pressed') === 'true').map(x => x.textContent) });
+      S = said; first = null; if (S.townWrong) toast(S.townWrong); await refresh(); scrollTo(0, 0); const h = document.querySelector('#tour .btn.main, #tour .lift'); if (h) h.focus({ preventScroll: true });
     } catch (e) { fail(e.message); b.disabled = false; }
   };
   const ai = el('div', { class: 'step', hidden: true }), brain = again => {
@@ -48,11 +48,12 @@ function firstPage() {
     if (again) ai.querySelector('h1').focus({ preventScroll: true });
   };
   brain();
-  const two = el('form', { class: 'step', hidden: true, onsubmit: e => { e.preventDefault(); done(false, two.querySelector('.main')); } }, el('h1', { tabindex: '-1' }, 'Two quick things'),
-    el('p', { class: 'big' }, 'Both are optional, and you can change them later.'),
+  const two = el('form', { class: 'step', hidden: true, onsubmit: e => { e.preventDefault(); done(false, two.querySelector('.main')); } }, el('h1', { tabindex: '-1' }, 'Three quick things'),
+    el('p', { class: 'big' }, 'All optional, and you can change them later.'),
     el('h2', {}, 'Birthdays to remember'), el('p', { class: 'hint' }, 'I’ll remind you in time to get a present.'), people, el('button', { class: 'act', type: 'button', onclick: () => { people.append(personRow()); people.lastElementChild.querySelector('input').focus(); } }, 'Add another'),
-    el('h2', {}, 'Food'), el('p', { class: 'hint' }, 'I’ll use this when you ask me to plan dinners.'), el('div', { class: 'chips' }, el('div', { role: 'group', 'aria-label': 'Diet' }, el('span', {}, 'Diet'), diets), el('div', { role: 'group', 'aria-label': 'Allergies' }, el('span', {}, 'Allergies'), avoid)), wrong,
+    el('h2', {}, 'Food'), el('p', { class: 'hint' }, 'I’ll use this when you ask me to plan dinners.'), el('div', { class: 'chips' }, el('div', { role: 'group', 'aria-label': 'Diet' }, el('span', {}, 'Diet'), diets), el('div', { role: 'group', 'aria-label': 'Allergies' }, el('span', {}, 'Allergies'), avoid)), el('h2', {}, el('label', { for: 'mytown' }, 'Your town')), el('p', { class: 'hint' }, 'So I can warn you when the weather could spoil a plan.'), el('input', { type: 'text', id: 'mytown', class: 'town', autocomplete: 'address-level2', maxlength: '80', placeholder: S.you.us ? 'Austin, Texas' : 'Leeds' }), wrong,
     el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Continue'), el('button', { class: 'btn', type: 'button', onclick: e => done(true, e.currentTarget) }, 'Skip'), el('button', { class: 'act', type: 'button', onclick: () => go(1) }, 'Back')));
+  const town = two.querySelector('#mytown');
   two.addEventListener('input', () => fail(''));
   const side = el('div', { class: 'show' }, paper(S.you.letter, true));
   const go = n => { [one, ai, two].forEach((x, i) => { x.hidden = i !== n; }); side.hidden = n !== 0; (n ? [one, ai, two][n].querySelector('h1') : name).focus({ preventScroll: true }); scrollTo(0, 0); };
@@ -208,11 +209,11 @@ function drawYours() {
 }
 
 // ---- questions
-const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(what|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
+const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(what|will|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
 let found = null;
 const find = q => act('find', async () => { if (tourAt() === TOUR.indexOf('ask')) await api('tour', { what: 'letter' }); tick('ask'); found = await api('ask', { question: q }); look = () => scrollTo(0, 0); });
 const onDay = at => { const d = new Date(at * 1000); return dayOf(d) === dayOf(now()) ? 'Today' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
-const source = a => a.kind === 'paper' ? el('button', { class: 'act', type: 'button', onclick: () => openPaper(a.paper) }, `From “${a.title}”`) : el('span', { class: 'none' }, { date: 'From your calendar', task: 'From your to-dos', bill: 'From your bills', birthday: 'From your birthdays', note: 'From your notes', money: 'Added up from your spending', list: 'From your shopping list' }[a.kind]);
+const source = a => a.kind === 'paper' ? el('button', { class: 'act', type: 'button', onclick: () => openPaper(a.paper) }, `From “${a.title}”`) : el('span', { class: 'none' }, { date: 'From your calendar', task: 'From your to-dos', bill: 'From your bills', birthday: 'From your birthdays', note: 'From your notes', money: 'Added up from your spending', weather: 'Forecast from Open-Meteo', list: 'From your shopping list' }[a.kind]);
 function agendaList(f) {
   const out = []; let head = '';
   for (const r of f.agenda) { const h = r.when < dayOf(now()) ? 'Overdue' : longDay(r.when); if (h !== head) { head = h; out.push(el('li', { class: 'dayhead' }, h)); } out.push(el('li', { class: 'when' }, el('span', { class: 'none' }, r.time ? clock(r.time) : LABEL[r.kind]), el('span', {}, r.title, r.note ? `, ${r.note}` : ''))); }

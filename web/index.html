@@ -22,6 +22,7 @@
   <a class="mark" href="/">Marley</a>
   <form class="ask" id="ask" role="search">
     <input id="q" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="menu" aria-autocomplete="list" aria-label="Tell Marley what you need, or search" placeholder="Tell me what you need, or ask a question">
+    <button class="clip mic" id="mic" type="button" aria-label="Talk to Marley" title="Talk to Marley" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg></button>
     <button class="clip" id="give" type="button" aria-label="Add a photo, PDF or bank file" title="Add a photo, PDF or bank file"><svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>
     <div class="menu" id="menu" role="listbox" aria-label="Suggestions" hidden></div>
   </form>
@@ -94,7 +95,7 @@
 
   <section id="v-settings" hidden><h1>Settings</h1>
     <div class="duo">
-      <section id="yours"><div class="head"><h2>Your account</h2></div><ul class="list" id="yourList"></ul></section>
+      <section id="yours"><div class="head"><h2>Your account</h2></div><ul class="list" id="yourList"></ul><div id="townSet"></div></section>
       <section id="aiBox"><div class="head"><h2>AI and memory</h2></div><div id="aiSet"></div></section>
       <section id="mailBox"><div class="head"><h2>Mail</h2></div><div id="mailSet"></div></section>
       <section id="autos"><div class="head"><h2>What I do automatically</h2></div><div class="may" id="firstSet"></div><p class="lead">I always check with you when I’m not sure, or something looks wrong. For ideas of my own, choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div></section>

@@ -71,7 +71,7 @@ class Practice:
             ("MegaShop <offers@megashop.example>", "Last chance: 40% off everything", "Our biggest sale ends tonight. Shop now.\n\nUnsubscribe | View in browser"),
             ("Cosy Sofas <news@cosysofas.example>", "The January newsletter", "Don't miss these deals on corner sofas.\n\nManage your preferences or unsubscribe"),
             ("Aunt Bea <bea@family.example>", "Lovely to see you all", "Thank you for a wonderful day. The children have grown so much! Speak soon, love Bea")]
-        events = [("Swimming club", on(1, "17:00"), on(1, "18:00")), ("Parent-teacher meeting", on(3, "17:30"), on(3, "19:00")), ("Weekend away, cabin booked", on(12, "10:00"), on(14, "16:00"))]
+        events = [("Swimming club", on(1, "17:00"), on(1, "18:00")), ("Soccer in the park", on(2, "16:00"), on(2, "17:30")), ("Parent-teacher meeting", on(3, "17:30"), on(3, "19:00")), ("Weekend away, cabin booked", on(12, "10:00"), on(14, "16:00"))]
         self.save({**self.data, "mail": {f"t{i}": {"id": f"t{i}", "messages": [{"id": f"m{i}", "sender": a, "subject": s, "plaintextBody": b, "snippet": b[:80], "date": f"{now:%Y-%m-%dT%H:%M:%S}", "labelIds": ["INBOX", "UNREAD"]}]} for i, (a, s, b) in enumerate(mail)},
                    "events": {f"e{i}": {"id": f"e{i}", "summary": t, "start": {"dateTime": a.replace(" ", "T") + ":00"}, "end": {"dateTime": b.replace(" ", "T") + ":00"}} for i, (t, a, b) in enumerate(events)}, "drafts": {}})
         desk = m.apps["desk"]

@@ -9,13 +9,14 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import html
+import json
 import re
 import secrets
 import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from . import reader, say
+from . import ahead, reader, say
 from .apps.gateway import Unreachable
 from .world import Refused
 
@@ -38,6 +39,7 @@ def _call(m, method: str, path: str, body=None):
     if not m.mail: raise Refused("Connect AgentMail first, so I can have an email address.")
     try: return m.mail(method, path, body, timeout=20)
     except Unreachable as e:
+        if e.status == 403 and (x := re.search(r"'(\w+)' permission", str(e))): raise Refused(f"The AgentMail key isn’t allowed to do that ({x[1]}). Make a key with full access in AgentMail, then swap it in on Fly.io.")
         if e.status in (401, 403) and "limit" not in str(e).lower(): raise Refused("AgentMail turned down the key. Check the connection on Fly.io.")
         raise
 
@@ -109,6 +111,7 @@ def write(m, day: dt.date) -> tuple[str, str] | None:
     add("Birthdays", born)
     if first and (n := sum(1 for p in m.proposals() if p["status"] in ("waiting", "partly", "question"))): parts.append(f"{'One thing is' if n == 1 else f'{n} things are'} waiting for you to check in Marley.")
     if not parts: return None
+    if first and (sky := ahead.line(m, day)): parts.insert(0, "\n".join(sky))
     name = m.journal.get("name", "")
     head = next((e["title"] for e in ev), "") or next((t["title"] for t in todo), "")
     return (f"{day:%A}: {head}" if head else f"{day:%A}")[:120], f"Good morning{', ' + name if name else ''}.\n\n" + "\n\n".join(parts) + "\n\nReply to this email to add something, or forward me a letter.\nMarley"
@@ -123,7 +126,7 @@ def _plan(m, now_: bool) -> None:
     p = get(m)
     if not m.mail or not p.get("inbox"): return
     now, had, keep = m.clock(), dict(p.get("drafts") or {}), {}
-    mark = [m.journal.head(), now.date().isoformat(), p.get("at", "07:30"), p.get("to"), bool(p.get("brief"))]
+    mark = [m.journal.head(), hashlib.sha256(json.dumps([(m.journal.get("sky") or {}).get("days", [])[:2], (m.journal.get("sky") or {}).get("tips")]).encode()).hexdigest()[:8], now.date().isoformat(), p.get("at", "07:30"), p.get("to"), bool(p.get("brief"))]
     if not now_ and p.get("mark") == mark: return
     zone, h = m.zone() or dt.timezone.utc, p.get("at", "07:30")
     for n in range(AHEAD + 1):

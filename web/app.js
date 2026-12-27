@@ -170,7 +170,7 @@ function thing(kind, row, start, day) {
     const v = form.read(); if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
     d.close(); await refresh(); toast(row ? 'Saved.' : 'Added.'); } catch (x) { fail(x.message); } };
   const drop = async () => { try { const r = await api('do', { op: 'remove', target: row.ref, fields: {} }); d.close(); await refresh(); r.waiting ? toast('Deleted.') : toast('Deleted.', 'Undo', () => act('undo', () => api('undo', { ids: r.links || [r.link] }))); } catch (x) { fail(x.message); } };
-  d.replaceChildren(el('form', { onsubmit: save, novalidate: true }, el('h2', { id: 'thingHead' }, row ? `Edit ${{ event: 'event', task: 'to-do', bill: 'bill', person: 'birthday', note: 'note', item: 'item', spend: 'spending' }[kind]}` : NEW[kind]), el('div', { class: 'fields' }, form.rows), wrong,
+  d.replaceChildren(el('form', { onsubmit: save, novalidate: true }, el('h2', { id: 'thingHead' }, row ? `Edit ${{ event: 'event', task: 'to-do', bill: 'bill', person: 'birthday', note: 'note', item: 'item', spend: 'spending' }[kind]}` : NEW[kind]), el('div', { class: 'fields' }, form.rows), row && kind === 'event' ? el('div', { class: 'go extra' }, row.place ? el('a', { class: 'btn small', href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(row.place + (S.town && !row.place.includes(',') ? `, ${S.town.name}, ${S.town.area}` : ''))}`, target: '_blank', rel: 'noopener noreferrer' }, 'Directions') : '', el('button', { class: 'btn small', type: 'button', onclick: () => tellOthers(row, day) }, 'Share')) : '', wrong,
     el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Save'), el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel'), kind === 'bill' && row ? el('button', { class: 'act', type: 'button', onclick: () => { d.close(); write('cancel', row.title); } }, 'Write to cancel it') : '', kind === 'event' && row && row.every && day ? el('button', { class: 'act red', type: 'button', onclick: async () => { try { const r = await api('do', { op: 'update', target: row.ref, fields: { skip: [...(row.skip || []), day] } }); d.close(); await refresh(); toast(`Skipped ${longDay(day)}.`, 'Undo', () => takeBack(r.links || [r.link])); } catch (x) { fail(x.message); } } }, `Skip ${longDay(day)}`) : '', row ? el('button', { class: 'act red', type: 'button', onclick: drop }, row.every && kind === 'event' ? 'Delete them all' : 'Delete') : '')));
   d.firstChild.oninput = () => fail('');
   d.onclick = e => { if (e.target === d) d.close(); }; d.showModal(); const f = d.querySelector('input,textarea'); if (f && !row) f.focus();
@@ -374,7 +374,7 @@ function drawApps() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawInstall(); drawCoach();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
@@ -481,7 +481,7 @@ addEventListener('keydown', e => {
   else if (cmd && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undoLast(); }
   else if (e.key === 'Escape' && (undoing || editing)) { e.preventDefault(); undoing = editing = null; draw(); }
 });
-$('q').placeholder = matchMedia('(max-width:620px)').matches ? 'Type, paste or add a photo' : 'Type anything, paste a letter, or drop in a photo or file';
+const holder = $('q').placeholder = matchMedia('(max-width:620px)').matches ? 'Type, paste or add a photo' : 'Type anything, paste a letter, or drop in a photo or file';
 for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => thing(b.dataset.add);
 $('share').onclick = async () => { const text = S.desk.item.filter(i => !i.got).map(i => `• ${i.title}${i.for ? `, for ${i.for}` : ''}`).join('\n'); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'Shopping list', text }); else { await navigator.clipboard.writeText(text); toast('Shopping list copied.'); } } catch { /* they changed their mind */ } };
 $('leave').onclick = e => { e.preventDefault(); location.hash = ''; };

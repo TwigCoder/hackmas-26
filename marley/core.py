@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ai, errors, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
+from . import ahead, ai, errors, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
 from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -192,7 +192,7 @@ class Marley:
             elif origin == "you" and (hi := plain.chat(typed)):
                 return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": hi}
             elif said := plain.guess(typed, world, self.clock(), self.us):
-                extra = {"plain": True, "guess": any(c["kind"] != "item" for c in world.changes)}
+                extra = {"plain": True, "guess": any(c["kind"] != "item" and not (c["kind"] == "event" and not c["fields"].get("allday")) for c in world.changes)}  # a day and a time is clear enough
             elif origin == "you" and goal:
                 return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "I’m not sure what to do with that."}
             else:
@@ -204,7 +204,7 @@ class Marley:
         p = {"id": new_id("p-"), "goal": goal, "at": time.time(), "origin": origin, "said": said, "changes": world.changes, "past": {}, "results": [],
              "read": len(world.reads), "status": "question" if extra.get("question") else "waiting" if world.changes else "empty", **extra}
         # Your own clear request, on your own lists: asking you to approve it again would be busywork.
-        p["sure"] = bool(extra.get("plain") and not extra.get("guess") and origin == "you" and p["status"] == "waiting" and len(p["changes"]) <= 8 and "overlaps" not in said
+        p["sure"] = bool(extra.get("plain") and not extra.get("guess") and origin == "you" and p["status"] == "waiting" and len(p["changes"]) <= 8
                          and all(c["app"] == "desk" and c["op"] != "remove" and not any(not f.get("soft") for f in c["flags"]) for c in p["changes"]))
         p["seal"] = self.seal_of(p)
         self.journal.set(f"proposal/{p['id']}", p)
@@ -622,6 +622,7 @@ class Marley:
         self.journal_links = self.journal.links()
         now, every, trip = self.clock(), list(self.journal_links.values()), self.journal.get("tour") or {}
         hide = set(trip.get("hide", []))
+        soon = ahead.state(self); told = {(a["ref"], a["day"]) for a in soon["ahead"]}  # one line about an event, not two
         links = [{k: l.get(k) for k in ("id", "seq", "at", "run", "goal", "app", "kind", "op", "text", "why", "status", "undo", "needs", "kept", "error", "reason", "ref", "by", "last")}
                  for l in every if l["run"] not in hide][-200:]
         for l in links:
@@ -640,5 +641,5 @@ class Marley:
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
-                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": remind.due(self), "connections": self.connections(),
-                "post": mailbox.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
+                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] == "event" and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
+                **soon, "post": mailbox.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}

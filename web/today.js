@@ -3,7 +3,7 @@
 
 // ---- what needs you, in one list
 const opened = new Set();
-const askCount = () => (tourAt() == null ? S.reminders.length : 0) + waiting().length;
+const askCount = () => (tourAt() == null ? S.reminders.length + S.ahead.length : 0) + waiting().length;
 const btn_ = (t, run, main, about) => el('button', { class: `btn small${main ? ' main' : ''}`, type: 'button', disabled: !!busy, 'aria-label': about ? `${t}: ${about}` : null, onclick: run }, t);
 const need = (kind, title, note, side) => el('li', { class: `need k-${kind}` }, icon(kind), el('div', {}, title, note ? el('small', {}, note) : ''), el('div', { class: 'side' }, side));
 const gotIt = (keys, later) => act('told', async () => { await api('reminded', { keys, later }); if (later) toast('I’ll remind you again tomorrow.'); });
@@ -13,6 +13,21 @@ function reminderRow(r) {
   const move = r.kind === 'task' && x && !x.every && !soon ? b('Tomorrow', () => act('tick', async () => { const d = await api('do', { op: 'update', target: x.ref, fields: { due: plus(dayOf(now()), 1) } }); toast(`Moved “${x.title}” to tomorrow.`, 'Undo', () => takeBack([d.link])); })) : r.stage === 'late' && r.kind !== 'person' ? b('Tomorrow', () => gotIt([r.key], true)) : '';
   return need(r.kind, x ? el('button', { class: 'open', type: 'button', onclick: () => thing(r.kind, x) }, r.text) : el('span', {}, r.text), r.note, [tick_, move, b('Got it', () => gotIt([r.key]))]);
 }
+// Something worth knowing before it happens, with the one or two things you'd do about it.
+const AHEAD = { weather: 'rain', clash: 'warn', ready: 'pack', gift: 'gift', price: 'price', twice: 'warn', budget: 'money', town: 'cloud' };
+function aheadRow(a) {
+  const over = () => api('ahead/seen', { key: a.key }), run = d => {
+    if (d.add) return act('ahead', async () => { const r = await api('do', { op: 'create', target: `desk:${d.add}`, fields: d.fields }); await over(); toast(d.add === 'task' ? `Added “${d.fields.title}” to your to-dos.` : `Added “${d.fields.title}” to your list.`, 'Undo', () => takeBack([r.link])); });
+    if (d.got) return act('ahead', async () => { const all = []; for (const ref of d.got) all.push((await api('do', { op: 'update', target: ref, fields: { got: true } })).link); toast('Ticked off.', 'Undo', () => takeBack(all)); });
+    if (d.set) return act('ahead', async () => { const r = await api('do', { op: 'update', target: d.set, fields: d.fields }); toast('Updated.', 'Undo', () => takeBack([r.link])); });
+    if (d.write) return S.ai.on ? write('other', d.write) : write('accept', d.write);
+    if (d.refund) return write('refund', d.refund); if (d.cancel) return write('cancel', d.cancel); if (d.go) return go(d.go);
+    if (d.town) return go('settings', () => { const i = $('townSet').querySelector('input'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } });
+    if (d.open) { const x = S.desk.event.find(e => e.ref === d.open); x ? thing('event', x, null, a.day) : go('calendar', () => pickDay(a.day)); }
+  };
+  const list = a.do.filter(d => !d.write || S.ai.on), icon_ = a.kind === 'weather' && /storm/.test(a.text) ? 'storm' : a.kind === 'weather' && !/rain/.test(a.text) ? /snow|ice|freezing|like -|like [0-3]?\d°F|like -?\d°C/.test(a.text) ? 'snow' : /wind/.test(a.text) ? 'fog' : 'clear' : AHEAD[a.kind];
+  return need(icon_, el('span', {}, a.text), a.note, [...list.map((d, i) => btn_(d.label, () => run(d), !i && a.kind !== 'clash', a.text)), btn_('Got it', () => act('ahead', over), false, a.text)]);
+}
 function askRow(p) {
   if (opened.has(p.id) || p.status === 'question') return el('li', { class: 'wide' }, card(p));
   const rest = left(p), names = rest.slice(0, 3).map(nameOf), n = rest.length, sure = rest.every(c => c.op === 'create' && !c.unsure && !c.flags.some(f => !f.soft)), why = rest.find(c => c.unsure), all = n === 1 ? 'Add it' : `Add all ${n}`;
@@ -21,6 +36,7 @@ function askRow(p) {
 }
 function drawNeeds() {
   const quiet = tourAt() == null, list = quiet ? S.reminders : [], rows = list.slice(0, 8).map(r => ['r' + r.key, [r, busy], () => reminderRow(r)]);
+  if (quiet) for (const a of S.ahead) rows.push(['a' + a.key, [a, busy, S.ai.on], () => aheadRow(a)]);
   for (const p of waiting()) if (!scan || p.id !== scan.id) rows.push([p.id, [p, opened.has(p.id), [...pick(p)], editing && editing.startsWith(p.id) ? editing : '', [...full].filter(f => f.startsWith(p.id)), busy, S.stopped, S.routines.length], () => askRow(p)]);
   for (const l of S.links.filter(l => l.status === 'unsure')) rows.push([l.id, l, () => need('letters', el('b', {}, 'This may or may not have been sent'), `“${l.what}” was interrupted while it was being sent. I won’t risk sending it twice, so please check.`, '')]);
   if (quiet) for (const t of S.trust.filter(t => t.offer).slice(0, 1)) rows.push(['offer-' + t.key, [t.key, busy], () => need('settings', el('b', {}, `Should I ${t.label.charAt(0).toLowerCase() + t.label.slice(1)} without asking?`), 'You’ve said yes five times in a row. You’d still see everything, and could still undo it.',

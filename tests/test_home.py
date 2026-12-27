@@ -45,9 +45,9 @@ def test_the_morning_post(m):
     assert [c["fields"]["title"] for c in left if c["kind"] == "item"] == ["Packed lunch", "Rain jacket", "Water bottle"]
     assert len(m.apps["mail"].list("thread")) == 4 and "Lovely" in str(m.apps["mail"].list("thread"))
     m.commit(p["id"])
-    assert len(m.apps["calendar"].list("event")) == 5
+    assert len(m.apps["calendar"].list("event")) == 6
     m.undo([l["id"] for l in m.journal.links().values()])
-    assert len(m.apps["calendar"].list("event")) == 3 and len(m.apps["mail"].list("thread")) == 6 and len(m.apps["desk"].list("bill")) == 4
+    assert len(m.apps["calendar"].list("event")) == 4 and len(m.apps["mail"].list("thread")) == 6 and len(m.apps["desk"].list("bill")) == 4
 
 def test_going_through_the_post_twice_adds_nothing_twice(m):
     m.commit(next(p for p in m.proposals() if p["goal"] == "Morning mail")["id"])
@@ -58,7 +58,7 @@ def test_calendar_events_come_back_after_undo(m):
     e = m.apps["calendar"].list("event")[0]
     w = Rehearsal(m.apps); w.change("remove", e["ref"]); r = m.live.commit(w.changes, "r")[0]
     assert m.undo([r["link"]])[0]["status"] == "undone"
-    assert sorted(x["title"] for x in m.apps["calendar"].list("event")) == sorted(["Swimming club", "Parent-teacher meeting", "Weekend away, cabin booked"])
+    assert sorted(x["title"] for x in m.apps["calendar"].list("event")) == sorted(["Swimming club", "Soccer in the park", "Parent-teacher meeting", "Weekend away, cabin booked"])
 
 def test_a_partners_edit_stops_the_undo(m):
     r = m.commit(m.propose(goal="dentist on 9 March at 3pm")["id"])["results"][0]

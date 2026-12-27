@@ -448,6 +448,20 @@ class Brain:
             out |= {"say": rule, "about": words}
         return out
 
+    def sky(self, plans: list[tuple]) -> list[dict]:
+        """What the forecast means for each plan. The figures are already settled, so it only judges."""
+        got = self.ask(
+            f"You are checking someone's plans against the forecast. {SAFE}\n"
+            "- out: true if the plan is mostly outdoors. False if it is indoors, or if you can't tell.\n"
+            "- bring: up to 3 everyday things to pack because of this weather, for this plan and who is likely going. Two or three words each, with a or an where it needs one. No amounts. Empty if it is indoors.\n"
+            "- rethink: true only if someone sensible would check whether it is still on, or move it. Ordinary rain on a sports practice isn't enough. Lightning, ice, heavy snow, dangerous heat or a washed out picnic are.",
+            "<<<\n" + "\n".join(f"[{n}] {_clean(t, 120)}{', at ' + _clean(p, 80) if p else ''}{'. ' + _clean(x, 160) if x else ''}. Forecast: {f}" for n, (t, p, x, f) in enumerate(plans[:12], 1)) + "\n>>>",
+            O({"plans": L(O({"plan": {"type": "integer"}, "out": {"type": "boolean"}, "bring": L(T(), 3), "rethink": {"type": "boolean"}}), 12)}))
+        by = {x.get("plan"): x for x in got.get("plans") or [] if isinstance(x, dict)}
+        if not by: raise Away("Nothing came back")
+        tidy = lambda v: [t[:1].lower() + t[1:] for b in (v if isinstance(v, list) else [])[:3] if (t := _clean(b, 30).strip(" .")) and re.fullmatch(r"[A-Za-z' -]+", t) and len(t.split()) <= 4]
+        return [{"out": (x := by.get(n, {})).get("out") is True, "bring": tidy(x.get("bring")), "rethink": x.get("rethink") is True} for n in range(1, len(plans) + 1)]
+
     def heed(self, rules: list[str], things: list[str]) -> dict[int, int]:
         got = self.ask(
             f"You are about to do some things for this person without asking. They have given you rules. {SAFE}\n"
