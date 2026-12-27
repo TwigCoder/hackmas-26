@@ -43,6 +43,7 @@
 
   <section id="v-today">
     <div class="brief" id="brief"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><p>This is a made-up household, so try anything.</p><a class="act" href="#" id="leave">Start my own</a></div></div>
+    <section id="did" aria-label="What I did for you"></section>
     <section id="aiAsk" aria-label="Turn on AI"></section>
     <section id="needs" aria-label="Suggestions"></section>
     <section><div class="head"><h2>Next 7 days</h2><button class="act" type="button" data-add="event">Add date</button></div><ul id="week"></ul></section>
@@ -97,7 +98,7 @@
     <div class="duo">
       <section id="yours"><div class="head"><h2>Your account</h2></div><ul class="list" id="yourList"></ul></section>
       <section id="aiBox"><div class="head"><h2>AI and memory</h2></div><div id="aiSet"></div></section>
-      <section><div class="head"><h2>What I do automatically</h2></div><p class="lead">When you ask for something, I do it. When I find or suggest something, I ask first. Choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div></section>
+      <section id="autos"><div class="head"><h2>What I do automatically</h2></div><p class="lead">When you ask for something, I do it. When I find or suggest something, I ask first. Choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div></section>
       <section><div class="head"><h2>Leave alone</h2></div><p class="lead">Name something, and I won’t suggest changes to it.</p><form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something to leave alone" placeholder="Dad’s birthday"><button class="btn small">Add</button></form>
         <div id="learnedBox"><h3>What I’ve learned</h3><ul class="list" id="lessons"></ul></div></section>
       <section id="installBox" hidden><div class="head"><h2>Marley on this device</h2></div><div id="install"></div></section>

@@ -378,6 +378,18 @@ function drawApps() {
   keyed($('now'), rows); seenWorld = next;
 }
 
+// ---- what I did on my own, right under the line that mentions it
+const alone = () => S.links.filter(l => l.by === 'marley' && l.at > Math.max(since, now() / 1000 - 86400) && (l.status === 'done' || showDid && cutStates.includes(l.status)));
+let showDid = false;
+function drawDid() {
+  const list = alone(); if (!list.some(l => l.status === 'done') && !showDid) return keyed($('did'), []);
+  const row = l => { const mine = FIELDS[l.kind] && S.desk[l.kind] && S.desk[l.kind].find(x => x.ref === l.ref), name = [did(l), l.what];
+    return el('li', {}, el('span', { class: 'app' }, LABEL[l.kind] || l.app), el('div', {}, mine && l.status === 'done' ? el('button', { class: 'open', type: 'button', onclick: () => thing(l.kind, mine) }, name) : el('b', {}, name), l.why ? el('small', {}, l.why.replace(/^It says: ([\s\S]+?)\.?$/, '“$1”')) : ''),
+      l.status === 'done' ? canUndo(l) ? el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Undo ${l.what}`, onclick: () => takeBack([l.id], `“${l.what}” undone.`) }, 'Undo') : el('span', {}) : el('span', { class: 'state' }, 'Undone')); };
+  keyed($('did'), showDid && list.length ? [['did', [list, busy, S.desk], () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', { tabindex: '-1' }, 'What I did for you'), el('p', {}, 'These are the things you’ve let me do without asking.')), el('ul', { class: 'didlist' }, list.map(row)),
+    el('div', { class: 'feet' }, el('button', { class: 'btn', type: 'button', onclick: () => { showDid = false; draw(); } }, 'Close'), el('button', { class: 'act', type: 'button', onclick: () => go('settings', () => $('autos').scrollIntoView()) }, 'Change what I do automatically')))]] : []);
+}
+
 // ---- the greeting
 function drawBrief() {
   const h = now().getHours(), who = S.you.name ? `, ${S.you.name}` : '', hello = `${h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening'}${who}.`, parts = [hello + ' '], to = (text, run) => el('button', { type: 'button', onclick: run }, text);
@@ -386,13 +398,13 @@ function drawBrief() {
   else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('Let’s try it with a letter.');
   else if (touring === TOUR_END) parts.push('You’re ready to go.');
   else {
-    const alone = S.links.filter(l => l.by === 'marley' && l.status === 'done' && l.at > Math.max(since, now() / 1000 - 86400)).length;
-    if (alone) parts.push('I took care of ', to(words(alone, 'thing'), () => go('settings', () => $('done').scrollIntoView())), ' for you. ');
+    const own = alone().filter(l => l.status === 'done').length;
+    if (own) parts.push('I took care of ', to(words(own, 'thing'), () => { showDid = !showDid; draw(); if (showDid) { const h = $('did').querySelector('h2'); h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); } }), ' for you. ');
     const born = S.reminders.filter(r => r.kind === 'person' && r.stage === 'day'); if (born.length) parts.push(born.map(r => r.text.split('.')[0]).join('. ') + '. ');
     if (n) parts.push('You have ', to(words(n, 'suggestion'), () => $('needs').scrollIntoView()), ' to check. ');
-    const e = events().filter(x => x.start >= at).sort((a, b) => a.start < b.start ? -1 : 1)[0], due = S.desk.task.filter(x => !x.done && x.due && x.due <= t).length;
+    const e = Object.entries(between(t, plus(t, 7))).sort((a, b) => a[0] < b[0] ? -1 : 1).flatMap(([d, xs]) => xs.filter(x => x.kind === 'event' && !x.more && (d > t || !x.at || x.at >= at.slice(11))).map(x => ({ ref: x.row.ref, title: x.title, start: `${d} ${x.at}` })))[0], due = S.desk.task.filter(x => !x.done && x.due && x.due <= t).length;
     const said = new Set(S.reminders.map(r => r.ref));  // no need to say it twice
-    if (e && !said.has(e.ref) && (new Date(e.start.slice(0, 10)) - new Date(t)) / 864e5 < 8) parts.push(to(e.title, () => { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); go('calendar'); }), ` is ${{ Today: 'at', Tomorrow: 'tomorrow at' }[dayName(e.start)] || `on ${dayName(e.start)} at`} ${clock(e.start.slice(11))}. `);
+    if (e && !said.has(e.ref)) parts.push(to(e.title, () => { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); go('calendar'); }), e.start.slice(11) ? ` is ${{ Today: 'at', Tomorrow: 'tomorrow at' }[dayName(e.start)] || `on ${dayName(e.start)} at`} ${clock(e.start.slice(11))}. ` : ` is ${{ Today: 'today', Tomorrow: 'tomorrow' }[dayName(e.start)] || `on ${dayName(e.start)}`}. `);
     if (due && !S.reminders.some(r => r.kind === 'task')) parts.push(to(cap(words(due, 'to-do')), () => go('lists')), ` ${due === 1 ? 'is' : 'are'} due.`);
     if (parts.length === 1 && !S.reminders.length) parts.push('You’re all caught up.');
   }
@@ -404,7 +416,7 @@ function drawBrief() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawReminders(); drawBrief(); drawScan(); drawAi(); drawInstall();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawReminders(); drawBrief(); drawDid(); drawScan(); drawAi(); drawInstall();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
