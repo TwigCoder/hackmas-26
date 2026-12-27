@@ -23,12 +23,14 @@ fi
 
 echo "Copying the code"
 DIR=/home/sprite/marley; STATE=/home/sprite/marley-state
-PACK=$(COPYFILE_DISABLE=1 tar cz marley demos web | base64 | tr -d '\n')
+PACK=$(COPYFILE_DISABLE=1 tar cz --exclude=web/readers --exclude=__pycache__ marley demos web scripts/readers.py | base64 | tr -d '\n')
 on "rm -f /tmp/marley.b64"
 while [ -n "$PACK" ]; do on "printf %s '${PACK:0:60000}' >> /tmp/marley.b64"; PACK=${PACK:60000}; done
 on "mkdir -p $DIR $STATE && base64 -d /tmp/marley.b64 | tar xz -C $DIR && rm /tmp/marley.b64"
 [ "$MODE" = practice ] && FLAG=1 || FLAG=0
 on "touch $STATE/settings.env && sed -i '/^MARLEY_PRACTICE=/d' $STATE/settings.env && echo MARLEY_PRACTICE=$FLAG >> $STATE/settings.env"
+
+on "cd $DIR && python3 scripts/readers.py" || true
 
 echo "Checking the connections"
 RUN="cd $DIR && MARLEY_ROOT=$STATE python3 -m marley"

@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=${PY:-python3}
 "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 10))' || { echo "Marley needs Python 3.10 or later. Try: PY=python3.14 $0"; exit 1; }
+"$PY" scripts/readers.py || true  # lets the page read photos and PDFs; needs the internet once
 export PORT=${PORT:-8090} MARLEY_HOST=127.0.0.1 MARLEY_MACHINE=laptop MARLEY_CHILD=1
 URL="http://localhost:$PORT/"
 if [ "${1:-}" = mine ]; then

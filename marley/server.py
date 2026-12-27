@@ -31,7 +31,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import welcome
+from . import ics, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -40,6 +40,7 @@ EXAMPLE = {"check": "python3 manage.py report", "commands": [
     "rm -f db.sqlite3 && python3 manage.py migrate", "python3 manage.py migrate", "python3 manage.py break"]}
 VISITORS = 60  # open at once; the rest wait on disk
 HOMES = 2000
+READERS = HOME / "web" / "readers"  # fetched by scripts/readers.py
 
 
 def key(root: Path = ROOT) -> str:
@@ -215,7 +216,7 @@ class Homes:
 def answer(m: Marley, room, method: str, path: str, b: dict):
     """One small route table. Returns (status, value)."""
     if method == "GET" and path == "/api/state":
-        return 200, {**m.state(), "home": room.practice}
+        return 200, {**m.state(), "home": room.practice, "readers": (READERS / "ready").exists()}
     if method == "GET" and path == "/api/world":
         fresh = getattr(m, "seen_world", (0, None))
         if not room.practice and time.time() - fresh[0] < 60:
@@ -248,6 +249,9 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/tour":
         m.seen_world = (0, None)
         return 200, welcome.tour(m, str(b.get("what", "")))
+    if path == "/api/calendar":
+        text, n = ics.calendar({k: m.apps["desk"].list(k) for k in ("event", "task", "bill", "person")}, m.clock())
+        return 200, {"text": text, "count": n}
     if path == "/api/export":
         return 200, welcome.export(m)
     if path == "/api/commit":
@@ -304,12 +308,14 @@ def handler(room):
 
         def log_message(self, *a): pass
 
-        def send(self, status: int, body: bytes, kind: str = "application/json", cache: str = "no-store"):
+        def send(self, status: int, body: bytes, kind: str = "application/json", cache: str = "no-store", zipped: bool = False):
             self.send_response(status)
             for k, v in {"Content-Type": kind, "Content-Length": str(len(body)), "Cache-Control": cache, "X-Content-Type-Options": "nosniff",
                          "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-                         "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}.items():
+                         "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}.items():
                 self.send_header(k, v)
+            if zipped:
+                self.send_header("Content-Encoding", "gzip")
             self.end_headers()
             self.wfile.write(body)
 
@@ -353,6 +359,11 @@ def handler(room):
                 return self.json(200, {"ok": True})
             if path.startswith("/api/"):
                 return self.api("GET", path)
+            if re.fullmatch(r"/readers/[\w-]+(\.[\w-]+)+", path) and (READERS / path.rsplit("/", 1)[1]).is_file():
+                f = READERS / path.rsplit("/", 1)[1]
+                script, small = f.suffix in (".js", ".mjs"), f.with_name(f.name + ".gz")
+                zipped = script and small.is_file() and "gzip" in self.headers.get("Accept-Encoding", "")
+                return self.send(200, (small if zipped else f).read_bytes(), "text/javascript" if script else "application/octet-stream", "max-age=604800", zipped)
             name = "index.html" if path == "/" else path.lstrip("/")
             if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg|webmanifest)", name) or not (HOME / "web" / name).is_file():
                 return self.json(404, {"error": "Not found"})

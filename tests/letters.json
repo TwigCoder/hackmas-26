@@ -1,0 +1,451 @@
+[
+ {
+  "name": "gp",
+  "us": false,
+  "subject": "Appointment confirmation",
+  "text": "Dear Mr Verma,\n\nYou have an appointment with Dr Shah at Elm Street Surgery.\n\nDate: Thursday 14 January 2027\nTime: 10:20\n\nPlease arrive 10 minutes early. If you cannot attend, call 020 7946 0011 at least 24 hours before.",
+  "finds": [
+   [
+    "event",
+    "Appointment confirmation",
+    "2027-01-14 10:20",
+    "2027-01-14 11:20"
+   ]
+  ]
+ },
+ {
+  "name": "council",
+  "us": false,
+  "subject": "Council Tax 2027",
+  "text": "Your council tax for the year is £1,842.36. You can pay in 10 instalments.\nFirst payment of £184.26 due on 1 April 2027\nThen £184.23 on the 1st of each month.",
+  "finds": [
+   [
+    "bill",
+    "Council Tax 2027",
+    "2027-04-01",
+    184.26
+   ]
+  ]
+ },
+ {
+  "name": "fine",
+  "us": false,
+  "subject": "Penalty Charge Notice",
+  "text": "A penalty charge of £70 is now payable. If you pay £35 by 9 January 2027 the charge will be accepted at the reduced rate. If the charge is not paid before the end of 28 days the full £70 will be due.",
+  "finds": [
+   [
+    "bill",
+    "Penalty Charge Notice",
+    "2027-01-09",
+    35.0
+   ]
+  ]
+ },
+ {
+  "name": "newsletter",
+  "us": false,
+  "subject": "Spring term dates",
+  "text": "Dear parents and carers,\n\nTerm starts on Monday 4th January. Year 4 swimming begins Wednesday 6th January and children need a swimming costume, towel and goggles every week.\n\nParents' evening is on Tuesday 19 January, 4pm - 7pm. Book your slot by Friday 15 January.\n\nHalf term is Monday 15 February to Friday 19 February.\n\nPlease send £3.50 for the pantomime by 11th January.",
+  "finds": [
+   [
+    "item",
+    "Swimming costume",
+    "Spring term dates",
+    ""
+   ],
+   [
+    "item",
+    "Towel",
+    "Spring term dates",
+    ""
+   ],
+   [
+    "item",
+    "Goggles",
+    "Spring term dates",
+    ""
+   ],
+   [
+    "task",
+    "Book your slot",
+    "2027-01-15",
+    ""
+   ],
+   [
+    "task",
+    "Send £3.50 for the pantomime",
+    "2027-01-11",
+    ""
+   ],
+   [
+    "event",
+    "Term starts",
+    "2027-01-04 09:00",
+    "2027-01-04 10:00"
+   ],
+   [
+    "event",
+    "Year 4 swimming begins",
+    "2027-01-06 09:00",
+    "2027-01-06 10:00"
+   ],
+   [
+    "event",
+    "Parents' evening",
+    "2027-01-19 16:00",
+    "2027-01-19 19:00"
+   ],
+   [
+    "event",
+    "Half term",
+    "2027-02-15 09:00",
+    "2027-02-19 17:00"
+   ]
+  ]
+ },
+ {
+  "name": "dentist_us",
+  "us": true,
+  "subject": "Your upcoming visit",
+  "text": "Hi Pranav,\n\nThis is a reminder that you have a cleaning scheduled for Mon, Jan 11 at 2:30 PM with Dr. Lopez.\n\nReply C to confirm. Please bring your insurance card and a photo ID.",
+  "finds": [
+   [
+    "item",
+    "Insurance card",
+    "Your upcoming visit",
+    ""
+   ],
+   [
+    "item",
+    "Photo ID",
+    "Your upcoming visit",
+    ""
+   ],
+   [
+    "event",
+    "Your upcoming visit",
+    "2027-01-11 14:30",
+    "2027-01-11 15:30"
+   ]
+  ]
+ },
+ {
+  "name": "electric_us",
+  "us": true,
+  "subject": "Your bill is ready",
+  "text": "Account ending 4471\nAmount due: $132.87\nDue date: 01/18/2027\n\nAutoPay is not enabled.",
+  "finds": [
+   [
+    "bill",
+    "Your bill is ready",
+    "2027-01-18",
+    132.87
+   ]
+  ]
+ },
+ {
+  "name": "flight",
+  "us": false,
+  "subject": "Booking confirmed: LHR to EDI",
+  "text": "Booking reference X7K2PQ\nBA1442  Sat 20 Feb 2027\nDepart London Heathrow 07:35  Arrive Edinburgh 09:00\nBag drop closes 45 minutes before departure.",
+  "finds": [
+   [
+    "event",
+    "Booking confirmed: LHR to EDI",
+    "2027-02-20 07:35",
+    "2027-02-20 09:00"
+   ]
+  ]
+ },
+ {
+  "name": "parcel",
+  "us": false,
+  "subject": "Your parcel is on its way",
+  "text": "Your parcel from Bookshop will be delivered on Tuesday 29 December between 12:15 and 13:15. No one home? We'll leave it with a neighbour.",
+  "finds": [
+   [
+    "event",
+    "Your parcel is on its way",
+    "2026-12-29 12:15",
+    "2026-12-29 13:15"
+   ]
+  ]
+ },
+ {
+  "name": "vet",
+  "us": false,
+  "subject": "Rex is due a booster",
+  "text": "Hello,\nRex's annual booster is due by 22 January 2027. Please ring us on 01632 960 123 to book.\nThe cost is £48.",
+  "finds": [
+   [
+    "task",
+    "Rex's annual booster is due",
+    "2027-01-22",
+    ""
+   ],
+   [
+    "task",
+    "Ring us on 01632 960 123 to book",
+    null,
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "renewal",
+  "us": false,
+  "subject": "Your car insurance renewal",
+  "text": "Your policy ends on 31 January 2027. Your renewal price is £412.90. You don't need to do anything, we will renew automatically and take payment on 30 January 2027.",
+  "finds": [
+   [
+    "task",
+    "Your policy ends",
+    "2027-01-31",
+    ""
+   ],
+   [
+    "event",
+    "Your car insurance renewal",
+    "2027-01-30 09:00",
+    "2027-01-30 10:00"
+   ]
+  ]
+ },
+ {
+  "name": "trial",
+  "us": false,
+  "subject": "Your free trial ends soon",
+  "text": "Your free trial ends on 3 January 2027. After that you'll be charged £11.99 a month unless you cancel before then.",
+  "finds": [
+   [
+    "task",
+    "Your free trial ends",
+    "2027-01-03",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "party",
+  "us": false,
+  "subject": "Maya is turning 6!",
+  "text": "Please come to Maya's party on Saturday 16th January from 2-4pm at Bounce World, Unit 5. RSVP by 8th January to Priya 07700 900123. Don't forget socks!",
+  "finds": [
+   [
+    "task",
+    "RSVP",
+    "2027-01-08",
+    ""
+   ],
+   [
+    "event",
+    "Maya is turning 6!",
+    "2027-01-16 14:00",
+    "2027-01-16 16:00"
+   ]
+  ]
+ },
+ {
+  "name": "library",
+  "us": false,
+  "subject": "Items due back",
+  "text": "The following are due back on 5/1/2027:\n- The Gruffalo\n- Matilda\nRenew online or by phone.",
+  "finds": [
+   [
+    "task",
+    "Items due back",
+    "2027-01-05",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "landlord",
+  "us": false,
+  "subject": "Inspection",
+  "text": "Hi, just to let you know we'll be doing an inspection of the flat next Tuesday at 11am. Let me know if that's a problem. Thanks, Sam",
+  "finds": [
+   [
+    "event",
+    "Inspection",
+    "2026-12-29 11:00",
+    "2026-12-29 12:00"
+   ]
+  ]
+ },
+ {
+  "name": "tax",
+  "us": false,
+  "subject": "File your return",
+  "text": "The deadline to file your Self Assessment online and pay any tax you owe is midnight on 31 January 2027. If you miss the deadline you'll get a £100 penalty.",
+  "finds": [
+   [
+    "task",
+    "File your Self Assessment online and pay any tax you owe",
+    "2027-01-31",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "school_us",
+  "us": true,
+  "subject": "Field trip permission",
+  "text": "Dear Families,\nOur class will visit the Science Museum on Friday, January 22, 2027. Buses leave at 8:45 a.m. and return by 2:15 p.m. The cost is $15. Please return the signed form and payment no later than January 13. Students should pack a lunch and wear sneakers.",
+  "finds": [
+   [
+    "task",
+    "Return the signed form and payment",
+    "2027-01-13",
+    ""
+   ],
+   [
+    "item",
+    "Lunch",
+    "Field trip permission",
+    ""
+   ],
+   [
+    "item",
+    "Sneakers",
+    "Field trip permission",
+    ""
+   ],
+   [
+    "event",
+    "Field trip permission",
+    "2027-01-22 08:45",
+    "2027-01-22 14:15"
+   ]
+  ]
+ },
+ {
+  "name": "ocr",
+  "us": false,
+  "subject": "Photo",
+  "text": "OAKFIELD PRIMARY SCHOOL\nDear Parent / Carer\nOn Thursday 21st January we will be\nholding our Science Day. Children should\nwear old clothes and bring an empty plastic\nbottle. Please return the slip below by\nMonday 18th January.\nMany thanks\nMrs J Bell",
+  "finds": [
+   [
+    "item",
+    "Empty plastic bottle",
+    "Photo",
+    ""
+   ],
+   [
+    "task",
+    "Return the slip below",
+    "2027-01-18",
+    ""
+   ],
+   [
+    "event",
+    "Science Day",
+    "2027-01-21 09:00",
+    "2027-01-21 10:00"
+   ]
+  ]
+ },
+ {
+  "name": "hospital",
+  "us": false,
+  "subject": "Outpatient appointment",
+  "text": "Clinic: Fracture Clinic\nDate and time: 08/02/2027 at 9.40am\nLocation: Outpatients B, Level 2\nBring this letter and a list of your medicines.",
+  "finds": [
+   [
+    "item",
+    "List of your medicines",
+    "Outpatient appointment",
+    ""
+   ],
+   [
+    "event",
+    "Outpatient appointment",
+    "2027-02-08 09:40",
+    "2027-02-08 10:40"
+   ]
+  ]
+ },
+ {
+  "name": "broken",
+  "us": false,
+  "subject": "Water",
+  "text": "We are carrying out works on 12 and 13 January between 8am and 5pm. Your water may be off.",
+  "finds": [
+   [
+    "event",
+    "Water",
+    "2027-01-12 08:00",
+    "2027-01-13 17:00"
+   ]
+  ]
+ },
+ {
+  "name": "gym",
+  "us": false,
+  "subject": "Price change",
+  "text": "From 1 February 2027 your membership will go up from £24.99 to £27.99 a month. No action is needed.",
+  "finds": [
+   [
+    "event",
+    "Price change",
+    "2027-02-01 09:00",
+    "2027-02-01 10:00"
+   ]
+  ]
+ },
+ {
+  "name": "jury",
+  "us": false,
+  "subject": "Jury summons",
+  "text": "You have been summoned for jury service starting Monday 8 March 2027 at 9:15am at Leeds Crown Court. You must reply to this summons within 7 days.",
+  "finds": [
+   [
+    "task",
+    "Reply to this summons",
+    "2027-01-02",
+    ""
+   ],
+   [
+    "event",
+    "Jury summons",
+    "2027-03-08 09:15",
+    "2027-03-08 10:15"
+   ]
+  ]
+ },
+ {
+  "name": "mot",
+  "us": false,
+  "subject": "MOT reminder",
+  "text": "The MOT for AB12 CDE expires on 17 January 2027. Book your test at gov.uk.",
+  "finds": [
+   [
+    "task",
+    "The MOT for AB12 CDE expires",
+    "2027-01-17",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "credit",
+  "us": false,
+  "subject": "Your statement",
+  "text": "Statement date 20 December 2026\nBalance £642.18\nMinimum payment £25.00\nPay by 14 January 2027",
+  "finds": [
+   [
+    "bill",
+    "Your statement",
+    "2027-01-14",
+    642.18
+   ]
+  ]
+ },
+ {
+  "name": "concert_past",
+  "us": false,
+  "subject": "Thanks",
+  "text": "Thank you for coming to our concert on 12 December. We raised £820!",
+  "finds": []
+ }
+]

@@ -86,7 +86,7 @@ function drawTour() {
   if (at == null) { tourWas = null; return keyed(box, []); }
   const end = what => act('tour', async () => { S = await api('tour', { what }); look = () => scrollTo(0, 0); toast(what === 'clear' ? 'Cleared. This is your home now.' : 'You can see this again from “Your home”, at the bottom.'); });
   const steps = [
-    ['Give him something to read', 'You’d normally paste a letter or email, or drop a file on the page. Here’s one to practise on.', () => [paper(S.you.letter, false), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => landed(await api('practise', {}))) }, busy === 'give' ? 'Reading' : 'Have him read this'), el('button', { class: 'btn', type: 'button', onclick: () => hand() }, 'Use one of my own'))]],
+    ['Give him something to read', 'You’d normally paste a letter or email, or add a photo of one. Here’s one to practise on.', () => [paper(S.you.letter, false), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => landed(await api('practise', {}))) }, busy === 'give' ? 'Reading' : 'Have him read this'), el('button', { class: 'btn', type: 'button', onclick: () => hand() }, 'Use one of my own'))]],
     ['Look over what he suggests', 'Nothing has happened yet. Untick or edit anything you don’t want, then agree to the rest.', () => ''],
     ['Now take one back', 'That’s all real now, and any of it can be undone. Press Undo beside one of the changes below.', () => ''],
     ['Ask in your own words', 'The box at the top is for anything: reminders, shopping, birthdays, dinners. Try this one, then agree to it.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { $('q').value = S.you.try; $('q').focus(); show(true); toast('Press Return to ask him.'); } }, `“${S.you.try}”`))]];
@@ -103,7 +103,7 @@ function drawIdeas() {
   const runsSoFar = new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size, quiet = tourAt() == null && !S.practice && !$('needs').children.length && runsSoFar < 4;
   const has = k => S.desk[k].length, dinner = S.desk.event.some(e => e.title.startsWith('Dinner:'));
   const all = [
-    ['Read a letter or email', 'He finds the dates, deadlines and bills', 'Give him one', () => hand(), false],
+    ['Read a letter or email', S.readers ? 'Pasted, a PDF, or a photo of the page' : 'He finds the dates, deadlines and bills', 'Give him one', () => hand(), false],
     ['Find your regular payments', 'From a bank statement saved as a CSV file', 'Choose a file', () => $('file').click(), has('bill') > 1],
     ['Plan this week’s dinners', 'With one shopping list', 'Plan them', () => ask({ recipe: 'dinners' }), dinner],
     ['Remember a birthday', 'He’ll remind you in time to find a present', 'Add one', () => say('Gran’s birthday is 3 January'), has('person') > 0],
@@ -113,29 +113,47 @@ function drawIdeas() {
 const say = t => { $('q').value = t; $('q').focus(); $('q').select(); show(true); };
 
 // ---- handing him things
+const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+let handName = '';
+function handShow(head, note, busyNow) {
+  const d = $('hand'); $('handHead').textContent = head; $('handNote').textContent = note; $('handWrong').hidden = true; $('handBusy').hidden = !busyNow; $('handText').hidden = !!busyNow;
+  d.querySelector('.btn.main').hidden = !!busyNow; $('handFile').hidden = !!busyNow; if (!d.open) d.showModal();
+}
 function hand() {
-  const d = $('hand'); $('handText').value = ''; $('handWrong').hidden = true;
-  $('handNote').textContent = S.model ? 'Letters, emails, photos, PDFs, bank statements (CSV) and calendar files.' : 'Letters and emails as text, bank statements (CSV) and calendar files. He can’t read photos or PDFs yet.';
-  d.showModal(); $('handText').focus();
+  handName = ''; $('handText').value = '';
+  handShow('Give him something to read', S.readers || S.sees ? 'A letter or email, a photo of one, a PDF, a bank statement (CSV) or a calendar file.' : 'Letters and emails as text, bank statements (CSV) and calendar files. He can’t read photos or PDFs yet.');
+  $('handText').focus();
+}
+let reading = 0;
+async function check(file, note) {
+  const mine = ++reading; $('handSaid').textContent = `Reading ${file.name || 'your photo'}`; $('handBar').value = 0;
+  handShow('Reading it now', `This happens on your own device. The picture isn’t sent anywhere. ${note || ''}`.trim(), true);
+  try {
+    const r = await Reader.read(file, p => { if (mine === reading) $('handBar').value = p; }); if (mine !== reading) return;
+    if (!r.seen) { $('hand').close(); return giveText(r.text); }
+    $('handText').value = r.text; handShow('Here’s what I read', `${r.sure < 75 ? 'Parts of this were hard to read. ' : ''}Check the dates and amounts against the page, and correct anything I got wrong.`); $('handText').focus({ preventScroll: true }); $('handText').setSelectionRange(0, 0); $('handText').scrollTop = 0;
+  } catch (e) { if (mine !== reading) return; $('handText').value = ''; handShow('Give him something to read', 'You can also paste the words in here.'); $('handWrong').textContent = e.message; $('handWrong').hidden = false; }
 }
 function wireHand() {
   const d = $('hand');
   $('handForm').onsubmit = e => { e.preventDefault(); const t = $('handText').value.trim(); if (!t) { $('handWrong').textContent = 'Paste something in first, or choose a file.'; $('handWrong').hidden = false; return $('handText').focus(); } d.close(); giveText(t); };
   $('handFile').onclick = () => { d.close(); $('file').click(); };
-  $('handShut').onclick = () => d.close();
+  $('handShut').onclick = () => d.close(); d.addEventListener('close', () => { reading++; });
   d.onclick = e => { if (e.target === d) d.close(); };
 }
 
 // ---- your home
-let erasing = false;
+let erasing = false, copyHome = () => {};
 function drawYours() {
   const on = S.home, link = (t, go) => el('li', {}, el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: go }, t));
   $('yours').hidden = !!S.practice;
+  const lasting = S.home && !S.practice && !store.get('kept') && tourAt() == null && new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size >= 3;
+  keyed($('back'), lasting ? [['b', busy, () => el('div', { class: 'back' }, el('div', {}, el('h2', {}, 'Keep a way back in'), el('p', {}, 'Your home opens only from this browser. Save its private link somewhere safe, and you can’t lose it.')), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', onclick: () => copyHome() }, 'Copy the link'), el('button', { class: 'act', type: 'button', onclick: () => { store.set('kept', 'no'); draw(); } }, 'Not now')))]] : []);
   if (S.practice) return;
   keyed($('yourList'), [['tour', busy, () => link('Show me round again', () => act('tour', async () => { S = await api('tour', { what: 'again' }); look = () => scrollTo(0, 0); }))],
     ...(on ? [['pretend', busy, () => link('Look round a pretend home', () => { location.hash = 'pretend'; })],
-      ['device', busy, () => link('Open it on another device', async () => { const url = `${location.origin}/#home=${me}`; try { await navigator.clipboard.writeText(url); toast('Link copied. Anyone who has it can open your home, so send it only to yourself.'); } catch { trouble(`Open this on your other device, and keep it to yourself: ${url}`); } })]] : []),
-    ['save', busy, () => link('Download everything', () => act('save', async () => { const b = new Blob([JSON.stringify(await api('export', {}), null, 2)], { type: 'application/json' }), a = el('a', { href: URL.createObjectURL(b), download: 'marley.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }))],
+      ['device', busy, () => link('Open it on another device', copyHome = async () => { const url = `${location.origin}/#home=${me}`; try { await navigator.clipboard.writeText(url); store.set('kept', '1'); draw(); toast('Link copied. Anyone who has it can open your home, so send it only to yourself.'); } catch { trouble(`Open this on your other device, and keep it to yourself: ${url}`); } })]] : []),
+    ['save', busy, () => link('Download everything', () => act('save', async () => { save(new Blob([JSON.stringify(await api('export', {}), null, 2)], { type: 'application/json' }), 'marley.json'); }))],
     ...(on ? [['erase', [erasing, busy], () => erasing ? el('li', { class: 'erase' }, el('p', {}, 'This deletes everything in your home for good. It can’t be undone.'), el('div', { class: 'go' }, el('button', { class: 'btn small danger', type: 'button', disabled: !!busy, onclick: () => act('erase', async () => { await api('erase', {}); erasing = false; first = null; told.clear(); picks.clear(); open.clear(); look = () => scrollTo(0, 0); }) }, 'Delete everything'), el('button', { class: 'btn small', type: 'button', onclick: () => { erasing = false; draw(); } }, 'Keep it'))) : link('Delete everything and start again', () => { erasing = true; draw(); })]] : [])]);
 }
 

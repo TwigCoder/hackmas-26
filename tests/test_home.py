@@ -1,4 +1,5 @@
 import datetime as dt, json
+from pathlib import Path
 import pytest
 from marley import reader
 from marley.core import Marley
@@ -225,3 +226,33 @@ def test_allergies_rule_out_what_contains_them(bare, food, never):
         w = Rehearsal(bare.apps); home.dinners(w, bare.clock() + dt.timedelta(weeks=week))
         text = " ".join(c["fields"]["title"] for c in w.changes).lower()
         assert not [x for x in never.split() if x in text], text
+
+
+LETTERS = json.loads((Path(__file__).parent / "letters.json").read_text())
+
+@pytest.mark.parametrize("letter", LETTERS, ids=[l["name"] for l in LETTERS])
+def test_letters_as_people_really_write_them(bare, letter):
+    w = Rehearsal(bare.apps); reader.letter(w, letter["subject"], letter["text"], NOW, us=letter["us"])
+    got = [[c["kind"], f["title"], f.get("start") or f.get("due") or f.get("for"), f.get("end") or f.get("amount") or ""] for c in w.changes for f in [c["fields"]]]
+    assert got == letter["finds"]
+
+@pytest.mark.parametrize("text,want", [("Open 2-4pm", "Open 2pm to 4pm"), ("11-1pm", "11am to 1pm"), ("9 - 11:30am", "9am to 11:30am"), ("at 8:45 a.m.", "at 8:45 am"), ("on 12 and 13 January", "on 12 January to 13 January"),
+    ("Flat 2-4 Park Road", "Flat 2-4 Park Road"), ("invi-\ntation", "invitation"), ("10-12 pm", "10am to 12pm")])
+def test_times_are_written_out(text, want): assert reader.tidy(text) == want
+
+def test_a_calendar_file_a_phone_can_use(bare):
+    from marley import ics
+    for g in ("remind me to ring Mum tomorrow at 6pm", "Gran's birthday is 29 February", "dentist on 9 March at 3pm", "gas bill £84.20 due 5 January", "remind me to post the form on 8 January"):
+        bare.commit(bare.propose(g)["id"])
+    desk = {k: bare.apps["desk"].list(k) for k in ("event", "task", "bill", "person")}
+    desk["event"][0].update(place="Bright Smiles, High St; upstairs", notes="Ünïcode " * 30)
+    text, n = ics.calendar(desk, bare.clock())
+    assert n == 5 and text.count("BEGIN:VALARM") == 5 and "RRULE:FREQ=YEARLY" in text and "High St\\; upstairs" in text
+    assert all(len(l.encode()) <= 75 for l in text.split("\r\n"))
+    w = Rehearsal(bare.apps); reader.calendar_file(w, text, bare.clock(), "desk", None)
+    assert "Ring Mum" in {c["fields"]["title"] for c in w.changes}
+
+def test_a_letterhead_is_not_an_event(bare):
+    text = "OAKFIELD PRIMARY SCHOOL\nChurch Lane, Oakfield\n12 December 2026\nDear Parent Carer\nOn Thursday 21st January we will be holding our Science Day, from 9.15am to 3pm.\nPlease return the slip below by Monday 18th January.\nA contribution of £4.50 is payable by 15 January 2027."
+    got = {c["kind"]: c["fields"] for c in bare.give("Pasted", text)["changes"]}
+    assert got["event"]["title"] == "Science Day" and got["event"]["end"] == "2027-01-21 15:00" and got["task"]["due"] == "2027-01-18" and got["bill"]["due"] == "2027-01-15" and got["bill"]["title"] == "Oakfield Primary School"

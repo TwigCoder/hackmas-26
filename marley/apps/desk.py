@@ -6,7 +6,7 @@ from ..world import CLEAN, App, Refused
 
 ALL = {"create": CLEAN, "update": CLEAN, "remove": CLEAN}
 SHAPE = {"task": {"title": "", "done": False, "due": "", "notes": ""},
-         "event": {"title": "", "start": "", "end": "", "with": []},
+         "event": {"title": "", "start": "", "end": "", "place": "", "notes": "", "with": []},
          "note": {"title": "", "text": ""},
          "item": {"title": "", "got": False, "for": ""},
          "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False},

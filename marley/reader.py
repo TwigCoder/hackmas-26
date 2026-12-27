@@ -22,7 +22,7 @@ CLOCK = re.compile(r"\b(\d{1,2})(?:[:.](\d\d))?\s*(am|pm)\b|\b([01]?\d|2[0-3])[:
 MONEY = re.compile(r"([£$€])\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d\d)?")
 LAST = re.compile(r"\b(by|before|due|deadline|no later than|return(?:ed)? .{0,20}by|rsvp|respond|reply|until|closes?|expires?|payable|pay)\b", re.I)
 ASKS = re.compile(r"\b(please|need(?:s)? to|must|remember to|don'?t forget|make sure|required to|kindly)\b", re.I)
-BRING = re.compile(r"\b(?:bring|pack|will need|provide)\b[^.:\n]*?(?::|\b(?:a|an|the|their|your|some)\b)\s*([^.\n]+)", re.I)
+BRING = re.compile(r"\b(?:bring|pack|(?:will|children|you(?:'ll|’ll)?|they|pupils|students) need|provide)\b(?! to\b)[^.:\n]*?(?::|\b(?:a|an|the|their|your|some)\b)\s*([^.\n]+)", re.I)
 JUNK = re.compile(r"unsubscribe|view (?:this email )?in (?:your )?browser|manage (?:your )?preferences", re.I)
 SELL = re.compile(r"\b(\d+% off|sale|offer|deal|discount|shop now|newsletter|don'?t miss|last chance|limited time)\b", re.I)
 
@@ -38,6 +38,8 @@ def date_of(m: re.Match, now: dt.date, us: bool) -> dt.date | None:
             d, mo = (b, a) if (us and a <= 12) or b > 12 else (a, b)
         if y:
             return dt.date(int(y) + (2000 if len(y) == 2 else 0), mo, d)
+        if (d, mo) == (29, 2):  # only some years have one
+            return next(dt.date(n, 2, 29) for n in range(now.year, now.year + 9) if (n % 4 == 0 and n % 100 or n % 400 == 0) and dt.date(n, 2, 29) >= now)
         day = dt.date(now.year, mo, d)
         return day if day >= now - dt.timedelta(days=60) else dt.date(now.year + 1, mo, d)
     except ValueError:
@@ -52,11 +54,64 @@ def clock_of(m: re.Match) -> str:
     return f"{int(m.group(4)):02d}:{m.group(5)}"
 
 
-def sentences(text: str) -> list[str]:
+DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
+WEEKDAY = r"(?:mon|tue(?:s)?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?"
+HELLO = re.compile(r"^\s*(dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom)\b.{0,45}$", re.I)
+SOON = re.compile(rf"\b(?:(?:on|by|before|until|this|next|coming)\s+)*?(?:(this|next|coming)\s+)?({'|'.join(DAYS)})\b(?!\s+(?:to|and|or|mornings?|evenings?)\b|s\b)|\b(tomorrow)\b", re.I)
+WITHIN = re.compile(r"\bwithin\s+(?:the next\s+)?(\d{1,2}|seven|ten|fourteen|a|one|two)\s+(working\s+)?(day|week)s?\b", re.I)
+COUNT = {"a": 1, "one": 1, "two": 2, "seven": 7, "ten": 10, "fourteen": 14}
+ENDS = re.compile(r"\b(ends?|expires?|runs? out|renews?|renewal|lapses?)\b", re.I)
+VAGUE = re.compile(r"^(photo|image|img|scan|picture|screenshot|letter|something|document|untitled|pasted|reminder|information|update|notice|important|newsletter|dates?|.{0,25}\b(?:dates|diary|calendar|newsletter|school|academy|nursery|college|surgery|council|hospital|clinic|ltd|limited|plc|inc|llc|centre|center|church|university|practice|trust)$)", re.I)
+
+
+def tidy(text: str) -> str:
+    """Write times and date ranges the long way, so everything after has one form to read."""
+    text = re.sub(r"(\w)-\n(?=[a-z])", r"\1", text.replace("\r", ""))  # words split across lines
+    text = re.sub(r"\b([ap])\.\s?m\b\.?", r"\1m", text, flags=re.I)
     text = re.sub(r"\b(\d{1,2})\.(\d\d)\s*(am|pm)\b", r"\1:\2\3", text, flags=re.I)
-    flat = re.sub(r"[ \t]+", " ", text)
+    def hours(m):
+        a, b, half = int(m[1]), int(m[3]), m[5].lower()
+        first = half if a <= b or a == 12 else ("am" if half == "pm" else "pm")
+        if half == "pm" and a < 12 <= b: first = "am"
+        return f"{m[1]}{m[2] or ''}{first} to {m[3]}{m[4] or ''}{half}"
+    text = re.sub(r"\b(\d{1,2})(:\d\d)?\s*(?:-|–|—|to|until|till)\s*(\d{1,2})(:\d\d)?\s*(am|pm)\b", hours, text, flags=re.I)
+    return re.sub(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:-|–|—|to|and|&)\s*({WEEKDAY}\s+)?(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({MON})\b", r"\1 \4 to \3 \4", text, flags=re.I)
+
+
+def sentences(text: str) -> list[str]:
+    lines = re.sub(r"[ \t]+", " ", tidy(text)).split("\n")
+    hello = next((n for n, l in enumerate(lines[:25]) if HELLO.match(l)), None)
+    if hello is not None:  # above the greeting is the letterhead, unless it says when something is
+        lines = [l for l in lines[:hello] if DATES.search(l) and CLOCK.search(l)] + lines[hello + 1:]
+    flat = ""
+    for n, line in enumerate(lines):
+        flat += line
+        # A list with a date on each line is several things, not one long sentence.
+        listed = n + 1 < len(lines) and DATES.search(line) and DATES.search(lines[n + 1]) and not re.search(r"\b(by|on|to|from|and|before|until|the|is|of)\s*$", line, re.I)
+        flat += "\n\n" if listed else "\n"
     parts = re.split(r"\n\s*\n|\n(?=\s*[-•*])|(?<=[.!?])\s+(?=[A-Z£$€])", flat)
     return [re.sub(r"\s+", " ", p).strip(" -•*") for p in parts if p.strip()]
+
+
+def soon(m: re.Match, today: dt.date) -> dt.date:
+    if m.group(3):
+        return today + dt.timedelta(days=1)
+    return today + dt.timedelta(days=(DAYS.index(m.group(2).lower()) - today.weekday()) % 7 or 7)
+
+
+def name_of(s: str, start: int, end: int) -> str:
+    """What this date is for, in the letter's own words: "Parents' evening is on Tuesday 19 January"."""
+    if shout := re.match(r"(?:[A-Z][A-Z&'’.-]+\s+){2,}(?=[A-Z][a-z]|[A-Z]\s)", s[:start]):  # a letterhead run into the first line
+        s, start, end = s[shout.end():], start - shout.end(), end - shout.end()
+    after = re.match(r"\s*[:–—-]\s*([A-Za-z][^.;]{2,60})", s[end:])
+    before = re.sub(rf"[\s,(]*\b(?:(?:is|are|will be|be|starts?|starting|held|taking place|takes place|scheduled|booked|due)\s+)?(?:(?:back\s+)?(?:on|for|from|at|by|is|between|the|in)\s+)*(?:{WEEKDAY},?\s*)?$", "", s[:start], flags=re.I)
+    kept = re.search(r"\b(starts?|starting|begins?|ends?|expires?|reopens?|closes?)\b", s[len(before):start], re.I)
+    before = re.sub(r"^(?:and|but|also|so|please note(?: that)?|our|the|your|we(?:'re|’re| are| will| have|'ll|’ll)?(?: be)?|you(?:'re|’re| are| have)?(?: been)?|there(?:'s| is| will be)?|just to let you know)\s+", "", re.split(r"[;:]\s|,\s(?:and|but|so)\s", before)[-1].strip(), flags=re.I)
+    said = after.group(1) if after else (before + (f" {kept.group(1).lower()}" if kept and before else ""))
+    if 3 < len(said) <= 60 and len(said.split()) <= 9 and re.search(r"[a-z]{3}", said, re.I):
+        return short(said, 60)
+    proper = re.findall(r"\b(?:[A-Z][\w'’]+)(?:\s+(?:of|the|and|&)?\s*[A-Z][\w'’]+)+", s[end:]) or re.findall(r"\b(?:[A-Z][\w'’]+)(?:\s+[A-Z][\w'’]+)+", s)
+    return next((x for x in proper if not DATES.search(x) and not re.match(WEEKDAY + r"\b", x, re.I) and len(x) < 50), "")
 
 
 def step(day: dt.date, every: str, of: int) -> dt.date:
@@ -70,7 +125,7 @@ def step(day: dt.date, every: str, of: int) -> dt.date:
 
 
 def short(s: str, n: int = 70) -> str:
-    s = re.sub(r"^(please|kindly|remember to|don'?t forget to|you (?:need|must) (?:to )?)\s+", "", s.strip(), flags=re.I)
+    s = re.sub(r"^(please|kindly|remember to|don'?t forget to|you (?:need to|must|should|will need to))\s+", "", s.strip(), flags=re.I)
     s = re.sub(r"\s+", " ", s).rstrip(".!")
     if len(s) > n:
         s = s[:n].rsplit(" ", 1)[0] + "…"
@@ -98,59 +153,85 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
         world.change("create", f"desk:{kind}", fields, why)
         found[tally] += 1
     lead = re.match(r"\s*" + re.escape(subject) + r"\s*\n", text)
-    for s in sentences(text[lead.end():] if lead and text[lead.end():].strip() else text):
-        dates = [(m, d) for m in DATES.finditer(s) if (d := date_of(m, today, us))]
+    said, events, place = sentences(text[lead.end():] if lead and text[lead.end():].strip() else text), [], ""
+    if spot := re.search(r"^\s*(?:location|venue|where|place|address)\s*:\s*(.{3,80})$", text, re.I | re.M):
+        place = spot.group(1).strip()
+    for at, s in enumerate(said):
+        dates, guess = [(m.start(), m.end(), d) for m in DATES.finditer(s) if (d := date_of(m, today, us))], ""
+        if not dates and (m := WITHIN.search(s)) and (ASKS.search(s) or LAST.search(s)):
+            days = (int(m.group(1)) if m.group(1).isdigit() else COUNT[m.group(1).lower()]) * (7 if m.group(3).lower() == "week" else 1)
+            due = today + dt.timedelta(days=days)
+            add("task", {"title": short(s[:m.start()].strip() or s), "due": due.isoformat(), "notes": f"For: {subject}"}, f"It says: {short(s, 110)}. I counted from today, so check the date on it.", "deadlines")
+            continue
+        if not dates and (m := SOON.search(s)) and (CLOCK.search(s) or LAST.search(s[:m.start() + 12]) or m.group(1) or m.group(3)):
+            dates, guess = [(m.start(), m.end(), soon(m, today))], f" I took “{m.group(0).strip()}” to mean {soon(m, today):%A} {soon(m, today).day} {soon(m, today):%B}."
         cash = MONEY.search(s)
-        for i, (m, d) in enumerate(dates):
-            if d < today or d > today + dt.timedelta(days=550):
-                found["past"] += d < today
+        span = len(dates) == 2 and dates[1][2] > dates[0][2] and re.fullmatch(rf"[\s,]*(?:to|until|till|through|-|–|—|and)\s+(?:{WEEKDAY},?\s*)?", s[dates[0][1]:dates[1][0]], re.I)
+        for i, (a, z, d) in enumerate(dates[:1] if span else dates):
+            # With several dates in one breath, an amount belongs to the date it sits beside.
+            left, right = dates[i - 1][1] if i else 0, dates[i + 1][0] if i + 1 < len(dates) and not span else len(s)
+            cash = MONEY.search(s[left:a]) or MONEY.search(s[z:right])
+            last = dates[1][2] if span else d
+            if last < today or d > today + dt.timedelta(days=550):
+                found["past"] += last < today
                 continue
-            before = s[max(0, m.start() - 45):m.start()]
-            late = LAST.search(before) or (i == 0 and re.match(r"\s*(is the deadline|at the latest)", s[m.end():], re.I))
-            clock = next((clock_of(c) for c in CLOCK.finditer(s) if not DATES.search(c.group(0))), "")
-            if late and cash and re.search(r"\b(due|pay|bill|invoice|balance|amount|total|cost)", s, re.I):
-                key = ("bill", d, cash.group(0))
-                if key not in seen:
-                    seen.add(key)
-                    add("bill", {"title": subject, "amount": float(cash.group(2).replace(",", "") + (cash.group(3) or "")), "currency": cash.group(1), "due": d.isoformat()}, f"It says: {short(s, 120)}", "bills")
+            before = s[max(0, a - 45):z] if guess else s[max(0, a - 45):a]
+            clocks = [c for c in CLOCK.finditer(s) if not DATES.search(c.group(0))]
+            late = LAST.search(before) or (i == 0 and re.match(r"\s*(is the deadline|at the latest)", s[z:], re.I)) or (not clocks and not span and ENDS.search(s[max(0, a - 30):a]))
+            if late and cash and re.search(r"\b(due|pay|payable|bill|invoice|balance|amount|total|cost|charge)", s, re.I) and not re.search(r"\b(ends?|expires?)\s+(?:on\s+)?$", before, re.I) and not re.match(r"\s*(please\s+)?(send|bring|return)\b", s, re.I):
+                if ("bill", d) not in seen:
+                    seen.add(("bill", d))
+                    add("bill", {"title": subject, "amount": float(cash.group(2).replace(",", "") + (cash.group(3) or "")), "currency": cash.group(1), "due": d.isoformat()}, f"It says: {short(s, 120)}{guess}", "bills")
             elif late:
-                key = ("task", d)
-                if key not in seen:
-                    seen.add(key)
-                    lead = re.sub(r"\s*\b(by|before|no later than)\s*(on\s+)?((mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$", "", s[:m.start()].strip(), flags=re.I)
-                    add("task", {"title": short(lead or s), "due": d.isoformat(), "notes": f"For: {subject}"}, f"It says: {short(s, 120)}", "deadlines")
-            elif ("event", d) not in seen and (clock or not cash):
+                if ("task", d) not in seen:
+                    seen.add(("task", d))
+                    todo = re.sub(rf"\s*\b(?:(?:is|are)\s+)?(?:(?:midnight|noon|on|by|before|until|no later than|back)\s*)*(?:{WEEKDAY},?\s*)?$", "", re.split(r"[.!?]\s", s[:a])[-1].strip(), flags=re.I)
+                    todo = re.sub(r"^(?:the )?(?:deadline|last day) (?:to|for)\s+", "", todo, flags=re.I)
+                    add("task", {"title": short(subject if re.match(r"(the following|these|it|this)\b", todo, re.I) or len(todo) < 3 else todo), "due": d.isoformat(), "notes": f"For: {subject}"}, f"It says: {short(s, 120)}{guess}", "deadlines")
+            elif ("event", d) not in seen and (clocks or not cash or re.search(r"\b(go(?:es)? up|increas|chang|rise|new price)", s, re.I)):
                 seen.add(("event", d))
-                if (subject.lower(), d.isoformat()) in known:
-                    found["already"] += 1
-                    continue
-                times = [clock_of(c) for c in CLOCK.finditer(s)]
+                times = [t for t in (clock_of(c) for c in clocks) if t]
+                follow = said[at + 1] if at + 1 < len(said) else ""
+                if not times and follow and not DATES.search(follow):  # "The trip is on Friday. Buses leave at 8:45."
+                    times = [clock_of(c) for c in CLOCK.finditer(follow)]
                 start = times[0] if times else "09:00"
-                end = times[1] if len(times) > 1 and times[1] > start else f"{min(int(start[:2]) + 1, 23):02d}:{start[3:]}"
-                world.change("create", f"{calendar}:event", {"title": subject, "start": f"{d} {start}", "end": f"{d} {end}"},
-                             f"It says: {short(s, 120)}" + ("" if times else " No time is given, so I guessed 9 o'clock."))
-                found["dates"] += 1
+                end = times[1] if len(times) > 1 and (times[1] > start or span) else f"{min(int(start[:2]) + 1, 23):02d}:{start[3:]}"
+                if span and not times: end = "17:00"
+                events.append(({"title": subject, "start": f"{d} {start}", "end": f"{last} {end}"}, name_of(s, a, z),
+                               f"It says: {short(s, 120)}{guess}" + ("" if times else " No time is given, so I guessed 9 o'clock.")))
         b = BRING.search(s)
         if b and not re.search(r"\b(back|together|forward)\b", b.group(1)):
             for thing in re.split(r",|\band\b|&", b.group(1)):
-                thing = re.sub(r"^(a|an|the|some|their|your)\s+", "", thing.strip(), flags=re.I)
-                thing = re.split(r"\b(?:on|for|with them|to school|by|before)\b", thing)[0].strip()
+                thing = re.sub(r"^(?:(?:a|an|the|some|their|your|wear)\s+)+", "", thing.strip(), flags=re.I)
+                thing = re.split(r"\b(?:on|for|with them|to school|by|before|every|each|this letter)\b", thing)[0].strip()
                 if 2 < len(thing) < 40 and ("item", thing.lower()) not in seen:
                     seen.add(("item", thing.lower()))
                     add("item", {"title": thing[:1].upper() + thing[1:], "for": subject}, f"It says: {short(s, 120)}", "things to get")
-        elif ASKS.search(s) and not dates and not re.search(r"\bif you\b|\bif (?:this|that|there)\b", s, re.I) and re.search(r"\b(sign|call|ring|confirm|complete|fill in|contact|renew|send|return|register|book)\b", s, re.I):
+        elif ASKS.search(s) and not dates and not WITHIN.search(s) and not re.search(r"\bif you\b|\bif (?:this|that|there)\b", s, re.I) and re.search(r"\b(sign|call|ring|confirm|complete|fill in|contact|renew|send|return|register|book)\b", s, re.I):
             if ("ask", s) not in seen:
                 seen.add(("ask", s))
                 add("task", {"title": short(s), "notes": f"For: {subject}"}, "It asks you to", "requests")
+    several = len(events) > 1
+    for fields, own, why in events:
+        # One date is what the letter is about. With several, each needs a name of its own.
+        if own and (several or VAGUE.match(subject)): fields["title"] = own
+        if place and not several: fields["place"] = place
+        if (fields["title"].lower(), fields["start"][:10]) in known:
+            found["already"] += 1
+            continue
+        world.change("create", f"{calendar}:event", fields, why)
+        found["dates"] += 1
     return dict(found)
 
 
 def tell(found: dict, subject: str) -> str:
     one = {"bills": "bill", "deadlines": "deadline", "dates": "date", "things to get": "thing to get", "requests": "request"}
     parts = [f"{n} {k if n != 1 else one[k]}" for k, n in found.items() if n and k in one]
+    if found.get("already") and not parts:
+        return "You already have everything in this."
     said = f"I found {', '.join(parts[:-1]) + ' and ' if len(parts) > 1 else ''}{parts[-1]}." if parts else "I couldn't find a date, a bill or a request in this."
     if found.get("past"): said += " I skipped dates that have passed."
-    if found.get("already"): said += " Some of it is already in your calendar."
+    if found.get("already"): said += " Some of it you already have."
     return said + (" Check them against the original." if parts else "")
 
 

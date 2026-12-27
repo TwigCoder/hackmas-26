@@ -216,6 +216,7 @@ class Marley:
             subject, body = m["subject"] or subject, re.sub(r"<(style|script).*?</\1>|<[^>]+>", " ", part.get_content(), flags=re.S | re.I) if part else text
         elif not subject or subject == "Pasted":
             first = text.strip().splitlines()[0].strip()
+            first = " ".join(w.capitalize() for w in first.split()) if first.isupper() else first
             subject = first if len(first) < 80 and len(text.strip().splitlines()) > 1 and not first.lower().startswith(("dear", "hi", "hello")) else "Something you pasted"
         if self.model:
             return self._study(subject, body, [])
@@ -505,7 +506,7 @@ class Marley:
         return {"apps": [{"name": a.name, "title": a.title, "kinds": a.kinds, "local": a.local} for a in self.apps.values()],
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
                         "letter": welcome.sample(now, self.us), "try": welcome.TRY, "food": welcome.FOOD},
-                "practice": bool(self.practice), "model": self.model.name if self.model else None,
+                "practice": bool(self.practice), "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],

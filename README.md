@@ -32,14 +32,17 @@ Every visitor gets a separate home, kept between visits and opened only by a lon
 | A calendar file (.ics) | Its events | Nothing |
 | A few words | Reminders, shopping, appointments, birthdays, notes | Nothing |
 | "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
-| A photo or PDF | The same as a letter | Gemini or Anthropic |
+| A photo or PDF of a letter | The same as a letter, after you've checked the words | Nothing |
+| "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
 | Anything else in your own words | A plan to look over | Gemini or Anthropic |
 | Your Gmail and Google Calendar | Goes through the morning post, files adverts, adds events | Google Workspace |
 | A forwarded email, from any phone | Reads it like a letter | AgentMail |
 
 Each suggestion quotes the words it came from, so you can check it. Without a model he reads by rules, which suit clearly written letters and will miss some things in untidy ones.
 
-Marley never pays a bill or moves money. Reminders appear on the page, with a notification if it's open; he doesn't text or ring.
+Photos and scans are read in your own browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/). The picture isn't sent anywhere; Marley gets only the words. `scripts/readers.py` fetches both once, pinned and checked, and it reads English.
+
+Marley never pays a bill or moves money. He can notify you while his page is open. For reminders at any other time, add his dates to your phone's calendar.
 
 He can also work with GitHub, Linear, Discord, files and shell commands. Those stay out of sight unless you connect them.
 

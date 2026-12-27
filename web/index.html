@@ -33,11 +33,12 @@
     <p class="say" id="say" role="status" hidden></p>
     <section id="tour" aria-label="Getting started"></section>
     <section id="needs" aria-label="Needs you"></section>
+    <section id="back" aria-label="Your private link"></section>
     <section id="ideas" aria-label="Things to try"></section>
     <section id="done"><div class="title"><h2>What Marley has done</h2><p id="doneNote"></p></div><div id="chain"></div></section>
   </main>
   <aside>
-    <section id="day"><h2>Coming up</h2><ul class="list" id="coming"></ul></section>
+    <section id="day"><h2>Coming up</h2><ul class="list" id="coming"></ul><button class="act keep" id="toPhone" type="button" hidden>Put these in my phone’s calendar</button></section>
     <section id="shop"><h2>Shopping</h2><ul class="list" id="items"></ul></section>
     <section id="money"><h2>Bills</h2><ul class="list" id="bills"></ul></section>
     <section id="trust"><h2>What he may do alone</h2><p class="lead">He asks until you say otherwise. Undo something he did alone and he goes back to asking.</p><div id="trustRows"></div></section>
@@ -53,10 +54,12 @@
 <dialog id="hand" aria-labelledby="handHead"><form id="handForm">
   <h2 id="handHead">Give him something to read</h2><p id="handNote"></p>
   <textarea id="handText" aria-label="Paste a letter or email" placeholder="Paste a letter or email here"></textarea>
+  <div class="reading" id="handBusy" hidden><span id="handSaid" role="status"></span><progress id="handBar" max="1" value="0" aria-label="Reading"></progress></div>
   <p class="say" id="handWrong" role="alert" hidden></p>
   <div class="go"><button class="btn main">Read this</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
 </form></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="read.js"></script>
 <script src="start.js"></script>
 <script src="app.js"></script>
 </body>

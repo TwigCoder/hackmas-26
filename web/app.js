@@ -283,6 +283,7 @@ function drawDay() {
   for (const r of S.routines) rows.push({ k: r.id, when: r.next ? r.next.replace('T', ' ') : '9998', sig: r, make: () => el('li', {}, el('span', {}, r.name, el('small', {}, r.trouble ? el('span', { class: 'flag' }, r.trouble) : r.next ? `Marley, ${inText(r.next)} at ${r.next.slice(11, 16)}` : `Marley, when there’s a new ${r.when.new.kind}`)), el('button', { class: 'act', type: 'button', 'aria-label': `Remove ${r.name}`, onclick: () => act('routine', () => api('routines/drop', { id: r.id })) }, 'Remove')) });
   rows.sort((a, b) => a.when < b.when ? -1 : 1);
   if ('Notification' in window && Notification.permission === 'default' && S.desk.task.some(x => !x.done && /^At \d/.test(x.notes || ''))) rows.unshift({ k: 'bell', when: '', sig: 1, make: () => el('li', {}, el('span', {}, 'Want a nudge at the right time?', el('small', {}, 'Works while this page is open')), el('button', { class: 'act', type: 'button', onclick: async () => { await Notification.requestPermission(); draw(); } }, 'Turn on')) });
+  $('toPhone').hidden = !rows.some(r => r.when < '9998' && r.when !== '' && !S.routines.some(x => x.id === r.k)) || S.practice;
   keyed($('coming'), rows.length ? rows.slice(0, 9).map(r => [r.k, [r.sig, t], r.make]) : [['none', 0, () => el('li', { class: 'none' }, 'Nothing yet. Try “remind me to…” at the top.')]]);
 }
 function drawShop() {
@@ -381,12 +382,16 @@ async function shrink(file) {
   } catch { return [await read(file), file.type]; }
 }
 const landed = p => { if (p.status === 'empty') return trouble(p.said || 'There was nothing for you to do in that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); } bring(p.id); };
-function giveFiles(files) {
-  act('give', async () => { for (const f of [...files].slice(0, 6)) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
+async function giveFiles(files) {
+  const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
+  if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Paste the words in instead, and I’ll read those.');
+  if (look) return check(look, list.length > 1 ? 'I’ll take these one at a time.' : '');
+  act('give', async () => { for (const f of list) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
 }
-const giveText = text => act('give', async () => landed(await api('give', { name: 'Pasted', text })));
+const giveText = (text, name) => act('give', async () => landed(await api('give', { name: name || 'Pasted', text })));
 $('give').onclick = () => hand();
 wireHand();
+$('toPhone').onclick = () => act('phone', async () => { const r = await api('calendar', {}); if (!r.count) return toast('There’s nothing coming up to add.'); save(new Blob([r.text], { type: 'text/calendar' }), 'marley.ics'); toast(`${cap(words(r.count, 'thing'))} saved as a calendar file. Open it on your phone or computer to add ${r.count === 1 ? 'it' : 'them'}, with reminders.`); });
 $('file').onchange = () => { if ($('file').files.length) giveFiles($('file').files); $('file').value = ''; };
 let depth = 0;
 const carries = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
