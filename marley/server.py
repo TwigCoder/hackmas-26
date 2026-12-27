@@ -343,9 +343,13 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/solve":
         return 200, solve.ask(m, str(b.get("question", ""))[:900], [f for f in b.get("files") or [] if isinstance(f, dict)])
     if path == "/api/plan":
-        a = {str(k)[:20]: str(v)[:300] for k, v in (b.get("answers") or {}).items()}; m.seen_world = (0, None); goal = str(b.get("goal", ""))[:600]
+        a = {str(k)[:100]: str(v)[:300] for k, v in (b.get("answers") or {}).items()}; m.seen_world = (0, None); goal = str(b.get("goal", ""))[:600]
         if b.get("instead"): m.start_over()
         if b.get("what") == "meals": return 200, meals.answered(m, goal, {**a, "meal": str(b.get("meal", "dinner")), "from": b.get("from") or 0}, bool(b.get("remember")))
+        if b.get("what") in ("scheme", "meet"):
+            a = {k: v for k, v in a.items() if v}; full = goal + "\n\nDetails:\n" + "\n".join(f"- {k}: {v}" for k, v in a.items())
+            if b["what"] == "scheme" and b.get("remember"): m.journal.set("prefs/plans", dict(list({**(m.journal.get("prefs/plans") or {}), **a}.items())[-24:]))
+            return 200, m.propose(goal=full, straight=True) if b["what"] == "scheme" else meet.answered(m, goal, a)
         return 200, m.revise(". ".join(f"{k} {v}" for k, v in a.items() if v))
     if path == "/api/revise": m.seen_world = (0, None); return 200, m.revise(str(b.get("say", "")))
     if path == "/api/plan/undo": m.seen_world = (0, None); m.start_over(); return 200, {}

@@ -9,11 +9,22 @@ from .ai import Away
 from .home import HAS
 from .world import Refused, Rehearsal
 
-WANTS = re.compile(r"(?i)\b(?:plan|make|suggest|sort(?: out)?|do|decide|help (?:me )?(?:with|plan)|need|give me)\b[^.?!]{0,40}?\b(?P<meal>breakfast|lunch|dinner|supper|meal|food)(?:e?s)?\b(?! (?:with|at|for) (?:(?-i:[A-Z])|my (?:friend|boss|mom|dad)))")
+WANTS = re.compile(r"(?i)\b(?:(?=meal[- ]?prep)|plan|make|suggest|sort(?: out)?|do|decide|help (?:me )?(?:with|plan)|need|give me)\b[^.?!]{0,40}?\b(?P<meal>breakfast|lunch|dinner|supper|meal|food)(?:e?s)?\b(?! (?:with|at|for) (?:(?-i:[A-Z])|my (?:friend|boss|mom|dad)))")
 SPAN = re.compile(r"(?i)\b(?:week|weekly|(?P<n>\d|two|three|four|five|six|seven) days?|weekdays?|weekend|today|tonight|tomorrow|meal[- ]?prep|each day|every day)\b")
 COOK = r"chinese|italian|indian|mexican|thai|japanese|korean|vietnamese|greek|mediterranean|french|spanish|american|middle eastern|turkish|lebanese|ethiopian|caribbean|southern|vegan|vegetarian|keto|high[- ]protein|healthy|cheap|quick"
 AT = {"breakfast": ("08:00", "08:30"), "lunch": ("12:30", "13:00"), "dinner": ("18:30", "19:15")}
 MORE = {"pork": "bacon ham sausage char siu", "beef": "steak mince", "meat": "chicken beef pork lamb turkey bacon ham sausage duck fish shrimp prawn", "nut": "peanut cashew almond walnut satay", "peanut": "satay", "shellfish": "shrimp prawn crab oyster", "spicy": "chili chilli sichuan mapo", "vegetarian": "chicken beef pork lamb turkey bacon ham sausage duck fish shrimp prawn tuna salmon oyster", "vegan": "chicken beef pork lamb turkey bacon ham sausage duck fish shrimp prawn tuna salmon oyster egg cheese milk butter yogurt honey"}
+
+
+def added(amounts: list[str]) -> list[str]:
+    """1 lb and 1 lb is 2 lb. Different measures stay apart."""
+    out: dict[str, float] = {}; odd = []
+    for a in amounts:
+        x = re.fullmatch(r"(\d+/\d+|\d+(?:\.\d+)?)\s*(.*)", a.strip()); v = x and (int(x[1].split("/")[0]) / (int(x[1].split("/")[1]) or 1) if "/" in x[1] else float(x[1]))
+        if not x: odd.append(a); continue
+        unit = re.sub(r"^(lb|cup|bag|pack|bottle|bulb|head|clove|can|jar|box|bunch|carton|block|package|tablespoon|teaspoon|slice|piece)(?:e?s)$", r"\1", x[2].strip().lower()); out[unit] = out.get(unit, 0) + v
+    many = lambda v, u: u + ("es" if u.endswith(("ch", "x")) else "s") if v > 1 and u in "cup bag pack bottle bulb head clove can jar box bunch carton block package tablespoon teaspoon slice piece".split() else u
+    return [f"{v:.2f}".rstrip("0").rstrip(".") + (f" {many(v, u)}" if u else "") for u, v in out.items()] + list(dict.fromkeys(odd))
 
 
 def wants(typed: str) -> dict | None:
@@ -26,6 +37,7 @@ def wants(typed: str) -> dict | None:
     if re.search("tomorrow", w): out["from"] = 1
     if x := re.search(rf"(?i)\b(?:{COOK})\b(?:(?:,| and| or)? (?:{COOK})\b)*", typed): out["like"] = x[0][:1].upper() + x[0][1:]
     if x := re.search(r"(?i)\bfor (\d{1,2}|two|three|four|five|six|just me|me)\b(?! days)", typed): out["people"] = {"two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "just me": "1", "me": "1"}.get(x[1].lower(), x[1])
+    if re.search(r"(?i)meal[- ]?prep|cook once|batch", typed): out["mins"] = "batch"; out["meal"] = "lunch" if out["meal"] == "dinner" and "dinner" not in typed.lower() else out["meal"]
     if x := re.search(r"[£$€]\s?(\d+)", typed): out["spend"] = x[0].replace(" ", "")
     return out
 
@@ -67,7 +79,9 @@ def plan(m, a: dict, typed: str = "") -> dict:
     busy = say.expand(desk.list("event"), when[0], when[-1]); lo, hi = AT[meal]
     out = [e for e in busy if not e.get("allday") and e["start"][11:] < hi and e["end"][11:] > lo and e["start"][:10] == e["end"][:10]]
     note = {str(d): ", ".join(f"{e['title']} {say.times(e)}" for e in busy if e["start"][:10] == str(d) and not e.get("allday")) for d in when}
-    got = m.brain.meals(meal, [(str(d), f"{d:%A}", note[str(d)]) for d in when], a, know.lines(m, f"{meal} food {a.get('like', '')}"), [i["title"] for i in desk.list("item") if not i["got"]])
+    ask = lambda: m.brain.meals(meal, [(str(d), f"{d:%A}", note[str(d)]) for d in when], a, know.lines(m, f"{meal} food {a.get('like', '')}"), [i["title"] for i in desk.list("item") if not i["got"]])
+    got = ask()
+    if got.get("meals") and not any(isinstance(x, dict) and x.get("buy") for x in got["meals"]): got = ask()  # it forgot the shopping
     bad, seen, dropped = _bad(str(a.get("avoid") or "")), set(), []
     world = Rehearsal(m.apps, typed); buy, first = {}, {}
     for x in got.get("meals") or []:
@@ -85,7 +99,7 @@ def plan(m, a: dict, typed: str = "") -> dict:
     have = {re.split(r",|\(", i["title"])[0].strip().lower() for i in desk.list("item") if not i["got"]}
     for k, (name, amounts, dishes) in buy.items():
         if k in have: continue
-        n = [x for x in amounts if x]; much = n[0] if len(set(n)) == 1 and len(n) == 1 else " + ".join(n[:4])
+        n = [x for x in amounts if x]; much = n[0] if len(set(n)) == 1 and len(n) == 1 else " + ".join(added(n)[:4])
         world.change("create", "desk:item", {"title": f"{name[:1].upper() + name[1:]}" + (f", {much}" if much else ""), "for": dishes[0] if len(set(dishes)) == 1 else f"{len(set(dishes))} {meal}s"}, "", [first[k]])
     left = [d for d in when if str(d) not in seen]; s = "$" if m.us else "£"; cost = got.get("cost") if isinstance(got.get("cost"), (int, float)) else 0; cap = re.sub(r"\D", "", str(a.get("spend") or ""))
     word = "no one two three four five six seven".split()[len(seen)]
@@ -98,10 +112,10 @@ def plan(m, a: dict, typed: str = "") -> dict:
     return m.settle(world, typed or f"Plan {meal}", said, {"form": {**form(m, typed, {**a, "meal": meal})}, "unsure": unsure, "ai": True})
 
 
-def start(m, typed: str, had: dict) -> dict:
+def start(m, typed: str, had: dict, straight: bool = False) -> dict:
     """Straight to a plan when the answers are known. Otherwise the questions, ready filled in."""
     prefs = m.journal.get(f"prefs/{had['meal']}")
-    if prefs or re.search(r"(?i)\bjust (?:plan|pick|do) (?:it|something)\b|\bsurprise me\b", typed):
+    if prefs or straight or re.search(r"(?i)\bjust (?:plan|pick|do) (?:it|something)\b|\bsurprise me\b", typed):
         try:
             f = form(m, typed, had); p = plan(m, {**{x["id"]: x["value"] for x in f["fields"]}, "meal": had["meal"], "from": had.get("from", 0)}, typed)
             return {**p, "assumed": _assumed(p["form"])} if p.get("form") else p

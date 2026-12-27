@@ -65,7 +65,7 @@ def add(m, who: str, said: str, source: str = "you") -> dict | None:
     if any(r["said"].lower() == said.lower() for r in mine): return None
     if len(mine) > 60: return None
     for r, s in zip(mine, similar(said, [r["said"] for r in mine])):
-        if s > .72: m.mind.forget("fact", r["id"])
+        if s > .72 and (source == "you" or r.get("source") != "you"): m.mind.forget("fact", r["id"])
     row = m.mind.remember("fact", f"{who}: {said}", said=said, who=mine[0]["who"] if mine else who, source=source)
     return {"id": row["id"], "who": row["who"], "said": said}
 

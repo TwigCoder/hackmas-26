@@ -144,6 +144,7 @@ def likely(m, q: str, n: int = 4) -> list[str]:
 
 
 def answer(m, q: str, new: list[str]) -> dict:
+    if near := outside.nearby(m, q): return near
     got = look(m, q, list(dict.fromkeys([*new, *likely(m, q)]))[:8]) if new or CLAIM.search(q) else None
     if got: return {"question": q, "answers": [], "related": [], "how": "ai", "papers": len(papers.listed(m)), "solved": got}
     out = papers.ask(m, q)

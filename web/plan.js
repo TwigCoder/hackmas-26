@@ -14,7 +14,7 @@ function askForm(f, goal, had, done) {
     return el('div', { class: 'q' }, el('p', { id: id(x.id) }, x.label), el('div', { class: 'optrow' }, box, more), own); };
   const text = x => { const i = el('input', { type: 'text', id: id(x.id), placeholder: x.hint || '', maxlength: '120' }); i.value = picked[x.id]; i.oninput = () => { picked[x.id] = i.value.trim(); }; return el('div', { class: 'q' }, el('label', { for: id(x.id) }, x.label), i); };
   return el('form', { class: 'qform', onsubmit: e => { e.preventDefault(); done(picked, keep.checked); } }, f.fields.map(x => x.kind === 'text' ? text(x) : one(x)), f.remembers ? el('label', { class: 'keep' }, keep, ' Remember this for next time') : '',
-    el('div', { class: 'go' }, el('button', { class: 'btn main', disabled: !!busy }, busy === 'plan' ? 'Planning' : f.what === 'meals' ? 'Plan it' : 'Update it'), el('button', { class: 'act', type: 'button', onclick: () => { asking_ = null; draw(); } }, 'Cancel')));
+    el('div', { class: 'go' }, el('button', { class: 'btn main', disabled: !!busy }, busy === 'plan' ? 'Planning' : ['meals', 'scheme', 'meet'].includes(f.what) ? 'Plan it' : 'Update it'), el('button', { class: 'act', type: 'button', onclick: () => { asking_ = null; draw(); } }, 'Cancel')));
 }
 const answerForm = (f, goal, instead) => (a, remember) => act('plan', async () => {
   const labels = f.what === 'meals' ? a : Object.fromEntries(f.fields.filter(x => a[x.id]).map(x => [x.label, a[x.id]])), r = await api('plan', { what: f.what, meal: f.meal, from: f.from, goal, answers: labels, remember, instead });
@@ -69,6 +69,8 @@ function meetCard(x) {
     el('div', { class: 'q reply' }, el('p', {}, 'A reply to send'), msg, el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(msg.value); toast('Copied. Paste it into your chat.'); } catch { msg.select(); } } }, 'Copy it'), navigator.share ? el('button', { class: 'btn', type: 'button', onclick: () => navigator.share({ text: msg.value }).catch(() => {}) }, 'Send it') : ''))),
     el('div', { class: 'feet' }, el('button', { class: 'btn small', type: 'button', disabled: !!busy, onclick: () => meetDo(x.id, { do: 'agreed' }, 'It’s on.') }, 'They said yes'), el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => meetDo(x.id, { do: 'drop' }, 'Taken off your calendar.') }, 'Not happening')));
 }
+const nearbyCard = f => [el('blockquote', {}, `${f.nearby[0].name} looks best.`), el('ul', { class: 'prows' }, f.nearby.map(p => el('li', {}, el('div', {}, el('b', {}, p.name), el('small', {}, [p.cuisine, `${p.miles} miles away`, ...p.why, ...p.unsure].filter(Boolean).join(', '))), el('a', { href: p.site ? (/^https?:/.test(p.site) ? p.site : `https://${p.site}`) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.street || f.town}`)}`, target: '_blank', rel: 'noopener noreferrer' }, p.site ? 'Website' : 'Map'), el('span', {})))),
+  el('p', { class: 'outside' }, 'Looked up on ', el('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, 'OpenStreetMap'), '. It doesn’t give prices or reviews.')];
 const outsideCard = o => [el('p', { class: 'outside' }, 'Not from your papers. I looked this up.'), el('blockquote', {}, o.said), el('p', {}, 'From ', el('a', { href: o.url, target: '_blank', rel: 'noopener noreferrer' }, `“${o.title}” on ${o.from}`), `. I searched for “${o.searched}”.`)];
 
 // ---- receipts

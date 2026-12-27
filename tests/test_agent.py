@@ -9,7 +9,7 @@ class Brain:
     name = "Test"
     def __init__(self, **k): self.k, self.seen = k, []
     def ask(self, system, text, schema):
-        p = set(schema["properties"]); self.seen.append((p, text)); key = "meals" if "meals" in p else "invite" if "invite" in p else "scheme" if "events" in p else "adjust" if p == {"reply", "facts", "steps"} else "request" if "intent" in p else "receipt" if "shop" in p else "subject" if "general" in p else "outside" if "page" in p else "needs" if "needs" in p else "letter" if "entries" in p else "answer"
+        p = set(schema["properties"]); self.seen.append((p, text)); key = "questions" if "questions" in p else "meals" if "meals" in p else "invite" if "invite" in p else "scheme" if "events" in p else "adjust" if p == {"reply", "facts", "steps"} else "request" if "intent" in p else "receipt" if "shop" in p else "subject" if "general" in p else "outside" if "page" in p else "needs" if "needs" in p else "letter" if "entries" in p else "answer"
         return self.k.get(key) or {"meals": [], "invite": False, "who": [], "what": "", "events": [], "intent": "chat", "reply": "", "question": "", "steps": [], "general": False, "needs": [], "entries": [], "known": False, "about": "", "gist": "", "warning": "", "answer": "", "lines": []}
 @pytest.fixture
 def m(tmp_path): m = Marley(tmp_path / "s", connected={}); m.clock = lambda *a: NOW; m.journal.set("lang", "en-US"); m.journal.set("name", "Pat"); m.journal.set("zone", "America/New_York"); return m
@@ -28,7 +28,7 @@ def test_lunch_asks_first_then_does_it(m):
     on(m, meals=MEALS); p = m.propose("Plan this week's lunch. I prefer Chinese cuisine."); v = {f["id"]: f["value"] for f in p["form"]["fields"]}
     assert p["status"] == "form" and p["form"]["meal"] == "lunch" and v["like"] == "Chinese" and p["learned"] and not m.apps["desk"].list("event")
     p = meals.answered(m, p["goal"], {**v, "avoid": "peanuts", "meal": "lunch"}, True); ev = m.apps["desk"].list("event"); assert p["status"] == "done" and p["plan"] and p["said"] == "Four Chinese lunches, for 1." and sorted(e["title"] for e in ev)[0] == "Lunch: Beef noodles"
-    assert not any("peanut" in e["title"].lower() for e in ev) and "peanut" in " ".join(m.plan_state()["unsure"]) and sorted(i["title"] for i in m.apps["desk"].list("item"))[-1] == "Tofu, 1 lb" and "Rice, 1 cup + 1 cup + 1 cup + 1 cup" in [i["title"] for i in m.apps["desk"].list("item")]
+    assert not any("peanut" in e["title"].lower() for e in ev) and "peanut" in " ".join(m.plan_state()["unsure"]) and sorted(i["title"] for i in m.apps["desk"].list("item"))[-1] == "Tofu, 1 lb" and "Rice, 4 cups" in [i["title"] for i in m.apps["desk"].list("item")]
     m.start_over(); assert not m.apps["desk"].list("event") and not m.apps["desk"].list("item") and not m.mind.all("regret")
     p = m.propose("plan lunches for the week"); assert p["status"] == "done" and p["assumed"].startswith("Same as last time") and "no peanuts" in p["assumed"]  # it doesn't ask twice
 def test_changing_it_in_words(m):
@@ -44,6 +44,34 @@ def test_a_plan_with_the_thinking_done(m):
     on(m, scheme={"reply": "Four sessions.", "events": [{"title": "Study: supply and demand", "date": "2027-01-04", "time": "", "minutes": 90, "notes": "Curves."}], "tasks": [{"title": "Make a study schedule", "date": "2027-01-02", "notes": ""}, {"title": "Print the past paper", "date": "2027-01-03", "notes": ""}], "items": [], "unsure": ["I took it as evenings."], "form": [{"label": "How many sessions?", "options": ["2", "4"]}, {"label": "x", "options": []}], "facts": []})
     p = m.propose("help me get ready for my econ final on jan 14"); e = next(e for e in m.apps["desk"].list("event") if "Study" in e["title"]); assert p["status"] == "done" and p["said"] == "Four sessions." and e["start"] == "2027-01-04 19:00" and [t["title"] for t in m.apps["desk"].list("task")] == ["Print the past paper"]
     s = m.plan_state(); assert s["unsure"] == ["I took it as evenings."] and [f["label"] for f in s["form"]["fields"]] == ["How many sessions?"]
+ASKS = {"questions": [{"ask": "How long each day?", "options": ["1 hour", "2 hours"], "best": "2 hours"}, {"ask": "x", "options": ["one"], "best": ""}]}
+PARTY = {"reply": "Done.", "events": [{"title": "Priya’s party", "date": "2027-01-23", "time": "18:00", "minutes": 180, "notes": ""}], "tasks": [], "items": [], "unsure": [], "form": [], "facts": []}
+def test_every_plan_asks_first(m):
+    from marley import server
+    b = on(m, questions=ASKS, scheme=PARTY); p = m.propose("plan a birthday party for Priya on jan 23"); assert p["status"] == "form" and p["form"]["what"] == "scheme" and [(f["label"], f["value"]) for f in p["form"]["fields"]] == [("How long each day?", "2 hours")] and not m.apps["desk"].list("event")
+    code, r = server.answer(m, None, "POST", "/api/plan", {"what": "scheme", "goal": p["goal"], "answers": {"How long each day?": "1 hour"}, "remember": True}); assert code == 200 and r["status"] == "done" and m.apps["desk"].list("event") and "1 hour" in b.seen[-1][1] and m.journal.get("prefs/plans") == {"How long each day?": "1 hour"}
+    m.start_over(); m.propose("plan a birthday party for Sam on jan 30"); assert "How long each day? 1 hour" in b.seen[-1][1]
+def test_amounts_add_up(): assert meals.added(["1 lb", "1 lb"]) == ["2 lb"] and meals.added(["1 pack", "1 pack", "1/2 cup"]) == ["2 packs", "0.5 cup"] and meals.added(["a pinch", "a pinch"]) == ["a pinch"]
+def test_cleaning_up_the_list(m):
+    assert m.propose("clean up my to do list")["said"] == "Nothing to clean up. 0 to-dos left."
+    for t, d in (("Call the bank", "2026-12-20"), ("Buy a card", ""), ("Buy a card", ""), ("Book a haircut", "2026-12-30")): m.do("create", "desk:task", {"title": t, "due": d})
+    p = m.propose("clean up my to do list"); assert p["status"] == "done" and p["said"] == "I took off 1 that was there twice and moved Call the bank to today. 3 to-dos left." and {t["due"] for t in m.apps["desk"].list("task")} == {"2026-12-27", "", "2026-12-30"}
+def test_a_week_covers_the_to_dos(m):
+    m.do("create", "desk:task", {"title": "Finish CS lab", "due": "2026-12-30"}); on(m, scheme={**PARTY, "events": []}); m.propose("just plan my week"); e = m.apps["desk"].list("event"); assert [x["title"] for x in e] == ["Finish CS lab"] and e[0]["start"][:10] <= "2026-12-30"
+@pytest.mark.parametrize("said,day", [("a 5k by march", "2027-03-01"), ("ece midterm jan 20 and cs final jan 22", "2027-01-22"), ("train for 6 weeks", "2027-02-07"), ("a party", None)])
+def test_the_last_day_named(said, day): from marley import ai; assert ai.until(said, NOW.date()) == (dt.date.fromisoformat(day) if day else None)
+@pytest.mark.parametrize("said,got", [("plan dinner with priya this week", "plan dinner with Priya this week"), ("plan dinner with chicken this week", "plan dinner with chicken this week"), ("plan lunch with priya and sam friday", "plan lunch with Priya and Sam friday"), ("find a time for coffee with my mom", "find a time for coffee with my mom")])
+def test_names_without_capitals(m, said, got): assert meet.named(m, said) == got
+def test_answers_dont_turn_it_into_dinner(m): on(m, scheme=PARTY, meals=MEALS); assert m.propose("plan a trip to chicago this weekend\n\nDetails:\n- Plan dinners for the week?: Yes", straight=True)["said"] == "Done."
+def test_long_plans_reach_the_end(m):
+    b = on(m); day = lambda n: str(dt.date(2026, 12, 28) + dt.timedelta(days=n)); n = [0]
+    def ask(system, text, schema): n[0] += 1; a = 14 * (n[0] - 1); return {**PARTY, "until": "2027-02-07", "events": [{"title": "Run", "date": day(a + k), "time": "08:00", "minutes": 30, "notes": f"Run {a + k}"} for k in (1, 3, 6, 9, 13)]}
+    b.ask = ask; m.propose("just plan my training for a 5k"); ev = m.apps["desk"].list("event"); assert n[0] == 3 and len(ev) == 15 and max(e["start"] for e in ev) >= "2027-02-01" or print(sorted(e["start"] for e in ev))
+def test_shopping_isnt_also_a_to_do(m): on(m, scheme={**PARTY, "tasks": [{"title": "Buy groceries", "date": "2027-01-22", "notes": ""}], "items": [{"title": "Rice, 1 bag", "for": ""}]}); m.propose("just plan the party"); assert not m.apps["desk"].list("task") and m.apps["desk"].list("item")
+def test_no_questions_when_told(m): on(m, questions=ASKS, scheme=PARTY); assert m.propose("just plan a birthday party for Priya on jan 23")["status"] == "done"
+def test_two_spends_in_one_go(m): m.propose("i spent 30 on gas and 12 on lunch"); p = m.proposals()[0]; assert [(c["fields"]["title"], c["fields"]["amount"]) for c in p["changes"]] == [("Gas", 30.0), ("Lunch", 12.0)]
+def test_texting_someone_is_a_to_do(m): on(m, request={"intent": "do", "reply": "", "question": "", "steps": [{"step": "add", "kind": "person", "title": "Priya", "name": "Priya", "birthday": "12-28", "date": "2026-12-28"}]}); m.propose("text priya happy birthday tomorrow"); c = m.proposals()[0]["changes"][0]; assert c["kind"] == "task" and c["fields"]["title"] == "Text priya happy birthday" and c["fields"]["due"] == "2026-12-28"
+def test_somewhere_to_eat_near_me(town): f = solve.answer(town, "find a cheap place to eat near me", []); assert f["nearby"] and f["how"] == "outside" and f["town"] == "Champaign"
 def test_show_me_first_still_waits(m): m.journal.set("first", False); on(m, meals=MEALS); assert m.propose("just plan it: lunches for the week")["status"] == "waiting" and not m.apps["desk"].list("event")
 
 TOWN = {"name": "Champaign", "area": "Illinois", "lat": 40.11, "lon": -88.24}
@@ -60,7 +88,10 @@ def test_a_friend_wants_to_eat_out(town):
     y = meet.change(m, x["id"], start=x["times"][1]["start"], place="Curry House"); e = m.apps["desk"].read(x["ref"]); assert e["start"] == "2026-12-30 18:30" and e["place"] == "Curry House" and "Wednesday" in y["reply"] and len([e for e in m.apps["desk"].list("event") if "Priya" in e["title"]]) == 1
     meet.change(m, x["id"], do="agreed"); assert m.apps["desk"].read(x["ref"])["notes"] == "" and not meet.state(m)
 def test_what_is_not_known_is_said(m): on(m, invite=INVITE); m.give("Pasted", "Sam: wanna grab dinner?"); x = meet.state(m)[0]; assert not x["places"] and any("town" in u for u in x["unsure"]) and any("I don’t know what Priya likes" in u for u in x["unsure"])
-def test_asking_for_it_yourself(town): p = town.propose("plan dinner with Priya next week"); x = meet.state(town)[0]; assert p["status"] == "meet" and x["who"] == ["Priya"] and x["start"][:10] == "2026-12-28"
+def test_asking_for_it_yourself(town):
+    p = town.propose("plan dinner with Priya next week"); assert p["status"] == "form" and p["form"]["what"] == "meet" and not meet.state(town)
+    assert "when" not in [f["id"] for f in p["form"]["fields"]]  # they said when
+    p = meet.answered(town, p["goal"], {"What kind of food?": "Anything"}); x = meet.state(town)[0]; assert p["status"] == "meet" and x["who"] == ["Priya"] and x["start"][:10] == "2026-12-28"
 def test_an_official_event_is_not_an_invitation(m): on(m, invite={"invite": False, "who": [], "what": ""}); m.give("Pasted", "Join us for the career fair on January 20!"); assert not meet.state(m)
 def test_dropping_it(town): town.propose("find a time for coffee with Sam this week"); x = meet.state(town)[0]; meet.change(town, x["id"], do="drop"); assert not town.apps["desk"].list("event")
 
@@ -105,3 +136,16 @@ def test_an_invitation_by_email(m, town):
     from tests.test_mailbox import Post
     m.mail = Post(); mailbox.open_box(m); mailbox.put(m, to="pat@home.example"); on(m, invite=INVITE); m.mail.get("Priya <priya@x.example>", "food?", "hey lets eat out this week!"); mailbox.check(m, 0)
     x = meet.state(m)[0]; s = m.mail.sent[-1]; assert "Priya wants to meet up" in s["subject"] and x["reply"] in s["text"] and "OpenStreetMap" in s["text"] and s["to"] == ["pat@home.example"]
+
+def test_one_big_request_doesnt_change_the_others():
+    from marley import ai
+    seen = []
+    def http(method, path, body, timeout=0):
+        seen.append("responseJsonSchema" in body["generationConfig"])
+        if len(seen) < 3: raise ai.Unreachable("answered 400: The specified schema produces a constraint that has too many states", 400)
+        return {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+    g = ai.Gemini(http); g.ask("s", "t", ai.O({"a": ai.T()})); g.ask("s", "t", ai.O({"a": ai.T()})); assert seen == [True, True, False, True] and g.form == 0
+
+def test_a_plan_never_says_its_booked(m):
+    on(m, scheme={**PARTY, "reply": "I have picked a lovely restaurant and reserved it.", "events": [{**PARTY["events"][0], "notes": "A table for 10 has been requested. Bring the cake."}], "unsure": ["I chose an Italian place.", "I took it as 10 guests."]})
+    p = m.propose("just plan mom's birthday"); assert p["said"] == "Here’s the plan." and m.apps["desk"].list("event")[0]["notes"] == "Bring the cake." and m.plan_state()["unsure"] == ["I took it as 10 guests."]

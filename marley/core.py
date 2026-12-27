@@ -170,7 +170,7 @@ class Marley:
         if not (p.get("ai") or p.get("recipe")) or len(p["changes"]) > 60 or any(c["app"] != "desk" for c in p["changes"]) or sum(c["op"] == "remove" for c in p["changes"]) > 3: return p
         clear = [c["n"] for c in p["changes"] if not any(not f.get("soft") for f in c["flags"])]
         if not clear: return p
-        big = bool(p.get("form") or p.get("recipe") or len(p["changes"]) > 3)
+        big = bool(p.get("ideas") or p.get("form") or p.get("recipe") or len(p["changes"]) > 3)
         d = {**self.commit(p["id"], clear, p["seal"], by="you" if len(clear) == len(p["changes"]) else "marley"), **{k: p[k] for k in ("learned", "assumed") if p.get(k)}}
         if big:
             if p["said"].startswith("Here’s"): d["said"] = p["said"] = p.get("reply") or "It’s all in place."
@@ -214,7 +214,7 @@ class Marley:
             self.journal.drop("plan")
 
     def _propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
-                check: str = "", folder: str = "", origin: str = "you", work=None, hold: bool = False) -> dict:
+                check: str = "", folder: str = "", origin: str = "you", work=None, hold: bool = False, straight: bool = False) -> dict:
         goal = goal.strip()
         if origin == "you": goal = alert.LATER.sub("Remind me ", goal)  # "message me at 5 to call mom"
         typed, goal = goal, goal[:1].upper() + goal[1:]
@@ -232,9 +232,18 @@ class Marley:
             goal = goal or commands[0]
             extra = {"shell": [{"command": c, **shell(world, c, folder)} for c in commands]}
         else:
+            if origin == "you" and not recipe and (did := plain.cleaned(typed, world, self.clock().date())):
+                if not world.changes: return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": did}
+                return self.settle(world, goal, did, {"plain": True, "guess": True, "ai": True}, origin, hold)
+            if origin == "you" and not recipe and re.match(r"(?i)(?:text|message|call|ring|wish) (?!me\b)\w+\b.{3,80}\b(?:today|tonight|tomorrow|on \w+day)[.!]?$", typed.strip()): typed = goal = f"remind me to {typed[:1].lower()}{typed[1:]}"
+            if origin == "you" and not recipe and not straight and len(typed) < 400: typed = meet.named(self, typed)
             if origin == "you" and not recipe and not self.made_up and (told := alert.wants(self, typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": told}
-            if origin == "you" and not recipe and (x := meet.asked(self, typed) or (len(typed) < 1500 and re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*(?::|said|says|texted|wants|asked)", typed) and meet.consider(self, typed))): return {"id": "", "status": "meet", "goal": typed, "changes": [], "said": x["name"], "meet": x["id"]}
-            if origin == "you" and not recipe and self.brain.on and not self.trial and (had := meals.wants(typed)): return meals.start(self, typed, had)
+            if origin == "you" and not recipe and (x := meet.asked(self, typed, straight) or (len(typed) < 1500 and re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*(?::|said|says|texted|wants|asked)", typed) and meet.consider(self, typed))): return x if x.get("status") == "form" else {"id": "", "status": "meet", "goal": typed, "changes": [], "said": x["name"], "meet": x["id"]}
+            if origin == "you" and not recipe and self.brain.on and not self.trial and "Details:" not in typed and (had := meals.wants(typed)): return meals.start(self, typed, had, straight)
+            if origin == "you" and not recipe and self.brain.on and not self.trial and not straight and "Details:" not in typed and PLANS.search(typed) and not re.search(r"(?i)\bjust (?:plan|do|pick)\b|\bsurprise me\b|\bno questions\b", typed):
+                try: asks = self.brain.questions(typed)
+                except ai.Away: asks = []
+                if asks: return {"id": "", "status": "form", "goal": typed, "changes": [], "said": "", "form": {"what": "scheme", "title": "Before I plan this", "remembers": True, "fields": asks}}
             if origin == "you" and not recipe and (each := say.split(typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": each}
             # With a model connected, only the simplest requests skip it.
             simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
@@ -253,7 +262,7 @@ class Marley:
             if hint:
                 clear = not hint.get("question") and not hint.get("ideas") and len(world.changes) <= 8 and all(c["op"] != "remove" for c in world.changes)
                 said = say.told(world.changes, self.us) if clear else "" if hint.get("question") else "Here’s a plan. Untick anything you don’t need." if hint.get("ideas") else "Here’s what I understood. Have a look before I change anything."
-                extra = {"plain": True, "guess": not clear, "ai": True, "reply": hint.get("reply", ""), "unsure": hint.get("unsure") or [], **({"form": hint["form"]} if hint.get("form") else {}), **({"question": hint["question"]} if hint.get("question") else {})}
+                extra = {"plain": True, "guess": not clear, "ai": True, "reply": hint.get("reply", ""), "unsure": hint.get("unsure") or [], "ideas": bool(hint.get("ideas")), **({"form": hint["form"]} if hint.get("form") else {}), **({"question": hint["question"]} if hint.get("question") else {})}
             elif said:
                 extra = {"plain": True, **({"guess": True} if away else {})}
             elif r:
@@ -284,7 +293,7 @@ class Marley:
         if not extra.get("plain"): world.changes[:] = lessons.flag(self, world.changes, alone=origin != "you")
         for c in world.changes:
             c["trust"] = trust.key(c)
-        p = {"id": new_id("p-"), "goal": goal, "at": time.time(), "origin": origin, "said": said, "changes": world.changes, "past": {}, "results": [],
+        p = {"id": new_id("p-"), "goal": goal.split("\n\nDetails:\n")[0], "at": time.time(), "origin": origin, "said": said, "changes": world.changes, "past": {}, "results": [],
              "read": len(world.reads), "status": "question" if extra.get("question") else "waiting" if world.changes else "empty", **extra}
         # Your own clear request, on your own lists: asking you to approve it again would be busywork.
         p["sure"] = bool(extra.get("plain") and not extra.get("guess") and origin == "you" and p["status"] == "waiting" and len(p["changes"]) <= 8
@@ -296,7 +305,7 @@ class Marley:
 
     def _think(self, world, typed: str) -> dict | None:
         """What the model makes of a messy request. None when it can't help, so the rules can."""
-        if PLANS.search(typed):
+        if PLANS.search(typed.split("Details:")[0]):
             try: got = self.brain.scheme(world, typed)
             except ai.Away: got = None
             if got and got["made"]: return {**got, "ideas": True}

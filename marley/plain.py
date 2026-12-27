@@ -133,6 +133,10 @@ def pick(world: Rehearsal, kinds: list[str], said: str, calendar: str = "desk", 
 def spent(g: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
     """"spent $40 on groceries yesterday", "lunch was $12", "bought shoes for $80"."""
     m = re.match(r"(?:i(?:'ve)? |we(?:'ve)? )?(?:just )?(spent|paid|bought|got)\b\s*(.+)$", g, re.I) or re.match(r"()((?!.*\b(?:due|bill|a month|per|every|owe|pay|by)\b)[a-z' ]{2,40}(?:\s+(?:was|cost|came to))\s+[£$€]?\s?\d.*)$", g, re.I)
+    each = re.findall(r"([£$€]?\s?\d[\d,]*(?:\.\d\d?)?)\s+(on|for)\s+(.+?)(?=(?:,|,?\s+and)\s+[£$€]?\s?\d[\d,.]*\s+(?:on|for)\b|$)", m[2], re.I) if m and m[1].lower() == "spent" else []
+    if len(each) > 1:  # "30 on gas and 12 on lunch" is two things
+        day = (re.search(r"\b(?:yesterday|last night)\b", g, re.I) or [""])[0]; out = [spent(f"spent {a} {w} {x} {day if day and day not in x else ''}".strip(), world, now, us) for a, w, x in each]
+        return " ".join(o for o in out if o) or None
     cash = m and re.search(r"([£$€])\s?(\d[\d,]*(?:\.\d\d?)?)|\b(\d[\d,]*(?:\.\d\d?)?)\b(?=\s+(?:on|for|at)\b|$)", m.group(2))
     if not cash or re.search(PER, g, re.I): return None
     rest, day = (m.group(2)[:cash.start()] + " " + m.group(2)[cash.end():]), now.date()
@@ -325,6 +329,26 @@ def event(world: Rehearsal, calendar: str, what: str, day: str, clock: str, us: 
     world.change("create", f"{calendar}:event", {"title": cap(what), "start": f"{day} {at}", "end": f"{last or day} {end}", **more}, why)
     said = f"{cap(what)}, {say.how_often(every) + ' from ' if every else ''}{say.day(day, us)}{f' to {say.day(last, us)}' if last else f' from {say.clock(clock)} to {say.clock(end)}' if until and clock else f' at {say.clock(clock)}' if clock else ''}{f', until {say.day(stop, us)}' if stop else ''}."
     return said + (f" It overlaps with {busy[0]['title']}." if busy else " You're free then." if clock and not last and not every and why == "You asked for it" else "")
+
+
+TIDY = re.compile(r"(?i)^(?:please |can you |help me )*(?:clean(?: ?up)?|tidy(?: ?up)?|clear ?up|sort(?: ?out)?|declutter)\s+(?:up\s+)?(?:my|the|our)\s+(?:(shopping|grocery)\s+)?(?:(to[- ]?do)s?\s*)?(?:lists?)?\s*[.!]*$")
+
+
+def cleaned(typed: str, world: Rehearsal, today: dt.date) -> str | None:
+    """Finished things off the list, one of each, and nothing left sitting on a day that's gone."""
+    m = TIDY.match(typed.strip())
+    if not m or not (m[1] or m[2] or re.search(r"(?i)\blists?\b", typed)): return None
+    kind = "item" if m[1] else "task"; rows = world.list("desk", kind); flag = "got" if kind == "item" else "done"; seen, off, twice, late = set(), 0, 0, []
+    for r in rows:
+        key = (" ".join(r["title"].lower().split()), r.get("due", ""))
+        if r.get(flag): world.change("remove", r["ref"], {}, "You’ve finished with it"); off += 1
+        elif key in seen: world.change("remove", r["ref"], {}, "It’s on there twice"); twice += 1
+        else:
+            seen.add(key)
+            if r.get("due") and r["due"] < today.isoformat() and not r.get("every"): world.change("update", r["ref"], {"due": today.isoformat()}, "Its day has passed"); late.append(r["title"])
+    left = len(rows) - off - twice; name = "thing to buy" if kind == "item" else "to-do"; count = f"{left} {name if left == 1 else 'things to buy' if kind == 'item' else 'to-dos'} left."
+    did = [f"took off {off} you’ve {'got' if kind == 'item' else 'finished'}" if off else "", f"took off {twice} that {'was' if twice == 1 else 'were'} there twice" if twice else "", f"moved {late[0] if len(late) == 1 else f'{len(late)} late ones'} to today" if late else ""]; did = [d for d in did if d]
+    return f"I {' and '.join([', '.join(did[:-1]), did[-1]] if len(did) > 1 else did)}. {count}" if did else f"Nothing to clean up. {count}"
 
 
 def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: bool = False) -> str | None:

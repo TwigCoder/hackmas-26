@@ -28,7 +28,7 @@ class Away(RuntimeError):
 
 def T(what: str = "", **k) -> dict: return {"type": "string", **({"description": what} if what else {}), **k}
 def O(props: dict, need: list[str] | None = None) -> dict: return {"type": "object", "properties": props, "required": need if need is not None else list(props)}
-def L(of: dict, n: int = 20) -> dict: return {"type": "array", "items": of, "maxItems": n}
+def L(of: dict, n: int = 20) -> dict: return {"type": "array", "items": of, **({"maxItems": n} if n <= 14 else {})}  # long limits make a schema too big to accept
 
 
 WHEN = {"date": T("YYYY-MM-DD, or empty"), "time": T("24-hour HH:MM, or empty if none is given"), "end_date": T("YYYY-MM-DD, only if it lasts more than a day"), "end_time": T("24-hour HH:MM, or empty"),
@@ -50,20 +50,23 @@ class Gemini:
              lambda s: {"responseMimeType": "application/json"})
 
     def ask(self, system: str, text: str, schema: dict) -> dict:
-        now, trouble, wait = time.time(), "", 25 if len(text) > 200 else 12  # a full letter is worth waiting for
+        deep = "until" in schema.get("properties", {})  # a whole plan is worth more thought and a longer wait
+        now, trouble, wait = time.time(), "", 40 if deep else 25 if len(text) > 200 else 12
         with self.lock:
             self.used = [t for t in self.used if t > now - 86400]
             if len(self.used) >= EVERYONE: raise Away("The day's allowance is used up")
             self.used.append(now)
         # The quick ones first. If everything is busy, one more try at the first before giving up.
+        form = self.form
         for model in [*MODELS, MODELS[0]]:
             if self.rest.get(model, 0) > time.time() or time.time() - now > wait: continue
             while True:
                 body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": text}]}],
-                        "generationConfig": {"maxOutputTokens": 8192, **self.FORMS[self.form](schema)}}
-                if self.form == 2: body["systemInstruction"]["parts"][0]["text"] += "\n\nReply with JSON that fits this schema:\n" + json.dumps(schema)
+                        "generationConfig": {"maxOutputTokens": 8192, **self.FORMS[form](schema)}}
+                if deep and form == 0: body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "medium"}
+                if form == 2: body["systemInstruction"]["parts"][0]["text"] += "\n\nReply with JSON that fits this schema:\n" + json.dumps(schema)
                 try:
-                    out = self.http("POST", f"/v1beta/models/{model}:generateContent", body, timeout=12)
+                    out = self.http("POST", f"/v1beta/models/{model}:generateContent", body, timeout=20 if deep else 12)
                     best = (out.get("candidates") or [{}])[0]
                     said = "".join(p.get("text", "") for p in (best.get("content") or {}).get("parts", []) if not p.get("thought"))
                     got = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", said.strip()))
@@ -71,8 +74,9 @@ class Gemini:
                     return got
                 except Unreachable as e:
                     trouble = str(e)[:200]
-                    if e.status == 400 and self.form < 2 and not re.search(r"api key|location|billing", trouble, re.I):
-                        self.form += 1
+                    if e.status == 400 and form < 2 and not re.search(r"api key|location|billing", trouble, re.I):
+                        form += 1
+                        if not re.search(r"too many states|too complex|too large", trouble, re.I): self.form = max(self.form, form)  # one big request says nothing about the rest
                         continue
                     if e.status in (401, 403): raise Away("Its key was turned down")
                     # A daily limit is worth leaving alone for an hour; a busy moment only for one.
@@ -148,8 +152,17 @@ def numbers(s: str) -> set[str]:
     return out
 
 
+# Nothing has been booked, sent or ordered by planning it, whatever the model says.
+DONE = re.compile(r"(?i)\b(?:(?:has|have|is|are|was|were)\s+(?:already\s+)?(?:been\s+)?(?:booked|reserved|requested|ordered|sent|invited|confirmed|paid|purchased|contacted)|I(?:'ve|’ve| have)?\s+(?:already\s+)?(?:booked|reserved|requested|ordered|sent|invited|confirmed|paid|bought|contacted|called|picked|chosen?|chose|found)\b)")
+
+
+def _honest(s: str, else_: str = "") -> str:
+    """Without the sentences that claim something was done out in the world."""
+    return " ".join(x for x in re.split(r"(?<=[.!?])[ ]+", s) if not DONE.search(x)).strip() or else_
+
+
 # Steps that only hand the thinking back.
-LAZY = re.compile(r"(?i)(?:choose|decide|pick|research|brainstorm|figure out|come up with|think (?:of|about)|consider|look (?:into|for ideas)|find (?:a |some )?(?:recipes?|ideas?)|(?:make|create|write|draw up|prepare|start) (?:a |the |your )?(?:\w+ )?(?:list|plan|menu|schedule|timetable|budget)\b|plan (?:the |a |your |out )?(?:\w+ )?(?:menu|dinner|lunch|meals?|food|activities|schedule|games|party)\b|gather (?:all |your )?|set (?:a |the |your )?budget|check what (?:food|you have))")
+LAZY = re.compile(r"(?i)(?:choose|decide|select|pick(?! up)|research|brainstorm|figure out|come up with|think (?:of|about)|consider|look (?:into|for ideas)|find (?:a |some )?(?:recipes?|ideas?)|(?:make|create|write|draw up|prepare|start) (?:a |the |your )?(?:\w+ )?(?:list|plan|menu|schedule|timetable|budget)\b|plan (?:the |a |your |out )?(?:\w+ )?(?:menu|dinner|lunch|meals?|food|activities|schedule|games|party)\b|gather (?:all |your )?|set (?:a |the |your )?budget|check what (?:food|you have)|check (?:\w+ ){0,3}weather)")
 
 
 def _onlist(world, title: str) -> bool:
@@ -200,7 +213,21 @@ def meant(day: dt.date, today: dt.date, quote: str, text: str) -> dt.date:
 def week(now: dt.datetime) -> str:
     """Models are poor at working out which date Thursday is. So they are told."""
     d = now.date()
-    return f"It is {now:%A %Y-%m-%d, %H:%M}. The next two weeks: " + ", ".join(f"{d + dt.timedelta(days=n):%a %Y-%m-%d}" for n in range(14)) + "." + (" Next week starts tomorrow." if d.weekday() == 6 else "")
+    return f"It is {now:%A %Y-%m-%d, %H:%M}. The next two weeks: " + ", ".join(f"{d + dt.timedelta(days=n):%a %Y-%m-%d}" for n in range(14)) + "." + (" Next week starts tomorrow." if d.weekday() == 6 else "") + (lambda s: f" This weekend is {s} and {s + dt.timedelta(days=1)}, starting the evening of {s - dt.timedelta(days=1)}.")(d + dt.timedelta(days=(5 - d.weekday()) % 7))
+
+
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+
+
+def until(text: str, today: dt.date) -> dt.date | None:
+    """The last day somebody named: "midterm jan 20 and final jan 22", "a 5k by march"."""
+    out = []
+    for x in re.finditer(r"(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:[a-z]*)\b\.?(?:\s+(\d{1,2})(?:st|nd|rd|th)?\b)?", text):
+        n = MONTHS.index(x[1].lower()) + 1
+        try: day = dt.date(today.year, n, int(x[2] or 1)); out.append(day if day >= today else day.replace(year=today.year + 1))
+        except ValueError: continue
+    if x := re.search(r"(?i)\b(?:for|in|over|next)\s+(?:the next\s+)?(\d{1,2})\s*[- ]?weeks?\b", text): out.append(today + dt.timedelta(weeks=min(int(x[1]), 26)))
+    return max(out, default=None)
 
 
 VOICE = ("You help an ordinary household run its life. Use short, plain, warm words that anyone would say out loud. No jargon, no exclamation marks, no dashes in sentences, never mention being a model. ")
@@ -466,37 +493,79 @@ class Brain:
         n = got.get("page"); said = _clean(got.get("answer"), 400)
         return {"said": said, "page": n - 1} if got.get("known") is True and isinstance(n, int) and 0 < n <= len(rows) and said and grounded(said, q, rows[n - 1]["text"], rows[n - 1]["title"]) else None
 
+    def questions(self, said: str) -> list[dict]:
+        """What a good assistant would ask before starting. Each has likely answers, with the best guess chosen."""
+        m = self.m; soon = say.expand(m.apps["desk"].list("event"), m.clock().date(), m.clock().date() + dt.timedelta(days=21))
+        got = self.ask(
+            f"{week(m.clock())} Someone has asked you to plan something. Before you start, ask the few things whose answers would change the plan most. {SAFE}\n"
+            "- 3 to 5 short questions, the most important first, in everyday words. Think of how many people, the budget, when, how much time they have, where, what they already have or know, how hard to push, and what to avoid.\n"
+            "- options: 2 to 5 short likely answers each, specific to this. best: the one of them you'd guess, using what's known.\n"
+            "- Never ask what they've already said, what's already known, what an earlier answer settles, or what's on their calendar.",
+            f"They asked: {said[:1500]}\n<<<\nWhat's known:\n{know.lines(m, said) or 'nothing'}\nWhat they answered for earlier plans:\n{chr(10).join(f'{k} {v}' for k, v in (m.journal.get('prefs/plans') or {}).items()) or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} {e['title']}" for e in soon[:20]) or "nothing") + "\n>>>",
+            O({"questions": L(O({"ask": T(), "options": L(T(), 5), "best": T()}), 5)}))
+        out = []
+        for n, q in enumerate(got.get("questions") or []):
+            if not isinstance(q, dict) or not (label := _clean(q.get("ask"), 100)): continue
+            up = lambda x: (c := _clean(x, 48))[:1].upper() + c[1:]; label = label.rstrip(" ?.:") + "?"
+            o = list(dict.fromkeys(up(x) for x in q.get("options") or [] if _clean(x, 48)))[:5]; best = up(q.get("best"))
+            if len(o) > 1: out.append({"id": f"q{n}", "label": label, "kind": "one", "options": o, "value": best if best in o else o[0]})
+        return out[:5]
+
     def scheme(self, world: Rehearsal, said: str) -> dict:
         """A whole plan, with the thinking already done."""
-        m, now = self.m, self.m.clock(); soon = say.expand(world.list("desk", "event"), now.date(), now.date() + dt.timedelta(days=35)); known = know.lines(m, said)
-        got = self.ask(
+        m, now = self.m, self.m.clock(); soon = say.expand(world.list("desk", "event"), now.date(), now.date() + dt.timedelta(days=35)); known = know.lines(m, said); asked = said.split("Details:")[0]; whole = re.search(r"(?i)\b(?:plan|organi[sz]e|sort|arrange|map|help me with)\s+(?:out\s+)?(?:my|the|this|next|our|today|tomorrow)\b\s*(?:\w+\s+)?(?:day|week|weekend|month|schedule)?\s*(?:out)?\s*[.!?]*\s*$|\bto[- ]?dos?\b|\bchores\b|\berrands\b", asked)
+        rules_ = (
             f"{week(now)} Someone has asked you to plan something. Do the planning yourself and hand over a finished plan, the way a very good assistant would. {SAFE}\n"
             "- Never give them a step that is your job: no making a list, a menu or a schedule, no choosing, deciding, researching, brainstorming or gathering. Do it, and put the result in notes. If a party needs food, notes hold the actual menu and items hold the actual shopping. If an exam needs study, each session is an event with what to cover in it, in order. If guests must be told, the notes hold the message, ready to send.\n"
             "- events: the day itself, with a sensible time, and any sessions or appointments. For a session where the time doesn't matter, leave time empty and give minutes, and a free time will be found.\n"
+            "- For something that goes on for weeks, like training or studying, give every session until the day, up to 30, each with exactly what to do in it, building up. Cover every subject or exam they named, several times each. Never stop after the first few.\n"
+            + ("- Take every to-do they already have and give it a time of its own as an event on or before its due day, with room to rest, before adding anything of your own. Cover every day of it.\n" if whole else "") +
+            "- For packing, put the whole packing list in the notes of one task called Pack for the trip. items are only for things they'd have to buy.\n"
+            "- Don't add anything that's already on their calendar or lists.\n"
             "- tasks: only things a person has to do with their own hands, like ordering the cake or sending the message, each on a sensible day before. Not more than 6.\n"
             "- items: exact things to buy with amounts for the number of people, like 'Vegetarian pizzas, 4 large'. Never 'party food' or 'snacks'.\n"
-            "- Use what's known about them and the people involved, and keep clear of what's on their calendar. Never put a price on anything they didn't.\n"
+            "- Use what's known about them and the people involved, and keep clear of what's on their calendar. Never put a price on anything they didn't. Never say anything is booked, sent or ordered: planning doesn't do that. Never state a forecast.\n"
             "- unsure: up to 3 short things you took for granted, like 'I took it as 10 guests.' form: up to 4 short questions whose answers would really change this, each with 2 to 5 likely answers. Not things already known.\n"
             "- facts: anything they said that will still be true next month about someone, with who it's about (You for them).\n"
             "- reply: one short sentence on what the plan is, without saying please check.",
-            f"They asked: {said[:2000]}\n<<<\nWhat's known:\n{known or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} to {e['end'][11:]} {e['title']}" for e in soon[:40]) or "nothing") + "\n>>>",
-            O({"reply": T(), "events": L(O({"title": T(), "date": T("YYYY-MM-DD"), "time": T("24-hour HH:MM, or empty"), "minutes": {"type": "integer"}, "place": T(), "notes": T()}, ["title", "date", "time", "minutes", "notes"]), 14), "tasks": L(O({"title": T(), "date": T("YYYY-MM-DD"), "notes": T()}), 8), "items": L(O({"title": T(), "for": T()}), 30),
-               "unsure": L(T(), 3), "form": L(O({"label": T(), "options": L(T(), 5)}), 4), "facts": L(O({"who": T(), "fact": T()}), 5)}))
-        m.heard = facts(got, said); today, why, n = now.date(), f"You said: {_clean(said, 90)}", 0
-        note = lambda x: re.sub(r"[ \t]+", " ", str(x.get("notes") or "")).strip()[:1200]
-        for x in (got.get("events") or [])[:14]:
-            if not isinstance(x, dict) or not (day := _date(x.get("date"))) or day < today or not (title := _clean(x.get("title"), 90)) or LAZY.match(title): continue
+            f"They asked: {said[:2000]}\n<<<\nWhat's known:\n{known or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} to {e['end'][11:]} {e['title']}" for e in soon[:40]) or "nothing") + ("\nTo do and to pay:\n" if whole else "\nAlready on their lists, not part of this plan:\n") + ("\n".join(f"{x['title']}{', due ' + x['due'] if x['due'] else ''}" for k in ("task", "bill") for x in world.list("desk", k) if not x.get("done") and not x.get("paid"))[:2500] or "nothing") + "\n>>>",
+            O({"reply": T(), "events": L(O({"title": T(), "date": T("YYYY-MM-DD"), "time": T("24-hour HH:MM, or empty"), "minutes": {"type": "integer"}, "place": T(), "notes": T()}, ["title", "date", "time", "minutes", "notes"]), 30), "tasks": L(O({"title": T(), "date": T("YYYY-MM-DD"), "notes": T()}), 8), "items": L(O({"title": T(), "for": T()}), 30),
+               "unsure": L(T(), 3), "form": L(O({"label": T(), "options": L(T(), 5)}), 4), "until": T("the last day this plan has to reach, YYYY-MM-DD"), "facts": L(O({"who": T(), "fact": T()}), 5)}))
+        ends = until(asked, now.date()); far = (ends - now.date()).days if ends and re.search(r"(?i)\b(?:study|exam|midterm|final|test|train|run|marathon|\d+k|learn|practi[cs]e|resolution|revise|habit|get (?:fit|better|in shape))\b", asked) else 0
+        if 9 < far < 200: rules_ = (rules_[0], rules_[1] + f"\nThis goes on until {ends}, {far} days from now. Give at least {min(30, far // 7 * 3)} events, spread over all of it, the last within 3 days of {ends}. Every session is an event, not a task.", rules_[2])
+        got = self.ask(*rules_)
+        for _ in range(3):  # weeks of training or study come back a piece at a time
+            ev = [x for x in got.get("events") or [] if isinstance(x, dict) and _date(x.get("date"))]; ends = ends or _date(got.get("until")); last = max((_date(x["date"]) for x in ev), default=None)
+            if len(ev) < (2 if far else 4) or not ends or ends > now.date() + dt.timedelta(days=200) or (ends - last).days < 6 or len(ev) > 44: break
+            try: more = self.ask(rules_[0], rules_[1] + f"\nThe plan so far, which is right but stops on {last}:\n" + "\n".join(f"{x['date']} {x.get('time')} {_clean(x.get('title'), 80)}: {_clean(x.get('notes'), 100)}" for x in ev[-9:]) + f"\nCarry on from the day after {last} until {ends}, at the same pace, building up. events only, with everything else empty.", rules_[2])
+            except Away: break
+            new = [x for x in more.get("events") or [] if isinstance(x, dict) and (d := _date(x.get("date"))) and last < d <= ends]
+            if not new: break
+            got["events"] = ev + new
+        m.heard = facts(got, said); today, why, n = now.date(), f"You said: {_clean(asked, 90)}", 0
+        note = lambda x: _honest(re.sub(r"[ \t]+", " ", str(x.get("notes") or "")).strip()[:1200])
+        owed = {t["title"].lower() for k in ("task", "bill") for t in world.list("desk", k)}
+        there = {(e["title"].lower(), e["start"][:10]) for e in world.list("desk", "event")}
+        for x in (got.get("events") or [])[:48]:
+            if not isinstance(x, dict) or not (day := _date(x.get("date"))) or day < today or not (title := _clean(x.get("title"), 90)) or LAZY.match(title) or (title.lower(), str(day)) in there: continue
             at = _time(x.get("time")); long = x.get("minutes") if isinstance(x.get("minutes"), int) and 10 <= x["minutes"] <= 900 else 60; found = ""
             if not at and long < 600: at = say.opening(world.list("desk", "event"), day, long, now, said); found = " You’re free then." if at else ""
             end = dt.datetime.fromisoformat(f"{day}T{at or '00:00'}") + dt.timedelta(minutes=long)
             f = {"title": title[:1].upper() + title[1:], "start": f"{day} {at or '00:00'}", "end": f"{end:%Y-%m-%d %H:%M}" if at else f"{day} 23:59", **({} if at else {"allday": True}), "notes": note(x), "place": _clean(x.get("place"), 100)}
             world.change("create", "desk:event", f, why + found); n += 1
         for x in (got.get("tasks") or [])[:8]:
-            if not isinstance(x, dict) or not (title := _clean(x.get("title"), 90)) or LAZY.match(title): continue
+            if not isinstance(x, dict) or not (title := _clean(x.get("title"), 90)) or LAZY.match(title) or (title.lower() in owed) or (got.get("items") and re.match(r"(?i)(?:do (?:the |a )?)?grocer|(?:buy|get|pick up|shop for|purchase)\b.*\b(?:grocer\w*|ingredients|supplies|food|items|shopping)\b", title)): continue
             day = _date(x.get("date")); world.change("create", "desk:task", {"title": title[:1].upper() + title[1:], "due": str(max(day, today)) if day else "", "notes": note(x)}, why); n += 1
         for x in (got.get("items") or [])[:30]:
-            if isinstance(x, dict) and (title := _clean(x.get("title"), 80)) and not _onlist(world, title): world.change("create", "desk:item", {"title": title[:1].upper() + title[1:], "for": _clean(x.get("for"), 60)}, ""); n += 1
-        return {"made": n, "reply": _clean(got.get("reply"), 260), "unsure": [_clean(u, 160) for u in got.get("unsure") or [] if _clean(u)][:3], "form": _again(got)}
+            if isinstance(x, dict) and (title := _clean(x.get("title"), 80)) and not _onlist(world, title) and not re.search(r"(?i)\b(?:tickets?|booking|reservation|catering)\b", title): world.change("create", "desk:item", {"title": title[:1].upper() + title[1:], "for": _clean(x.get("for"), 60)}, ""); n += 1
+        if whole:  # nothing already on the list is left out of a week
+            planned = [set(re.findall(r"\w+", e["title"].lower())) for e in world.list("desk", "event")]; core_ = lambda s: set(re.findall(r"\w+", s.lower())[1:]) - {"the", "a", "my", "to"} or {s.lower()}; near = today + dt.timedelta(days=7)
+            for t in [t for t in world.list("desk", "task") if not t.get("done") and t["title"].lower() in owed and not any(core_(t["title"]) <= p for p in planned)][:8]:
+                due = _date(t["due"]) or near
+                if due > near + dt.timedelta(days=3): continue
+                for d in sorted((today + dt.timedelta(days=k) for k in range(1, 8)), key=lambda d: (d > due, abs((due - d).days - 1))):
+                    if at := say.opening(world.list("desk", "event"), d, 60, now, t["title"]): world.change("create", "desk:event", {"title": t["title"], "start": f"{d} {at}", "end": f"{dt.datetime.fromisoformat(f'{d}T{at}') + dt.timedelta(hours=1):%Y-%m-%d %H:%M}", "notes": ""}, "It’s on your to-do list. You’re free then."); n += 1; break
+        return {"made": n, "reply": _honest(_clean(got.get("reply"), 260), "Here’s the plan."), "unsure": [_clean(u, 160) for u in got.get("unsure") or [] if _clean(u) and not DONE.search(u)][:3], "form": None if "Details:" in said else _again(got)}
 
     def adjust(self, world: Rehearsal, goal: str, said: str, rows: list[dict]) -> dict:
         """Changes a plan that's already in place, the way they asked."""
@@ -571,6 +640,8 @@ class Brain:
             if p := _clean(x.get("place"), 120): f["place"] = p
             if note := str(x.get("notes") or "").strip()[:900]: f["notes"] = note
         elif kind == "bill": f = {"title": title, "amount": amount, "currency": say.symbol_in(said, said) or ("$" if self.m.us else "£"), "due": str(day or ""), "every": repeat if repeat in ("week", "month", "quarter", "year") else ""}
+        elif kind == "person" and re.match(r"(?i)(?:remind me to )?(?:text|call|ring|message|email|tell|wish|send)\b", said.strip()):  # "text Priya happy birthday" is something to do
+            what = re.sub(r"(?i)\s*\b(?:today|tonight|tomorrow|on \w+day)\b.*$", "", re.sub(r"(?i)^remind me to ", "", said.strip()))[:90]; kind = "task"; f = {"title": what[:1].upper() + what[1:], "due": str(self.m.clock().date() + dt.timedelta(days="tomorrow" in said.lower())), "time": ""}
         elif kind == "person":
             b = re.fullmatch(r"(\d{4})-(\d\d-\d\d)", str(x.get("date") or ""))
             if not b: return 0

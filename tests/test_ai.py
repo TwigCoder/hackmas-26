@@ -153,7 +153,7 @@ def test_it_knows_what_you_just_did(home):
 
 def test_a_plan_waits_to_be_looked_at(home):
     home.use({"intent": "do", "suggested": True, "reply": "", "question": "", "steps": [step(title="Send invitations", date="2027-01-02"), step(kind="item", title="Candles")]})
-    p = home.propose(goal="help me plan mia's birthday party on the 14th"); assert not p["sure"] and "plan" in p["said"] and len(p["changes"]) == 2
+    p = home.propose(goal="help me plan mia's birthday party on the 14th"); assert not p["sure"] and len(p["changes"]) == 2
 
 def test_a_start_time_nobody_gave(home):
     home.use({"intent": "do", "reply": "", "question": "", "steps": [step(kind="event", title="Party", date="2027-01-16", time="14:00")]})

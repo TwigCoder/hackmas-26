@@ -37,7 +37,7 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | "What's on this week?", "am i free friday night", "how many days until spring break", "how much are my subscriptions" | An exact answer from your calendar, to-dos and bills | Nothing |
 | "Split a $96 dinner 4 ways" | $24.00 each | Nothing |
 | "Plan this week's lunch, I like Chinese" | Asks a few questions once, then puts real dishes in your calendar and the shopping on your list. Change it by typing: "swap Tuesday", "no tofu", "make it for 3" | Gemini |
-| "Plan Priya's birthday on the 23rd" | A finished plan: the menu, the shopping with amounts, the invitation ready to send, a time that's free. Says what it assumed | Gemini |
+| "Plan Priya's birthday on the 23rd" | Asks the few things that would change it, with likely answers already chosen and nothing it knows asked twice. Then a finished plan: the menu, the shopping with amounts, the invitation ready to send, a time that's free. Says what it assumed | Gemini |
 | "Priya is vegetarian and loves ramen" | Remembers it, and uses it whenever Priya comes up | Nothing; Pinecone finds it by meaning |
 | A message like "hey, let's eat out this week" | Finds an evening you're free, a real place nearby you'd both eat at that's open then, and what you usually spend. Holds the time and writes the reply for you to send | Gemini, your town |
 | A receipt, as a photo, PDF or email | Keeps what you bought. Matches it to the same payment on your bank statement, so it's only counted once | Nothing; Gemini reads the shop's abbreviations |
@@ -50,7 +50,10 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | A question it can't answer yet, like "I dropped my phone, the repair is $290, who pays?" | Says which papers would settle it. Add them, and Marley reads them all: who covers it, the exact line, what you'd get back, the last day to claim, and a claim letter | Gemini; without it, Marley still says what to add |
 | "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
 | "vets tuesday at 3, we're out of milk, and mia's recital moved to the 16th", then "actually make it 4" | Each thing goes where it belongs | Gemini |
-| "Help me plan Mia's birthday party on the 16th" | A dated checklist to look over | Gemini |
+| "Plan a study schedule for my midterm on Jan 20 and final on Jan 22" | Every session up to the last exam, each with what to cover | Gemini |
+| "Just plan me a relaxing Sunday" | Say "just" or "surprise me" to skip the questions | Gemini |
+| "Clean up my to-do list" | Takes off what's finished or there twice, and moves late ones to today | Nothing |
+| "Find a cheap place to eat near me" | Places nearby from OpenStreetMap, open then, with a link | Nothing |
 | "Write to my neighbor about the hedge" | A message, with gaps marked for you to fill. Ask for it shorter, friendlier or firmer | Gemini |
 | Your Gmail and Google Calendar | Goes through the morning mail, archives adverts, adds events | Google Workspace |
 | A letter forwarded to Marley's own email address | Reads it, along with its attachments. The first one from someone new waits for you. Scams and adverts go to **Kept out** with the reason, and add nothing. Forward one to ask, and it answers by email | AgentMail |
@@ -100,7 +103,7 @@ It asks first, because Google may use what's sent on the free tier. Each account
 
 When you ask for something, Marley does it, on your own lists and calendar, and shows you what it did with one box to change it and one button to undo it. Anything that would reach another person is written for you and left for you to send. If you'd rather see everything first, choose **Show me first** in Settings.
 
-A plan can't hand the thinking back: steps like "choose recipes" or "make a guest list" are refused in code (`LAZY` in `ai.py`), and every dish is checked against what you leave out (`meals.py`).
+A plan can't hand the thinking back: steps like "choose recipes" or "make a guest list" are refused in code (`LAZY` in `ai.py`), and every dish is checked against what you leave out (`meals.py`). A plan can't claim it booked, sent or ordered anything either (`DONE`).
 
 What Marley knows about you and your people (`know.py`) is on the Lists page, one line each, with **Forget** beside it. It's copied to Pinecone, so "somewhere for Priya" can find "can't stand spicy food".
 

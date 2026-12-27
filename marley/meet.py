@@ -54,7 +54,7 @@ def cost(m, kind: str) -> str:
     return out.strip()
 
 
-def build(m, who: list[str], what: str, words: str, day: dt.date | None = None, at: str = "", place: str = "", last: dt.date | None = None, source: str = "") -> dict:
+def build(m, who: list[str], what: str, words: str, day: dt.date | None = None, at: str = "", place: str = "", last: dt.date | None = None, source: str = "", spend: str = "") -> dict:
     """The plan itself. Says what it used, and what it had to guess."""
     kind = _kind(what); name, usual, mins = WHAT[kind]; today = m.clock().date(); first = day or today + dt.timedelta(days=1)
     friends = [w for w in who if w.lower() not in ("friend", "friends", "")][:4]; fact = {w: [r for r in know.rows(m) if r["who"].lower().split()[0] == w.lower().split()[0]] for w in friends}; mine = [r for r in know.rows(m) if r["who"] == know.YOU]
@@ -70,7 +70,7 @@ def build(m, who: list[str], what: str, words: str, day: dt.date | None = None, 
     pick = free[0]; town = m.journal.get("town"); when = dt.datetime.strptime(pick["start"], "%Y-%m-%d %H:%M")
     if place: spots = [{"name": place, "why": ["they suggested it"], "unsure": [], "street": "", "hours": "", "phone": "", "site": "", "miles": 0, "cuisine": ""}]
     elif town:
-        try: spots = outside.choose(outside.places(town, {"lunch": "eat"}.get(kind, kind)), when, f"{what} {good(all_)}", needs if kind in ("eat", "lunch", "coffee") else set(), bad)
+        try: spots = outside.choose(outside.places(town, {"lunch": "eat"}.get(kind, kind)), when, f"{what} {good(all_)}", needs if kind in ("eat", "lunch", "coffee") else set(), bad, spend)
         except (OSError, ValueError, KeyError): unsure.append("I couldn’t look up places just now, so choose one.")
     else: unsure.append("I don’t know your town, so I couldn’t look for a place. Add it in Settings.")
     looked = bool(spots and not place)
@@ -127,7 +127,10 @@ def consider(m, text: str, sender: str = "", read: list[dict] | None = None) -> 
     if day and day < m.clock().date(): day = None
     if place and place.lower() not in text.lower(): place = ""
     who = [w[:1].upper() + w[1:] for w in who]; at = _time(got.get("time"))
-    for w, f in m.heard_from(got, text): know.add(m, w[:1].upper() + w[1:], f, "message")
+    for w, f in m.heard_from(got, text):  # a message can say things about whoever sent it, never about you
+        if w.split(" ")[0].lower() in {x.lower() for x in who} and not any(r["who"].lower() == w.lower() and r.get("source") != "message" and re.search(r"(?i)allerg|can.t eat|vegan|vegetarian", r["said"]) and re.search(r"(?i)allerg|eat|vegan|vegetarian|not ", f) for r in know.rows(m)): know.add(m, w[:1].upper() + w[1:], f, "message")
+    if source_ := [r for r in rows(m) if r.get("source") == "message" and r["at"] > time.time() - 86400]:
+        if len(source_) >= 4: return None  # nobody fills your calendar by writing a lot
     # "Come over Sunday at 6" is already settled. The reading has put it in the calendar, and there's nothing to work out.
     if day and at and (place or re.search(r"(?i)\bcome (?:over|round|to)\b|\b(?:my|our) (?:place|house|flat|apartment)\b|\bat (?:mine|ours)\b", text)): return None
     for p in read or []:  # one evening, not a bare date and a plan for it
@@ -139,16 +142,64 @@ def consider(m, text: str, sender: str = "", read: list[dict] | None = None) -> 
     except Refused: return None
 
 
-def asked(m, typed: str) -> dict | None:
+CUISINE = re.compile(r"(?i)\b(ramen|pizza|sushi|tacos?|thai|indian|chinese|italian|korean|mexican|japanese)\b")
+
+
+FOODS = "chicken beef pork fish tofu rice pasta eggs cheese meat vegetables veggies leftovers potatoes noodles salad shrimp salmon beans bread soup wine what whatever friends everyone people them him her us you me family kids no some a an the my our lots plenty less more".split()
+
+
+def named(m, typed: str) -> str:
+    """People get typed without capitals: "dinner with priya this week"."""
+    known = {w.lower() for w in [r["who"].split()[0] for r in know.rows(m)] + [p["name"].split()[0] for p in m.apps["desk"].list("person") if p.get("name")]}
+    ends = r"(?=\s+(?:and|this|next|on|at|tomorrow|tonight|soon|sometime|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\s*[,.?!]|\s*$)"
+    up = lambda x: x[1] + (x[2].capitalize() if x[2] in known or x[2] not in FOODS else x[2])
+    typed = re.sub(r"(\b(?:dinner|lunch|brunch|breakfast|coffee|drinks?|out|food|movie|bowling|up)\b[^.?!\n]{0,20}?\bwith )([a-z]{2,14})" + ends, up, typed)
+    return re.sub(r"(\bwith [A-Z][a-z]+(?:,| and) )([a-z]{2,14})" + ends, up, typed)
+
+
+def _dated(m, typed: str) -> bool:
+    """Whether they've already said when."""
+    from . import plain
+    if re.search(r"(?i)\b(?:this|next) (?:week|weekend)\b", typed): return True
+    try: return bool(plain.when(plain.tidy(typed), m.clock(), m.us)[1])
+    except Refused: return False
+
+
+def ask_first(m, who: list[str], what: str, typed: str) -> dict:
+    """The two or three things worth knowing before looking."""
+    likes = [re.sub(r"(?i)^(?:really |only )*(?:prefers|likes|loves|enjoys)\s+|\s+(?:food|cuisine)$", "", r["said"]) for r in know.rows(m) if r["who"].split()[0].lower() in {w.lower() for w in who} | {"you"} and re.match(r"(?i)(?:really |only )*(?:prefers|likes|loves|enjoys)", r["said"])]
+    food = _kind(what) in ("eat", "lunch"); low = typed.lower(); fields = [] if _dated(m, typed) else [{"id": "when", "label": "When?", "kind": "one", "options": ["This week", "This weekend", "Next week"], "value": "This week"}]
+    if food and not CUISINE.search(typed): fields += [{"id": "food", "label": "What kind of food?", "kind": "one", "options": list(dict.fromkeys([*(l[:1].upper() + l[1:] for l in likes[:3]), "Anything"])), "value": likes[0][:1].upper() + likes[0][1:] if likes else "Anything"}] if likes else [{"id": "food", "label": "What kind of food?", "kind": "one", "options": ["Anything", "Chinese", "Italian", "Mexican", "Indian"], "value": "Anything"}]
+    if food and not re.search(r"cheap|budget|fancy|nice|[£$€]", low): fields.append({"id": "spend", "label": "How much do you want to spend?", "kind": "one", "options": ["Keep it cheap", "Somewhere nice", "Doesn’t matter"], "value": "Doesn’t matter"})
+    if missing := [w for w in who if food and not any(r["who"].split()[0].lower() == w.lower() for r in know.rows(m))]: fields.append({"id": f"{missing[0]} can’t eat", "label": f"Anything {missing[0]} doesn’t eat?", "kind": "text", "hint": "Meat, nuts, nothing", "value": ""})
+    return {"id": "", "status": "form", "goal": typed, "changes": [], "said": "", "form": {"what": "meet", "title": f"{WHAT[_kind(what)][0]} with {' and '.join(who)}", "fields": fields}}
+
+
+def answered(m, goal: str, a: dict) -> dict:
+    low = {k.lower(): v for k, v in a.items()}; no = next((v for k, v in low.items() if "eat" in k and "kind" not in k and v and not re.match(r"(?i)(?:no|nothing|none)\b", v)), ""); x = WITH.search(goal)
+    who = _names(x["who"]); food = next((v for k, v in low.items() if "food" in k), ""); learned = []
+    if no: learned = [f for f in [know.add(m, who[0], no if re.match(r"(?i)(?:vegan|vegetarian|halal|kosher|gluten)", no) else f"Doesn’t eat {no}")] if f]
+    text = f"{goal} {next((v for k, v in low.items() if 'when' in k), '')}"; y = asked(m, f"plan {x['what']} with {' and '.join(who)} {text}", True, "" if food == "Anything" else food, next((v for k, v in low.items() if "spend" in k), ""))
+    if not y: raise Refused("I couldn’t work that out. Try saying it another way.")
+    return {"id": "", "status": "meet", "goal": goal, "changes": [], "said": y["name"], "meet": y["id"], "learned": learned}
+
+
+def _names(s: str) -> list[str]: return [re.sub(r"(?i)^my ", "", w).strip().capitalize() for w in re.split(r",| and ", s) if w.strip()]
+
+
+def asked(m, typed: str, straight: bool = True, food: str = "", spend: str = "") -> dict | None:
     """"Plan dinner with Priya this week.\""""
     x = WITH.search(typed)
     if not x or not (DOES.search(typed) or re.search(r"(?i)\b(?:this|next) (?:week|weekend)\b|\bsometime\b|\bsoon\b", typed)) or m.made_up: return None
     from . import plain
-    who = [re.sub(r"(?i)^my ", "", w).strip().capitalize() for w in re.split(r",| and ", x["who"]) if w.strip()]; today = m.clock().date(); low = typed.lower(); day = last = None; at = ""
+    who = _names(x["who"])
+    if not straight and (f := ask_first(m, who, x["what"], typed))["form"]["fields"]: return f
+    today = m.clock().date(); low = typed.lower(); day = last = None; at = ""
     if "weekend" in low: day = today + dt.timedelta(days=(5 - today.weekday()) % 7 + (7 if "next weekend" in low else 0)); last = day + dt.timedelta(days=1)
     elif "next week" in low: day = today + dt.timedelta(days=7 - today.weekday()); last = day + dt.timedelta(days=6)
     elif "this week" in low: last = today + dt.timedelta(days=6)
     else:
         try: _, d, at = plain.when(plain.tidy(typed), m.clock(), m.us); day = dt.date.fromisoformat(d) if d else None
         except Refused: pass
-    return build(m, who, x["what"] if not re.search(r"(?i)\b(ramen|pizza|sushi|tacos?|thai|indian|chinese|italian|korean|mexican|japanese)\b", typed) else f"{x['what']} {re.search(r'(?i)(ramen|pizza|sushi|tacos?|thai|indian|chinese|italian|korean|mexican|japanese)', typed)[0]}", typed, day, at, "", last, "typed")
+    if food: return build(m, who, f"{x['what']} {food}", typed, day, at, "", last, "typed", spend)
+    return build(m, who, x["what"] if not re.search(r"(?i)\b(ramen|pizza|sushi|tacos?|thai|indian|chinese|italian|korean|mexican|japanese)\b", typed) else f"{x['what']} {re.search(r'(?i)(ramen|pizza|sushi|tacos?|thai|indian|chinese|italian|korean|mexican|japanese)', typed)[0]}", typed, day, at, "", last, "typed", spend)
