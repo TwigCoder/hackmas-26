@@ -51,10 +51,10 @@ const Reader = (() => {
     telling = say; const c = turned(best.turn), r = await look(clean(c, c.width, c.height));
     return { ...r, seen: true };
   }
-  async function pdf(file) {
+  async function pdf(file, most) {
     const lib = await import('/readers/pdf.min.mjs'); lib.GlobalWorkerOptions.workerSrc = '/readers/pdf.worker.min.mjs';
     let doc; try { doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise; } catch (e) { throw Error(e.name === 'PasswordException' ? 'That PDF is locked with a password. Open it, then copy the words and paste them in.' : 'That PDF couldn’t be opened.'); }
-    const pages = Math.min(doc.numPages, 12), out = []; let seen = false, sure = 100;
+    const pages = Math.min(doc.numPages, most), out = []; let seen = false, sure = 100;
     for (let n = 1; n <= pages; n++) {
       const page = await doc.getPage(n), t = (await page.getTextContent()).items; let text = '', y = null;
       for (const i of t) { const at = i.transform ? i.transform[5] : y; if (y !== null && Math.abs(at - y) > (i.height || 10) * 1.9 && text && !text.endsWith('\n\n')) text += text.endsWith('\n') ? '\n' : '\n\n'; text += i.str + (i.hasEOL ? '\n' : ''); y = at; }
@@ -67,7 +67,7 @@ const Reader = (() => {
     return { text: out.filter(Boolean).join('\n\n'), sure, seen, more: doc.numPages > pages };
   }
   return { can: f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|hei[cf])$/i.test(f.name) || f.type === 'application/pdf' || /\.pdf$/i.test(f.name),
-    async read(file, tell) { telling = tell || (() => {}); telling(.02); const r = /pdf$/i.test(file.type || file.name) ? await pdf(file) : await photo(file);
+    async read(file, tell, most = 12) { telling = tell || (() => {}); telling(.02); const r = /pdf$/i.test(file.type || file.name) ? await pdf(file, most) : await photo(file);
       if (r.text.replace(/[^a-z0-9]/gi, '').length < 12 || r.sure < 40) throw Error('I couldn’t make out the words. Try again closer up, in good light, with the page flat.');
       return r; } };
 })();

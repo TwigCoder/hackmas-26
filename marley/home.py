@@ -127,7 +127,7 @@ def packing(world: Rehearsal, now: dt.datetime, **_) -> str:
 
 def post(world: Rehearsal, now: dt.datetime, us: bool = False, **_) -> str:
     """Go through unread mail: pull out what matters, archive what's only selling."""
-    from . import reader
+    from . import doorstep, reader
     app = "mail" if "mail" in world.apps else "letterbox" if "letterbox" in world.apps else ""
     if not app:
         raise Refused("No mailbox is connected. You can still paste an email or drop a letter here.")
@@ -136,6 +136,9 @@ def post(world: Rehearsal, now: dt.datetime, us: bool = False, **_) -> str:
     for t in world.list(app, kind):
         if not t.get("unread", True): continue
         full = world.read(t["ref"])
+        if tell := doorstep.tell(full["from"], full["text"]):
+            if app == "mail": world.change("update", t["ref"], {"inbox": False}, f"It looks like a scam. {tell}")
+            continue
         if reader.is_junk(full["from"], full["title"], full["text"]):
             if app == "mail": ads.append((t["ref"], full))
             continue

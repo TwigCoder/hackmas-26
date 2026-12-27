@@ -254,7 +254,7 @@ class Brain:
         return got
 
     # -- reading a letter --------------------------------------------------------------
-    def letter(self, world: Rehearsal, subject: str, text: str, target: str) -> dict | None:
+    def letter(self, world: Rehearsal, subject: str, text: str, target: str, sender: str = "", real: bool = False) -> dict | None:
         """Puts what a letter asks for into the rehearsal. None means nothing it said could be trusted."""
         now, us = self.m.clock(), self.m.us
         ask = lambda: self.ask(
@@ -274,7 +274,7 @@ class Brain:
             "- warning: if this looks like a scam or a phishing message, one short sentence on what gives it away, such as a link that isn't the company's own, a small fee to release something, a threat with a deadline, or asking for a code or gift cards. A real bill, fine, summons or a sign-in code sent to them isn't one. Otherwise empty.\n"
             "- Leave a field empty when the letter doesn't say. Never work out or guess an amount.\n"
             "- gist: one or two sentences telling them what this letter is and what it needs from them, calling them you, never by their name. Use the letter's own words for things, and don't call a slip a permission slip unless it does. Write figures as figures, like $12.50 or January 8, and only ones from the letter.",
-            f"Title: {_clean(subject)}\n<<<\n{text[:24000]}\n>>>",
+            f"Title: {_clean(subject)}\n" + (f"Sent from: {_clean(sender, 120)}\n" if sender else "") + ("They have checked, and this one is genuine, so leave warning empty.\n" if real else "") + f"<<<\n{text[:24000]}\n>>>",
             O({"about": T("What it is about, up to 6 words"), "gist": T(), "warning": T(), "entries": L(O({"kind": T(enum=["event", "bill", "task", "buy"]), "title": T(), **WHEN, "was": T("YYYY-MM-DD it was before, only if it says something has moved"), "minutes": {"type": "integer"}, **MORE, "note": T(), "quote": T()}, ["kind", "title", "date", "time", "quote"]), 30)}))
         got = ask()
         # Now and then a reading skips every date. When the letter plainly has one, it's read again and the fuller answer is kept.
@@ -288,7 +288,7 @@ class Brain:
         about, tally, already, dropped, past, home = _clean(got.get("about"), 60) or subject, {}, 0, 0, [], self.m.zone()
         # A code that was only sent to you is ordinary. Being asked to pass one on isn't.
         code = re.search(r"(?i)\bcode(?: is)?:?\s*\d{4,8}\b|\b\d{4,8} is your\b", text) and not re.search(r"(?i)(?<!never )(?<!not )(?<!n't )(?<!n’t )\b(?:reply|text|send|read|give|forward|tell) (?:it|us|me|back|the code|this code|with)\b|gift ?card|https?://", text) and not reader.fishy(text)
-        if (warn := _clean(got.get("warning"), 240)) and not code:
+        if (warn := _clean(got.get("warning"), 240)) and not code and not real:
             return {"found": {}, "past": [], "about": about, "gist": warn, "scam": True}
         advert = False
         spoken = {d for x_ in reader.DATES.finditer(text) if (d := reader.date_of(x_, today, us))}
@@ -385,7 +385,7 @@ class Brain:
                 if len(rows) >= 150: break
         got = self.ask(
             f"{week(now)} {'Prices are in dollars.' if m.us else ''} You keep this person's calendar, to-dos, bills, shopping list and birthdays. Work out what they want from what they typed, however messy.\n"
-            "- intent: 'do' when something should be added, changed or taken off their lists. 'ask' when they want to know something. 'write' when they want a letter or message written. 'chat' for anything else. If they want something written but haven't said what about, use question to ask.\n"
+            "- intent: 'do' when something should be added, changed or taken off their lists. 'ask' when they want to know something, or when something of theirs broke, was lost, stolen or cancelled and they may be owed money. 'write' when they want a letter or message written. 'chat' for anything else. If they want something written but haven't said what about, use question to ask.\n"
             "- For 'do', list every separate thing as its own step. add: something new. change: use the id of the one they mean and give only what is different. finish: done, bought or paid. skip: leave out one time of something that repeats, with that day's date. remove: only when they clearly want it gone, all of it.\n"
             "- 'Tuesdays' means every week. Something on two days of the week is two steps, one for each day, both repeating. A stretch of days, like a holiday, is one event with end_date.\n"
             "- kinds: event has a set time or place to be. task is something to remember to do. bill is money owed to someone. item is something to buy. person is a birthday, with the date as YYYY-MM-DD if they gave the year or 0000-MM-DD if not, and the title only who it is, like Grandma.\n"
@@ -496,6 +496,31 @@ class Brain:
         asks = re.match(r"(?:so |and |but |ok |hey )*(?:can|could|may|do|does|did|is|are|am|was|will|would|should|must|has|have)\b", question.strip(), re.I)
         if asks and v in ("yes", "no") and not (v == "yes" and FORBIDS.search(used_text)) and said: said = f"{v.title()}. {said}"
         return {"said": said, "used": list(dict.fromkeys(used))[:3]}
+
+    def needs(self, question: str, have: list[str]) -> list[dict]:
+        """The papers that would settle a question nothing here answers."""
+        got = self.ask(
+            f"Someone asked a question that their own papers don't answer. Name up to 4 things they could add that would really hold the answer, likeliest first. {SAFE}\n"
+            "- what: the paper itself, up to 7 words, like 'The warranty for your phone' or 'Your lease' or 'A photo of the label'. Real things an ordinary person has or can download.\n"
+            "- where: up to 9 words on where to find it, like 'In the box, or the maker's website'.\n"
+            "- If something broke, was lost or was cancelled, think of everything that might pay: warranty, receipt, card benefits, home or travel insurance.\n"
+            "- Don't name anything they have already added. If no paper of theirs could answer it, such as general knowledge, an opinion or the news, give an empty list.",
+            f"They have: {'; '.join(have) or 'nothing yet'}\n<<<\n{question[:400]}\n>>>",
+            O({"needs": L(O({"what": T(), "where": T()}), 4)}))
+        return [{"what": w[:1].upper() + w[1:], "where": _clean(x.get("where"), 90)} for x in got.get("needs") or [] if isinstance(x, dict) and (w := _clean(x.get("what"), 70))][:4]
+
+    def weigh(self, question: str, kept: list[dict]) -> dict:
+        """What whole papers say about a question. solve.py checks every line and does the sums."""
+        room = 48_000 // len(kept)
+        return self.ask(
+            f"{week(self.m.clock())} Answer the question using only the numbered papers, which belong to this person. {SAFE}\n"
+            "- Read every paper to the end. An exclusion or a condition on a later page can change the answer.\n"
+            "- points: one for each paper that bears on it, including ones that say no, best news first. paper: its number. quote: the exact words that decide it, copied letter for letter, up to two sentences. says: what that means for them, up to 15 words. helps: yes if it's in their favour, no if it rules it out, unclear otherwise.\n"
+            "- known: true if the papers settle the question either way. If none of them is about this at all, it is false and points is empty.\n"
+            "- answer: one or two short plain sentences, answer first, naming the company or paper. Speak to them as you. Never do a sum, count days or give a total. Never add law or advice from anywhere else.\n"
+            "- Only when something might be paid back, and only from the best paper: cost is what it cost them, excess is the deductible or first part they pay themselves, limit is the most that's paid. days is how long they have to claim, and since is the date that's counted from. Use 0 or empty when it isn't stated, and put the words that give each figure in that paper's quote.",
+            f"Question: {question[:900]}\n<<<\n" + "\n\n".join(f"[{n}] {p['title']}\n{p['text'][:room]}" for n, p in enumerate(kept, 1)) + "\n>>>",
+            O({"known": {"type": "boolean"}, "answer": T(), "points": L(O({"paper": {"type": "integer"}, "quote": T(), "says": T(), "helps": T(enum=["yes", "no", "unclear"])}), 8), "cost": {"type": "number"}, "excess": {"type": "number"}, "limit": {"type": "number"}, "days": {"type": "integer"}, "since": T("YYYY-MM-DD")}, ["known", "answer", "points"]))
 
     # -- writing -----------------------------------------------------------------------
     def write(self, want: str, facts: list[str], had: dict | None = None, change: str = "") -> dict | None:

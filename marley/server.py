@@ -32,7 +32,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ahead, ai, family, lessons, mailbox, money, remind, ics, letters, papers, welcome
+from . import ahead, ai, doorstep, family, lessons, mailbox, money, remind, ics, letters, papers, solve, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -284,7 +284,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
             allowed = EXAMPLE  # visitors choose to run the example, never what it runs
         return 200, m.propose(**allowed)
     if path == "/api/give":
-        return 200, m.give(str(b.get("name", ""))[:200], str(b.get("text", ""))[:400_000], str(b.get("data", "")), str(b.get("kind", ""))[:80], first=False if b.get("doubt") else None)
+        return 200, m.give(str(b.get("name", ""))[:200], str(b.get("text", ""))[:400_000], str(b.get("data", "")), str(b.get("kind", ""))[:80], first=False if b.get("doubt") else None, real=bool(b.get("real")))
     if path == "/api/welcome":
         m.seen_world = (0, None)
         wrong = ""
@@ -300,7 +300,11 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         m.seen_world = (0, None)
         return 200, welcome.tour(m, str(b.get("what", "")))
     if path == "/api/ask":
-        return 200, papers.ask(m, str(b["question"]))
+        return 200, solve.answer(m, str(b["question"])[:900], [])
+    if path == "/api/solve":
+        return 200, solve.ask(m, str(b.get("question", ""))[:900], [f for f in b.get("files") or [] if isinstance(f, dict)])
+    if path == "/api/aside":
+        return 200, doorstep.settle(m, str(b.get("id", "")), str(b.get("do", ""))) or {}
     if path == "/api/reminded":
         remind.told(m, [str(k) for k in list(b.get("keys") or [])[:200]], bool(b.get("later")))
         return 200, {"reminders": remind.due(m)}
@@ -436,7 +440,7 @@ def handler(room):
         def api(self, method: str, path: str):
             try:
                 size = int(self.headers.get("Content-Length") or 0)
-                if size > (9_000_000 if path == "/api/give" else 200_000):
+                if size > (9_000_000 if path == "/api/give" else 2_000_000 if path == "/api/solve" else 200_000):
                     self.close_connection = True
                     return self.json(413, {"error": "That's too long."})
                 raw = self.rfile.read(size) if size else b"{}"

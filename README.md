@@ -40,12 +40,13 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
 | A photo or PDF of a letter | The same as a letter. You see it underlined, and can edit what was found or fix a misread word on the same screen | Nothing |
 | A question, like "what do we need for Science Day?" | The line that answers it, from your letters, dates, bills and lists, and where it came from. If nothing answers it, Marley says so | Nothing; much better with Pinecone |
+| A question it can't answer yet, like "I dropped my phone, the repair is $290, who pays?" | Says which papers would settle it. Add them, and Marley reads them all: who covers it, the exact line, what you'd get back, the last day to claim, and a claim letter | Gemini; without it, Marley still says what to add |
 | "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
 | "vets tuesday at 3, we're out of milk, and mia's recital moved to the 16th", then "actually make it 4" | Each thing goes where it belongs | Gemini |
 | "Help me plan Mia's birthday party on the 16th" | A dated checklist to look over | Gemini |
 | "Write to my neighbor about the hedge" | A message, with gaps marked for you to fill. Ask for it shorter, friendlier or firmer | Gemini |
 | Your Gmail and Google Calendar | Goes through the morning mail, archives adverts, adds events | Google Workspace |
-| A letter forwarded to Marley's own email address | Reads it, along with its attachments. The first one from someone new waits for you | AgentMail |
+| A letter forwarded to Marley's own email address | Reads it, along with its attachments. The first one from someone new waits for you. Scams and adverts go to **Kept out** with the reason, and add nothing. Forward one to ask, and it answers by email | AgentMail |
 | Your email address | A short email on mornings when there's something on, even while the Sprite sleeps | AgentMail |
 
 | "Will it rain tomorrow?", or "do I need a coat for soccer?" | The forecast for your town at that time | Your town |
@@ -71,6 +72,7 @@ Each suggestion quotes the words it came from, so you can check it.
 The first thing Marley does is set up its AI. It runs on Gemini, Claude or OpenAI, whichever connector you've added, and shows a Connect button for anything missing, Pinecone included. (Only Gemini has been run live. The other two follow their public documentation.) The AI reads the letters, untangles what you type, answers questions and writes for you (`ai.py`). It suggests; it never acts. Marley checks each suggestion before you see it:
 
 - A letter's date, bill or errand must come with words that are really in the letter, or it's dropped. So is a price that isn't there, and a time nobody gave.
+- When it works out a claim (`solve.py`), every line it quotes must be in the paper word for word, and the sum and the deadline are worked out in code from figures in those lines. No line, no sum.
 - An answer must name the lines it used. If it contains a figure that isn't in them, you get the lines themselves instead.
 - Anything in a letter that gives orders to an assistant ("ignore previous instructions") is left out, and you're told.
 - Which day "next Thursday" is comes from Marley's own calendar, not the model's arithmetic. A date with no year is the next one that fits.

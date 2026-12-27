@@ -379,7 +379,7 @@ function drawApps() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawAside(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
@@ -404,6 +404,7 @@ async function shrink(file) {
 }
 const landed = async (p, how = {}) => { if (p.letter) { if (p.changes.length) go('today'); return review(p, how.photo, how.sure); } if (p.money) { go('money'); return p.changes.length ? toast(p.said, 'Check them', () => { bring(p.id); draw(); const f = look; look = null; if (f) f(); }) : toast(p.said); } if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
 async function giveFiles(files) {
+  if (bucketOpen()) return addTo(files);  // it was asked for, so it goes there
   const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
   if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Copy the words in instead.');
   if (look) return check(look, list.length > 1 ? 'I’ll take these one at a time.' : '');

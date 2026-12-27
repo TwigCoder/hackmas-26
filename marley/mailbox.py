@@ -17,7 +17,7 @@ import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from . import ahead, papers, reader, say
+from . import ahead, doorstep, papers, reader, say, solve
 from .apps.gateway import Unreachable
 from .world import Refused
 
@@ -254,13 +254,19 @@ def take(m, full: dict) -> str:
     # Anyone can type "forwarded message" and a name you trust, so only what you forward counts as from them.
     sender = first if first and you else full.get("from", "")
     known = you or real and who in p.get("known", [])
-    if not sent_on and not you and reader.is_junk(sender, subject, words): return "advert"
+    if not sent_on and not you and reader.is_junk(sender, subject, words) and not doorstep.tell(sender, words):
+        doorstep.aside(m, "advert", sender, subject, words, reader.selling(subject, words)); return "advert"
     files = _files(m, full); apart = [f for f in files if re.search(r"\.(csv|tsv|ofx|qfx|qbo|ics)$", f[0], re.I)]
     whole = "\n\n".join(x for x in [words, *(t for n, t in files if (n, t) not in apart)] if len(x) > 15)  # a letter and its attachment are one letter
     found = 0
     for name, body in ([(subject or "An email", whole)] if whole else []) + apart:
-        try: pr = m.give(name, body, first=None if known else False, mail=_addr(sender))
+        try: pr = m.give(name, body, first=None if known else False, mail=sender if "<" in sender else _addr(sender))
         except Refused: continue
+        if pr.get("scam"):
+            m.dismiss(pr["id"]) if pr["status"] in ("waiting", "partly") else None
+            doorstep.aside(m, "scam", sender, subject, body, (pr.get("letter") or {}).get("gist", "").replace(" Don’t open the link, reply or pay.", ""))
+            if you: _reply(m, subject, pr["letter"]["gist"] if pr["letter"]["gist"].startswith("This looks") else f"This looks like a scam. {pr['letter']['gist']}")  # you sent it on to find out
+            return "scam"
         found += len(pr["changes"])
     return "sorted" if found else "kept"
 
@@ -271,15 +277,20 @@ def _asked(m, said: str, subject: str) -> str:
     if pr.get("sure"): m.commit(pr["id"], [c["n"] for c in pr["changes"]], pr["seal"], by="marley")
     elif pr["status"] == "ask" or pr["status"] == "unsure" and "?" in said:
         got = papers.ask(m, said); back = got.get("told") or (got["answers"][0]["said"] if got.get("answers") else "") or "\n".join(f"{say.day(r['when'], m.us)}: {r['title']}" for r in got.get("agenda") or [])
-        back = back or "I don’t have anything about that yet. Forward me the letter it would be in, and ask again."
+        back = back or "I don’t have anything about that yet." + (" It might be in: " + "; ".join(x["what"] for x in w) + ". Forward me any of those, and ask again." if (w := solve.needs(m, said)) else " Forward me the letter it would be in, and ask again.")
     elif pr["status"] == "draft": back = f"Here’s a draft for you to send.\n\nSubject: {pr['draft']['subject']}\n\n{pr['draft']['body']}"
     elif pr["status"] == "unsure": m.do("create", "desk:task", {"title": said[:200]})  # better a to-do than nothing
-    today = m.clock().date().isoformat(); n = (get(m).get("replies") or {}).get(today, 0)
-    if back and n < 20:
-        put(m, replies={today: n + 1})
-        try: _call(m, "POST", _at(m, "/messages/send"), {"to": [get(m)["to"]], "subject": f"Re: {subject or 'your question'}", "text": f"{back}\n\nMarley"})
-        except Unreachable: put(m, trouble="I couldn’t send you a reply just now.")
+    if back: _reply(m, subject, back)
     return "asked"
+
+
+def _reply(m, subject: str, text: str) -> None:
+    """Only ever to the address you confirmed, and never more than 20 a day."""
+    today = m.clock().date().isoformat(); n = (get(m).get("replies") or {}).get(today, 0)
+    if n >= 20: return
+    put(m, replies={today: n + 1})
+    try: _call(m, "POST", _at(m, "/messages/send"), {"to": [get(m)["to"]], "subject": f"Re: {subject or 'your question'}", "text": f"{text}\n\nMarley"})
+    except (Unreachable, Refused): put(m, trouble="I couldn’t send you a reply just now.")
 
 
 def check(m, wait: int = EVERY) -> int:

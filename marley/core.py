@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ahead, ai, errors, family, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
+from . import ahead, ai, doorstep, errors, family, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
 from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -235,22 +235,22 @@ class Marley:
         """Ties an approval to exactly what was on the screen."""
         return hashlib.sha256(canon([[c["n"], c["op"], c["target"], c["fields"]] for c in p["changes"]]).encode()).hexdigest()[:16]
 
-    def give(self, name: str, text: str = "", data: str = "", kind: str = "", keep: bool = True, first: bool | None = None, mail: str = "") -> dict:
+    def give(self, name: str, text: str = "", data: str = "", kind: str = "", keep: bool = True, first: bool | None = None, mail: str = "", real: bool = False) -> dict:
         """first: whether to add the clear things straight away. None means as you've chosen in Settings."""
-        with self.giving: return self._take(name, text, data, kind, keep, first, mail)  # mail and you can both arrive at once
+        with self.giving: return self._take(name, text, data, kind, keep, first, mail, real)  # mail and you can both arrive at once
 
-    def _take(self, name, text, data, kind, keep, first, mail) -> dict:
+    def _take(self, name, text, data, kind, keep, first, mail, real=False) -> dict:
         self.letter = None
-        p = self._give(name, text, data, kind)
+        p = self._give(name, text, data, kind, mail, real)
         gist = p.pop("gist", "")
-        if self.letter and keep:
+        if self.letter and keep and not p.get("scam"):  # a scam never answers a question later
             had = self.journal.names("papers/")
             kept = papers.keep(self, *self.letter)
             if f"papers/{kept}" not in had: p["paper"] = kept  # so a misread one can be replaced
         p["given"] = True
         if self.letter: p["letter"] = {"title": self.letter[0], "text": self.letter[1][:8000], "gist": gist}
         if gist and p.get("paper") and (kept := self.journal.get(f"papers/{p['paper']}")): self.journal.set(f"papers/{p['paper']}", {**kept, "gist": gist})
-        if mail: p["mail"] = mail
+        if mail: p["mail"] = mailbox._addr(mail)
         self.doubt(p)
         self.journal.set(f"proposal/{p['id']}", p)
         if p.get("scam"):
@@ -277,7 +277,7 @@ class Marley:
         if len(p["changes"]) > 15:
             for c in p["changes"]: c.setdefault("unsure", "There’s a lot in this one, so look down the list first.")
 
-    def _give(self, name: str, text: str, data: str, kind: str) -> dict:
+    def _give(self, name: str, text: str, data: str, kind: str, sender: str = "", real: bool = False) -> dict:
         """A letter, email, statement, calendar file or photo, from you."""
         now, low = self.clock(), name.lower()
         if data and not (kind.startswith("image/") or kind == "application/pdf"):
@@ -323,7 +323,7 @@ class Marley:
         def work(w):
             if self.brain.on:
                 try:
-                    if got := self.brain.letter(w, subject, body, "calendar" if "calendar" in self.apps else "desk"):
+                    if got := self.brain.letter(w, subject, body, "calendar" if "calendar" in self.apps else "desk", sender, real):
                         read.update(got)
                         return reader.tell(got["found"], subject)
                 except ai.Away: pass
@@ -333,8 +333,9 @@ class Marley:
             p["gist"], p["ai"] = read["gist"], True
             if low in ("pasted", "") or name.startswith("Photo") or re.search(r"\.(?:jpe?g|png|heic|webp|pdf)$|^img|\d{4}", low): self.letter = (read["about"][:1].upper() + read["about"][1:], self.letter[1]); p["goal"] = self.letter[0]
         if past := read.get("past") or gone: p["gone"] = past
-        if read.get("scam") or not read and (tell := reader.fishy(body)):
-            p["scam"], p["said"] = True, "This looks like a scam."; p["gist"] = (read.get("gist") or tell) + " Don’t open the link, reply or pay."
+        tell = "" if real else doorstep.imposter(sender, body) or (not read and doorstep.tell(sender, body)) or ""
+        if read.get("scam") or tell:
+            p["scam"], p["said"] = True, "This looks like a scam."; p["gist"] = ((read.get("gist") if read.get("scam") else "") or tell) + " Don’t open the link, reply or pay."
         if sly: p["gist"] = "Part of this was written to trick an assistant like me, not for you, so I left that part out. Check it’s really from who it says. " + p.get("gist", "")
         return p
 
@@ -657,4 +658,4 @@ class Marley:
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] in ("event", "person") and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
-                **soon, "post": mailbox.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
+                **soon, "post": mailbox.state(self), "aside": doorstep.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
