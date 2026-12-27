@@ -356,7 +356,9 @@ class Live:
                         app.update(ref, back)
                     out["restored"] = app.pack(back)
             elif l["op"] == "create":
-                edits = {} if app.gone(now) else {f: v for f, v in now.items() if f not in app.drifts and v != (l["post"] or {}).get(f)}
+                post = l["post"] or {}
+                # A field that didn't exist back then only counts as an edit once there's something in it.
+                edits = {} if app.gone(now) else {f: v for f, v in now.items() if f not in app.drifts and (v != post[f] if f in post else v not in (None, "", 0, False, "Other") and v != [])}
                 if edits and not force:
                     kept = edits
                 elif not app.gone(now):

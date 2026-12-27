@@ -67,11 +67,16 @@ class Desk(App):
         return out
 
     def list(self, kind, **query):
-        rows = [{"ref": self.ref(kind, n.rsplit("/", 1)[1]), **self.db.get(n)} for n in self.db.names(f"desk/{kind}/")]
+        rows = [{"ref": self.ref(kind, n.rsplit("/", 1)[1]), **self._whole(kind, self.db.get(n))} for n in self.db.names(f"desk/{kind}/")]
         return [r for r in rows if all(r.get(k) == v for k, v in query.items())]
 
+    @staticmethod
+    def _whole(kind: str, row: dict | None) -> dict | None:
+        """Things saved before a field existed get that field, empty. So nothing else has to wonder."""
+        return None if row is None else {**{k: list(v) if isinstance(v, list) else v for k, v in SHAPE.get(kind, {}).items()}, **row}
+
     def read(self, ref):
-        return self.db.get(self._name(ref))
+        return self._whole(self.tail(ref)[0], self.db.get(self._name(ref)))
 
     def create(self, kind, fields, key):
         self.db.set(f"desk/{kind}/{key}", self._shape(kind, fields, SHAPE[kind]))
