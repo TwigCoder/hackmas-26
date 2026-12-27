@@ -100,3 +100,4 @@ def test_a_prize_survey_is_an_advert(m): assert read(m, "Take our 2 minute surve
 def test_a_sign_in_code_is_not_a_scam(m):
     assert not read(m, "Your verification code is 482913. It expires in 10 minutes. Never give it to anyone. If you didn't request this, ignore this email.", warning="It asks you to use a code.").get("scam")
     assert read(m, "Hi it's your bank. Your code is 482913, reply with it so we can stop the payment.", warning="It asks for a code.").get("scam")
+def test_how_to_cancel_is_not_a_plan_to_cancel(m): read(m, "To cancel, send a letter at least 7 days before January 17, 2027.", e("task", "Cancel membership", "2027-01-10", "To cancel, send a letter at least 7 days before January 17, 2027.")); assert [t["title"] for t in m.apps["desk"].list("task")] in (["Last day to cancel membership"], []) and "Cancel membership" not in str(m.apps["desk"].list("task"))

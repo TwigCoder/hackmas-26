@@ -104,7 +104,7 @@ def find(m, name: str, letter: str = "") -> dict:
     if out["email"]: return {**out, "from": "letter"}
     if m.made_up or not name: return out  # the Parkers' gym isn't on any map
     kept = m.journal.get("contacts") or {}; k = name.lower()
-    if (had := kept.get(k)) and time.time() - had["at"] < 30 * 86400: return {**out, **had}
+    if (had := kept.get(k)) and time.time() - had["at"] < (30 if had["email"] else 1) * 86400: return {**out, **had}
     site = next((s[1] for s in SITE.finditer(EMAIL.sub(" ", letter))), "") if letter else ""
     if not site and (town := m.journal.get("town")):
         try: got = on_map(name, town)

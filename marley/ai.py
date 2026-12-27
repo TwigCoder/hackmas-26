@@ -340,6 +340,7 @@ class Brain:
                 key, app, f = ("item", title.lower(), ""), "desk:item", {"title": title[:1].upper() + title[1:], "for": about}
             else: continue
             if kind == "task" and re.search(r"(?i)free cancell?ation|cancel[^.]{0,30} for free|full refund", quote) and re.match(r"(?i)cancel\s", title): f["title"] = "Last day to cancel " + title[7:] + " for free"
+            elif kind == "task" and re.search(r"(?i)\bto cancel\b|\bif you(?:['’]d like| want| wish)? to cancel|\bcancel (?:any ?time|at least|by)\b", quote) and re.match(r"(?i)cancel\s", title) and not re.search("(?i)trial", text): f["title"] = "Last day to cancel " + title[7:]
             if gone:
                 if kind != "buy" and app.startswith("desk"): past.append({"kind": key[0], "app": "desk", "op": "create", "fields": f, "why": why, "n": 1000 + len(past), "needs": [], "flags": []})
                 continue
