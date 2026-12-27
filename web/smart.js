@@ -25,7 +25,7 @@ const aiSays = () => `It reads your letters more carefully, understands you howe
 // What Marley runs on, and where to connect what's missing.
 function plugs() {
   const a = S.ai, p = S.pinecone.connected, row = (name, about, on, url, optional) => el('li', {}, el('div', {}, el('b', {}, name), el('small', {}, about)), on ? el('span', { class: 'on' }, 'Connected') : url ? el('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, `Connect${optional ? '' : ` ${name}`}`) : el('span', {}, 'Not connected'));
-  return el('ul', { class: 'plugs' }, a.there ? row(a.name, 'The AI. Reads, plans, answers and writes.', true) : a.options.map(o => row(o.name, o.about, false, o.url)), row('Pinecone', 'The memory. Finds the right line in all your letters, and keeps a backup.', p, a.memory), S.home && !S.practice ? row('AgentMail', 'The mailbox. Gives me an email address, so letters can come straight here.', S.post.there, S.post.url) : '');
+  return el('ul', { class: 'plugs' }, a.there ? row(a.name, 'The AI. Reads, plans, answers and writes.', true) : a.options.map(o => row(o.name, o.about, false, o.url)), row('Pinecone', `The memory. Finds the right line in all your letters by what it means, and keeps a backup.${p && S.home ? ' It’s already set up, so there’s nothing for you to do.' : ''}`, p, a.memory), S.home && !S.practice ? row('AgentMail', 'The mailbox. Gives me an email address, so letters can come straight here.', S.post.there, S.post.url) : '');
 }
 function drawAi() {
   const a = S.ai, first = a.there && !a.chosen && !world && tourAt() == null && view === 'today';

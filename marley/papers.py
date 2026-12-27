@@ -21,11 +21,16 @@ A_DAY = 40        # questions a home may put to the reranker each day; after tha
 EMPTY = set("what when where who which how why did does do is are was were has have can could will would should we i my our me you the a an of for to in on at it there any much many need get got".split())
 
 
+def _bare(s: str) -> str: return re.sub(r"\W+", " ", s.lower()).strip()
+
+
 def passages(title: str, text: str) -> list[str]:
     """A sentence or two each, so an answer is short enough to read at a glance."""
     out: list[str] = []
+    top = next((l.strip() for l in text.split("\n") if l.strip()), "")
+    heads = {_bare(title)} | ({_bare(top)} if len(top.split()) < 7 and not re.search(r"[.!?:,\d]$|\d", top) else set())
     for s in reader.sentences(text):
-        if len(s) < 4: continue
+        if len(s) < 4 or _bare(s) in heads: continue  # a heading answers nothing
         if out and (len(out[-1]) < 60 or len(s) < 25) and len(out[-1]) + len(s) < 240: out[-1] += (" " if re.search(r"[.!?:]$", out[-1]) else ". ") + s
         else: out.append(s[:600])
     return out[:80]
@@ -91,7 +96,7 @@ def agenda(m, q: str) -> dict | None:
 
 def yours(m) -> list[dict]:
     """Your dates, tasks, bills, people and lists, each as a sentence."""
-    out, desk, today = [], m.apps["desk"], m.clock().date().isoformat()
+    out, desk = [], m.apps["desk"]
     def day(iso): return say.day(iso, m.us)
     def add(text, kind, title, ref=""): out.append({"text": text, "said": text, "kind": kind, "title": title, "ref": ref})
     events = desk.list("event")
@@ -206,9 +211,14 @@ def ask(m, question: str) -> dict:
         if told:
             used = [{k: v for k, v in rows[order[n]].items() if k != "text"} for n in told["used"]]
             return {"question": q, "told": told["said"], "answers": used, "related": [] if used else near(q, rows), "how": "ai", "papers": len(listed(m))}
+    def hits(r: dict, said: str) -> bool:
+        """A letter's name only says which letter. The rest of the question says which line."""
+        rest = [w for w in re.findall(r"[a-z]{3,}", reader.DATES.sub(" ", q).lower()) if w not in EMPTY and w not in r["title"].lower()]
+        return not rest or _plain(" ".join(rest), [said])[0] > 0
     least = ANSWERS
     if scores is None:
         scores, least = _plain(q, [r["text"] for r in rows]), 0.09
+        scores = [x * .4 if r["kind"] == "paper" and not hits(r, r["said"]) else x for x, r in zip(scores, rows)]
     best = max(scores, default=0)
     good = sorted((r for r in ({**r, "score": round(s, 4)} for r, s in zip(rows, scores)) if r["score"] >= max(least, best * 0.1)), key=lambda r: -r["score"])
     out, seen = [], set()
@@ -218,6 +228,9 @@ def ask(m, question: str) -> dict:
             out.append({k: v for k, v in r.items() if k != "text"})
     for r in out:  # the sentence that answers it, without its neighbours
         parts = re.split(r"(?<=[.!?])\s+(?=[A-Z£$€])", r["said"]) if r["kind"] == "paper" else []
+        parts = [p for p in parts if _bare(p) != _bare(r["title"])]
+        parts = [p for p in parts if hits(r, p)] or parts
+        if len(parts) == 1: r["said"] = parts[0]
         if len(parts) > 1:
             marks = sorted(zip(_plain(q, parts), parts), reverse=True)
             if marks[0][0] > 0.05 and marks[0][0] > 1.5 * marks[1][0]: r["said"] = marks[0][1]

@@ -3,7 +3,7 @@
 
 // ---- what needs you, in one list
 const opened = new Set();
-const askCount = () => (tourAt() == null ? S.reminders.length + S.ahead.length : 0) + waiting().length;
+const askCount = () => (tourAt() == null ? S.reminders.length + S.ahead.length + (S.trust.some(t => t.offer) ? 1 : 0) : 0) + waiting().length;
 const btn_ = (t, run, main, about) => el('button', { class: `btn small${main ? ' main' : ''}`, type: 'button', disabled: !!busy, 'aria-label': about ? `${t}: ${about}` : null, onclick: run }, t);
 const need = (kind, title, note, side) => el('li', { class: `need k-${kind}` }, icon(kind), el('div', {}, title, note ? el('small', {}, note) : ''), el('div', { class: 'side' }, side));
 const gotIt = (keys, later) => act('told', async () => { await api('reminded', { keys, later }); if (later) toast('I’ll remind you again tomorrow.'); });
@@ -20,7 +20,7 @@ function aheadRow(a) {
     if (d.add) return act('ahead', async () => { const r = await api('do', { op: 'create', target: `desk:${d.add}`, fields: d.fields }); await over(); toast(d.add === 'task' ? `Added “${d.fields.title}” to your to-dos.` : `Added “${d.fields.title}” to your list.`, 'Undo', () => takeBack([r.link])); });
     if (d.got) return act('ahead', async () => { const all = []; for (const ref of d.got) all.push((await api('do', { op: 'update', target: ref, fields: { got: true } })).link); toast('Ticked off.', 'Undo', () => takeBack(all)); });
     if (d.set) return act('ahead', async () => { const r = await api('do', { op: 'update', target: d.set, fields: d.fields }); toast('Updated.', 'Undo', () => takeBack([r.link])); });
-    if (d.write) return S.ai.on ? write('other', d.write) : write('accept', d.write);
+    if (d.write) return write('other', d.write);
     if (d.refund) return write('refund', d.refund); if (d.cancel) return write('cancel', d.cancel); if (d.go) return go(d.go);
     if (d.town) return go('settings', () => { const i = $('townSet').querySelector('input'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } });
     if (d.open) { const x = S.desk.event.find(e => e.ref === d.open); x ? thing('event', x, null, a.day) : go('calendar', () => pickDay(a.day)); }

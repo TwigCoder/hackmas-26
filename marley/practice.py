@@ -40,23 +40,6 @@ class Practice:
             "number": i, "title": t, "body": b, "state": "open", "labels": [{"name": l} for l in labels], "assignees": [],
             "updated_at": f"{today - dt.timedelta(days=age)}T09:00:00Z", "comments": 0} for i, (t, labels, age, b) in enumerate(SEED, 41)}})
 
-    @staticmethod
-    def furnish(m) -> None:
-        """Give a new visitor a morning that has already begun: one routine has run with
-        what it's trusted to do, and one bigger job is waiting for a decision."""
-        today = m.clock().date()
-        day, later = today.isoformat(), (today + dt.timedelta(days=1)).isoformat()
-        soon = min(m.clock().hour + 2, 22)
-        for title in ("Ring the cocoa supplier", "Sign the January rota"):
-            m.apps["desk"].create("task", {"title": title, "due": day}, new_id("k"))
-        for d, title, a, b in ((day, "Cocoa tasting", f"{soon:02d}:00", f"{soon + 1:02d}:00"), (later, "Sleigh inspection with Dasher", "09:30", "10:30"), (later, "Rota meeting", "14:00", "14:30")):
-            m.apps["desk"].create("event", {"title": title, "start": f"{d} {a}", "end": f"{d} {b}"}, new_id("k"))
-        for k in ("github/issue/update", "desk/task/create"):
-            m.trust.set(k, "do")
-        m.add_routine("Morning tidy", {"at": "08:00"}, recipe="tidy")
-        m.propose(recipe="tidy", goal="Morning tidy", origin="Morning tidy")
-        m.propose(recipe="handoff", goal="Hand off before the holiday", origin="Holiday reminder")
-
     # -- an ordinary household -----------------------------------------------------------
     def furnish_home(self, m) -> None:
         now, today = m.clock(), m.clock().date()

@@ -48,7 +48,7 @@ def test_a_lost_computer_comes_back_from_the_link(tmp_path):
             s = go("/api/state")[1]
             if s["pinecone"]["online"] and s["pinecone"]["copied"] >= s["head"][0]: break
             time.sleep(.3)
-        time.sleep(1); return s
+        time.sleep(2.5); return s
     p = serve(tmp_path, 8127, **env)
     try:
         go("/api/welcome", {"name": "Pat", "people": [{"name": "Leo", "birthday": "05-04"}]})

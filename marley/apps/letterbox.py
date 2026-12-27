@@ -27,7 +27,7 @@ class Letterbox(App):
 
     @staticmethod
     def _fields(m):
-        return {"title": m.get("subject") or "(no subject)", "from": m.get("from", ""), "text": (m.get("extracted_text") or m.get("text") or m.get("preview") or "")[:12000], "unread": "unread" in m.get("labels", ["unread"])}
+        return {"title": m.get("subject") or "(no subject)", "from": m.get("from", ""), "text": (m.get("text") or m.get("extracted_text") or m.get("preview") or "")[:12000], "unread": "unread" in m.get("labels", ["unread"])}
 
     def list(self, kind, **query):
         return [{"ref": self.ref("letter", quote(m["message_id"], safe="")), **self._fields(m)} for m in self.http("GET", self._path("?limit=30")).get("messages", []) if "sent" not in m.get("labels", [])]

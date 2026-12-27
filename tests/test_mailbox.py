@@ -104,3 +104,53 @@ def test_a_surprising_bill_is_asked_about(m):
 def test_leaving_one_out_keeps_the_numbers_straight(m):
     from marley.lessons import _renumber
     assert [(c["n"], c["needs"]) for c in _renumber([{"n": 2, "needs": []}, {"n": 5, "needs": [2, 1]}])] == [(0, []), (1, [0])]
+
+# -- found by going back over the code
+SCHOOL = "Maple School <office@maple.example>"
+def trusted(m): me(m); mailbox.put(m, known=["office@maple.example"])
+def test_nobody_can_borrow_a_name_you_trust(m):
+    trusted(m); m.mail.get(SCHOOL, "Class trip", LETTER, authentication_results={"dkim": "pass", "dmarc": "fail"}); look(m); assert have(m) == ([], [])
+    m.mail.get("Mallory <m@evil.example>", "Fwd: fees", GMAIL.replace("$18.00", "$999.00")); look(m); assert have(m) == ([], []) and all(p["mail"] != "office@maple.example" for p in m.proposals() if "999" in str(p["changes"]))
+    m.mail.get("Pat <pat@home.example>", "x", "Buy a yacht", authentication_results={"dkim": "pass", "dmarc": "none"}); look(m); assert not m.apps["desk"].list("item")
+    m.mail.get(SCHOOL, "Book fair", "The book fair is on Tuesday, January 19 at 4pm."); look(m); assert len(have(m)[0]) == 1
+def test_being_automatic_does_not_let_strangers_in(m):
+    m.trust.set("desk/event/create", "do"); m.mail.get(SCHOOL, "Class trip", LETTER); look(m); assert have(m) == ([], [])
+    m.journal.set("first", False); assert m.give("Pasted", "The book fair is on Tuesday, January 19 at 4pm.")["status"] == "waiting"
+def test_a_letter_and_its_attachment_are_one(m, monkeypatch):
+    me(m); monkeypatch.setattr(mailbox, "_files", lambda m, f: [("trip.pdf", LETTER), ("bank.csv", "Date,Description,Amount\n2026-12-20,SHOP,-$5.00\n")]); m.mail.get(SCHOOL, "Class trip", "Dear families, the letter is attached.\n\nMaple School"); look(m)
+    assert len([p for p in m.proposals() if p["changes"]]) == 1 and m.journal.names("money/")
+def test_a_blip_does_not_lose_a_letter(m):
+    trusted(m); m.mail.get(SCHOOL, "Book fair", "The book fair is on Tuesday, January 19 at 4pm."); real, n = m.mail, [0]
+    def flaky(method, path, *a, **k):
+        if "/messages/" in path: n[0] += 1; raise Unreachable("busy", 503)
+        return real(method, path, *a, **k)
+    m.mail = flaky; look(m); m.mail = real; look(m); assert n == [1] and len(have(m)[0]) == 1
+    m.mail = flaky; real.get(SCHOOL, "x", "y"); [look(m) for _ in range(8)]; assert n == [6]  # and one that never loads is let go
+def test_more_than_a_page_while_asleep(m):
+    trusted(m); real = m.mail; [real.get(SCHOOL, f"Note {n}", f"Meeting {n} is on Tuesday, January {n % 9 + 10} at 4pm.") for n in range(24)]
+    def paged(method, path, *a, **k):
+        if "/messages?" not in path: return real(method, path, *a, **k)
+        at = int(path.split("page_token=")[1]) if "page_token" in path else 0; rows = list(reversed(real.mail))
+        return {"messages": [{"message_id": x["message_id"], "labels": []} for x in rows[at:at + 10]], **({"next_page_token": str(at + 10)} if at + 10 < len(rows) else {})}
+    m.mail = paged; assert [look(m) for _ in range(4)] == [10, 10, 4, 0]
+def test_a_question_by_email_is_answered(m):
+    me(m); m.give("Pasted", "Zoo trip\n\nThe zoo trip is on Thursday, January 14 at 9am.\n\nPhones must stay at home."); m.mail.get("pat@home.example", "Phones", "Are phones allowed on the zoo trip?", extracted_text="Are phones allowed on the zoo trip?"); look(m)
+    assert "stay at home" in m.mail.sent[-1]["text"] and m.mail.sent[-1]["to"] == ["pat@home.example"]; n = len(m.mail.sent)
+    m.mail.get("pat@home.example", "Automatic reply: Monday", "Are you there?", extracted_text="Are you there?"); look(m); assert len(m.mail.sent) == n
+def test_a_draft_that_went_missing_is_written_again(m):
+    mailbox.put(m, to="pat@home.example", brief=True); m.do("create", "desk:task", {"title": "x", "due": "2026-12-29"}); mailbox.plan(m); m.mail.drafts.clear(); m.do("update", m.apps["desk"].list("task")[0]["ref"], {"title": "y"}); mailbox.plan(m)
+    assert ["- y" in d["text"] for d in m.mail.drafts.values()] == [True]
+def test_a_failing_mailbox_is_left_alone_a_while(m):
+    mailbox.put(m, to="pat@home.example", brief=True); m.do("create", "desk:task", {"title": "x", "due": "2026-12-29"}); m.mail.down = Unreachable("busy", 503); mailbox.plan(m); n = len(m.mail.calls); mailbox.plan(m); assert len(m.mail.calls) == n
+    m.mail.down = Unreachable("The 'draft_create' permission", 403); mailbox.put(m, wait=0); mailbox.plan(m); assert mailbox.state(m)["trouble"]  # refused, but nothing breaks
+
+def test_a_key_for_one_inbox(tmp_path):
+    (tmp_path / "inbox").write_text("us@agentmail.to\n"); spare, post = mailbox.Spare(tmp_path), Post()
+    def tight(method, path, *a, **k):
+        if path == "/v0/inboxes" or "drafts" in path: raise Unreachable(f"answered 403: does not have the '{'draft_create' if 'drafts' in path else 'inbox_create'}' permission", 403)
+        return post(method, path, *a, **k)
+    def home(n): x = Marley(tmp_path / n, connected={}); x.clock = lambda: NOW; x.mail, x.spare = tight, spare; return x
+    a, b = home("a"), home("b"); assert mailbox.open_box(a)["inbox"] == "us@agentmail.to"
+    with pytest.raises(Refused): mailbox.open_box(b)  # never two people's letters in one place
+    mailbox.put(a, to="pat@home.example", brief=True); a.do("create", "desk:task", {"title": "x", "due": "2026-12-29"}); mailbox.plan(a); assert "schedule drafts" in mailbox.state(a)["trouble"]
+    n = len(post.calls); mailbox.close(a); assert not any(c[0] == "DELETE" for c in post.calls[n:]) and mailbox.open_box(b)["inbox"]  # it was here before us, so it isn't deleted

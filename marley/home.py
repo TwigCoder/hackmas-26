@@ -40,7 +40,7 @@ def dinners(world: Rehearsal, now: dt.datetime, days: int = 5, diet: str = "", a
     pool = [m for m in MEALS if (not diet or m[2] in DIETS[diet]) and not any(b in (m[0] + " " + m[3]).lower() for b in found)]
     if len(pool) < days:
         raise Refused("Not enough of the dinners I know fit that. Try fewer days.")
-    events, had = say.expand(world.list(cal(world), "event"), now.date(), now.date() + dt.timedelta(days=days + 1)), {e["title"].lower() for e in world.list("desk", "event")}
+    events = say.expand(world.list(cal(world), "event"), now.date(), now.date() + dt.timedelta(days=days + 1))
     first = now.date() + dt.timedelta(days=now.hour >= 17)
     busy_days, bought = [], {i["title"].lower() for i in world.list("desk", "item") if not i["got"]}
     turn = first.toordinal() // 7
@@ -56,7 +56,6 @@ def dinners(world: Rehearsal, now: dt.datetime, days: int = 5, diet: str = "", a
         pool.remove(meal)
         last_kind = meal[2]
         if busy: busy_days.append(f"{day:%A}")
-        eat = "18:30"
         start = f"{dt.datetime.combine(day, dt.time(18, 30)) - dt.timedelta(minutes=meal[1]):%H:%M}"
         got = world.change("create", "desk:event", {"title": f"Dinner: {meal[0]}", "start": f"{day} {start}", "end": f"{day} 19:15"},
                            f"{meal[1]} minutes to make" + (f", because of {busy['title']}" if busy else ""))

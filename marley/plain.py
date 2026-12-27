@@ -203,7 +203,6 @@ def shapes(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) 
 
 def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -> str | None:
     """Changing something that's already here: "I paid the electric bill", "move the dentist to Friday"."""
-    open_ = {"task": lambda x: not x["done"], "bill": lambda x: not x["paid"], "item": lambda x: not x["got"]}
     live = lambda x: all(not x.get(k) for k in ("done", "paid", "got"))
     if re.match(r"(?:i |we )?(?:just )?(?:got|bought|picked up)\s+(?:everything|it all|all of it|the lot|all the shopping)\b", g, re.I):
         rows = [{**i, "kind": "item"} for i in world.list("desk", "item") if not i["got"]]

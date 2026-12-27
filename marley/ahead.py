@@ -136,7 +136,7 @@ def look(m, now_: bool = False) -> None:
         if tags: found.append((e, tags, text))
     kept = m.journal.get("sky_means") or {}
     sig = lambda e, tags: hashlib.sha256(json.dumps([e["title"].lower(), e.get("place", ""), sorted(tags)]).encode()).hexdigest()[:12]
-    new = {sig(e, t): (e, t, x) for e, t, x in found if sig(e, t) not in kept}
+    new = dict(list({sig(e, t): (e, t, x) for e, t, x in found if sig(e, t) not in kept}.items())[:12])
     if new and m.brain.on and not m.practice:
         try: kept = {**kept, **dict(zip(new, m.brain.sky([(e["title"], e.get("place", ""), e.get("notes", ""), x) for e, _, x in new.values()])))}; m.journal.set("sky_means", dict(list(kept.items())[-80:]))
         except Exception: pass  # my own rules below will do
@@ -183,7 +183,7 @@ def notes(m) -> list[dict]:
         if e["start"][:10] > (today + dt.timedelta(days=1)).isoformat(): continue
         want = [i for i in items if len(flat(i["for"])) > 3 and (flat(i["for"]) in flat(e["title"]) or flat(e["title"]) in flat(i["for"]))]
         if want: add("ready", f"{e['ref']}|{e['start']}", f"{e['title']} is {_when(m, e['start'], e.get('allday'))}. Is everything ready?", f"Still on your list: {_and([_low(i['title']) for i in want[:8]])}.", [{"label": "Got it all", "got": [i["ref"] for i in want]}], e["ref"], 0, e["start"][:10])
-    tasks, things = desk.list("task"), " ".join(flat(x["title"]) + " " + flat(x.get("for", "")) for x in desk.list("task") + desk.list("item") + desk.list("event"))
+    things = " ".join(flat(x["title"]) + " " + flat(x.get("for", "")) for x in desk.list("task") + desk.list("item") + desk.list("event"))
     for p in desk.list("person"):
         if not p["birthday"]: continue
         d = remind.birthday_on(p["birthday"], today); n = (d - today).days
@@ -198,6 +198,7 @@ def notes(m) -> list[dict]:
         if b["every"] and not b["paid"] and rows and rows[0]["date"] >= recent and b["amount"] * 1.03 < rows[0]["amount"] < b["amount"] * 1.7 and rows[0]["group"] != "Bills":
             c = b["currency"]; add("price", f"{b['ref']}|{rows[0]['amount']}", f"{b['title']} went up from {c}{b['amount']:,.2f} to {c}{rows[0]['amount']:,.2f}.", f"You paid the new price on {say.day(rows[0]['date'], us)}.", [{"label": "Update the bill", "set": b["ref"], "fields": {"amount": rows[0]["amount"]}}, {"label": "Write to cancel it", "cancel": b["title"]}], "", 3)
     for shop, rows in by.items():
+        rows = sorted(rows, key=lambda r: (r["date"], r["amount"]), reverse=True)
         twice = next((r for r, q in zip(rows, rows[1:]) if r["date"] >= recent and (r["date"], r["amount"]) == (q["date"], q["amount"]) and r["amount"] >= 10), None)
         if twice: add("twice", f"{shop}|{twice['date']}|{twice['amount']}", f"{twice['title']} charged {twice['currency']}{twice['amount']:,.2f} twice on {say.day(twice['date'], us)}.", "It may be right, but it’s worth a look.", [{"label": "Write to them", "refund": f"being charged {twice['currency']}{twice['amount']:,.2f} twice by {twice['title']} on {say.day(twice['date'], us)}"}], "", 2)
     s = money.summary(m); spent, cap = (s["months"].get(f"{today:%Y-%m}") or {}).get("total", 0), s["budget"]
@@ -242,15 +243,16 @@ ASKED = re.compile(r"\b(weather|forecast|temperature|umbrella|rain(?:ing|y|coat)
 
 
 def answer(m, q: str) -> dict | None:
-    if not ASKED.search(q) or re.search(r"\b(letter|school say|permission|allowed)\b", q, re.I): return None
+    if not ASKED.search(q) or re.search(r"\b(letter|school say|permission|allowed)\b|^(?:did|does the|do they)\b", q, re.I): return None
     from .plain import when
     say_ = lambda t: {"question": q, "answers": [{"said": t, "kind": "weather", "title": ""}], "papers": 0}
+    flat = lambda s: set(re.findall(r"[a-z]{3,}", s.lower())) - {"the", "and", "for", "you", "are", "how", "hot", "wet", "cold", "warm", "get", "will", "does", "have", "should", "week", "weekend", "raincoat", "snow", "storm", "forecast", "day", "too", "out", "with", "our", "can", "wear", "any", "need", "outside", "weather", "need", "will", "rain", "take", "bring", "what", "wear", "today", "tomorrow", "umbrella", "coat", "jacket", "this", "with", "like", "going"}
+    e = next((e for e in plans(m, 7) if flat(e["title"]) & flat(q)), None)
+    if not e and any(flat(x["title"]) & flat(q) for x in m.apps["desk"].list("event")): return None  # too far off for a forecast, but the letter may say
     if not m.practice and not m.journal.get("town"): return say_("I don’t know where you live yet. Add your town in Settings and I can tell you.")
     try: h = hours(m)
     except (OSError, ValueError, KeyError): return say_("I couldn’t get the forecast just now. Try again in a minute.")
     now, all_ = m.clock(), {d["day"]: d for d in days(m, h)}; name = (m.journal.get("town") or {"name": "your town"})["name"]
-    flat = lambda s: set(re.findall(r"[a-z]{4,}", s.lower())) - {"weather", "need", "will", "rain", "take", "bring", "what", "wear", "today", "tomorrow", "umbrella", "coat", "jacket", "this", "with", "like", "going"}
-    e = next((e for e in plans(m, 7) if flat(e["title"]) & flat(q)), None)
     if e and not e.get("allday"):
         at = between(h, e["start"], e["end"])
         if at:

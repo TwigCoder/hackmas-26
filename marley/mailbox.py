@@ -12,11 +12,12 @@ import html
 import json
 import re
 import secrets
+import threading
 import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from . import ahead, reader, say
+from . import ahead, papers, reader, say
 from .apps.gateway import Unreachable
 from .world import Refused
 
@@ -27,6 +28,29 @@ HEAD = re.compile(r"(?im)^[ >*]*(from|subject|date|sent|to|cc|reply-to)\s*:\*?\s
 
 def get(m) -> dict: return m.journal.get("post") or {}
 def put(m, **k) -> dict: d = {**get(m), **k}; m.journal.set("post", d); return d
+
+
+class Spare:
+    """An inbox that already exists, for a key that can't make new ones. Only one home can have it, or
+    people would get each other's letters. The address goes in a file called inbox, beside the homes."""
+    def __init__(self, root): self.file, self.lock = root / "inbox", threading.Lock()
+
+    def _read(self) -> tuple[str, str]:
+        try: a, _, who = self.file.read_text().strip().partition(" ")
+        except OSError: return "", ""
+        return a, who
+
+    def take(self, who: str) -> str:
+        with self.lock:
+            a, had = self._read()
+            if not a: raise Refused("The AgentMail key can’t make new addresses. Make a key with full access in AgentMail, then swap it in on Fly.io.")
+            if had and had != who: raise Refused("Someone else here already has the email address. A key with full access would let everyone have their own.")
+            self.file.write_text(f"{a} {who}"); return a
+
+    def give_back(self, who: str) -> None:
+        with self.lock:
+            a, had = self._read()
+            if had == who: self.file.write_text(a)
 
 
 def state(m) -> dict:
@@ -53,6 +77,10 @@ def open_box(m) -> dict:
         mark = m.journal.get("post_mark") or secrets.token_hex(3)
         m.journal.set("post_mark", mark)  # the same try twice makes one address, not two
         try: got = _call(m, "POST", "/v0/inboxes", {"username": f"marley-{who + '-' if who else ''}{mark}", "display_name": "Marley", "client_id": f"marley-{mark}"})
+        except Refused:
+            if not m.spare: raise
+            got = {"inbox_id": m.spare.take(m.root.name)}; put(m, shared=True)  # the key only opens one inbox, so one home has it
+            _call(m, "GET", f"/v0/inboxes/{quote(got['inbox_id'], safe='')}/messages?limit=1")
         except Unreachable as e: raise Refused("AgentMail has no room for another address on its current plan." if re.search("limit|exceed|quota", str(e), re.I) else "AgentMail didn’t answer. Try again in a minute.")
         put(m, inbox=got.get("email") or got["inbox_id"], seen=[], count=0)
     return state(m)
@@ -87,6 +115,11 @@ def brief(m, on: bool, at: str = "") -> dict:
     if on and not get(m).get("to"): raise Refused("Tell me your email address first.")
     put(m, brief=on, **({"at": at} if at else {})); plan(m, True)
     return state(m)
+
+
+def _sure(full: dict) -> bool:
+    """Whether it really came from the address it says. DKIM alone only proves that somebody signed it."""
+    v = (full.get("authentication_results") or {}).get("dmarc"); return str(v.get("result") or v.get("status") if isinstance(v, dict) else v).lower() == "pass"
 
 
 # -- the morning email -------------------------------------------------------------------------
@@ -127,7 +160,7 @@ def _plan(m, now_: bool) -> None:
     if not m.mail or not p.get("inbox"): return
     now, had, keep = m.clock(), dict(p.get("drafts") or {}), {}
     mark = [m.journal.head(), hashlib.sha256(json.dumps([(m.journal.get("sky") or {}).get("days", [])[:2], (m.journal.get("sky") or {}).get("tips")]).encode()).hexdigest()[:8], now.date().isoformat(), p.get("at", "07:30"), p.get("to"), bool(p.get("brief"))]
-    if not now_ and p.get("mark") == mark: return
+    if not now_ and (p.get("mark") == mark or time.time() < p.get("wait", 0)): return
     zone, h = m.zone() or dt.timezone.utc, p.get("at", "07:30")
     for n in range(AHEAD + 1):
         day = now.date() + dt.timedelta(days=n); at = dt.datetime.combine(day, dt.time.fromisoformat(h))
@@ -140,24 +173,31 @@ def _plan(m, now_: bool) -> None:
         old = had.pop(key, None)
         if old and old["sig"] == sig: keep[key] = old; continue
         try:
-            if old: _call(m, "PATCH", _at(m, f"/drafts/{quote(old['id'], safe='')}"), body); keep[key] = {"id": old["id"], "sig": sig}
-            else: keep[key] = {"id": _call(m, "POST", _at(m, "/drafts"), body)["draft_id"], "sig": sig}
-        except Unreachable as e:
-            if old and e.status == 404: continue
+            if old:
+                try: _call(m, "PATCH", _at(m, f"/drafts/{quote(old['id'], safe='')}"), body)
+                except Unreachable as e:
+                    if e.status != 404: raise
+                    old = None  # someone deleted it, so write it again
+            if not old:  # the same try twice makes one draft, not two
+                nonce = (get(m).get("trying") or {}).get(key) or secrets.token_hex(6); put(m, trying={**(get(m).get("trying") or {}), key: nonce})
+                old = {"id": _call(m, "POST", _at(m, "/drafts"), {**body, "client_id": f"morning-{nonce}"})["draft_id"]}
+                put(m, trying={k: v for k, v in get(m)["trying"].items() if k != key})
+            keep[key] = {"id": old["id"], "sig": sig}
+        except (Unreachable, Refused) as e:
             if old: keep[key] = old
-            put(m, drafts={**had, **keep}, trouble="I couldn’t update your morning email. I’ll try again."); return
+            put(m, drafts={**had, **keep}, wait=time.time() + 300, trouble="Your morning email needs an AgentMail key that can schedule drafts. Everything else works." if "draft_create" in str(e) else "I couldn’t update your morning email. I’ll try again."); return
     for key, old in had.items():
         if key < now.date().isoformat() or (key == now.date().isoformat() and h <= f"{now:%H:%M}"): continue  # gone out already
         try: _call(m, "DELETE", _at(m, f"/drafts/{quote(old['id'], safe='')}"))
-        except Unreachable as e:
-            if e.status != 404: keep[key] = old
-    put(m, drafts=keep, mark=mark, trouble="")
+        except (Unreachable, Refused) as e:
+            if getattr(e, "status", 0) != 404: keep[key] = old
+    put(m, drafts=keep, mark=mark, wait=0, trouble="")
 
 
 # -- what comes in -----------------------------------------------------------------------------
 def plain(full: dict) -> str:
     """The words of an email. Not the 'new text only' version, which loses whatever was forwarded."""
-    t = full.get("text") or ""
+    t = re.sub(r"\n--\s*\nSent via AgentMail\s*$", "", full.get("text") or "")
     if len(t.strip()) < 20 and full.get("html"):
         t = re.sub(r"(?is)<(script|style|head)\b.*?</\1>", " ", full["html"])
         t = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?i)<br\s*/?>|</(?:p|div|tr|li|h\d)>", "\n", t)))
@@ -201,27 +241,45 @@ def _files(m, full: dict) -> list[tuple[str, str]]:
 def take(m, full: dict) -> str:
     """One email, sorted. Says what became of it."""
     p, who, text = get(m), _addr(full.get("from", "")), plain(full)
-    ok = full.get("authentication_results") or {}
-    you = bool(p.get("to")) and who == p["to"] and "pass" in (str(ok.get("dmarc", "")).lower(), str(ok.get("dkim", "")).lower())
-    if who.endswith("@google.com") and "forwarding" in who and (c := re.search(r"(?i)confirmation code[^\d]{0,20}(\d{6,12})", text) or re.search(r"\(#(\d{6,12})\)", full.get("subject", ""))):
+    real = _sure(full); you = real and bool(p.get("to")) and who == p["to"]
+    if real and who.endswith("@google.com") and "forwarding" in who and (c := re.search(r"(?i)confirmation code[^\d]{0,20}(\d{6,12})", text) or re.search(r"\(#(\d{6,12})\)", full.get("subject", ""))):
         put(m, gmail=c[1]); return "code"
     subject, words, first, sent_on = unwrap(full.get("subject", ""), text)
     if you and not sent_on and not full.get("attachments"):
         said = (full.get("extracted_text") or words).strip()
         said = re.split(r"(?m)^\s*(?:--\s*$|sent from my |on .{5,80} wrote:)", said, flags=re.I)[0].strip()
         if said and len(said) < 400 and not (len(said) > 160 and reader.DATES.search(said) and "\n\n" in said):
-            pr = m.propose(goal=" ".join(said.split()), origin="you")
-            if pr.get("sure"): m.commit(pr["id"], [c["n"] for c in pr["changes"]], pr["seal"], by="marley")
-            return "asked"
-    sender = first or full.get("from", "")
-    known = you or _addr(sender) in p.get("known", [])
+            if re.match(r"auto(?:matic)?\b|out of office", full.get("subject") or "", re.I): return "away"  # or two machines could talk all day
+            return _asked(m, " ".join(said.split()), subject)
+    # Anyone can type "forwarded message" and a name you trust, so only what you forward counts as from them.
+    sender = first if first and you else full.get("from", "")
+    known = you or real and who in p.get("known", [])
     if not sent_on and not you and reader.is_junk(sender, subject, words): return "advert"
+    files = _files(m, full); apart = [f for f in files if re.search(r"\.(csv|tsv|ofx|qfx|qbo|ics)$", f[0], re.I)]
+    whole = "\n\n".join(x for x in [words, *(t for n, t in files if (n, t) not in apart)] if len(x) > 15)  # a letter and its attachment are one letter
     found = 0
-    for name, body in ([(subject or "An email", words)] if len(words) > 15 else []) + _files(m, full):
+    for name, body in ([(subject or "An email", whole)] if whole else []) + apart:
         try: pr = m.give(name, body, first=None if known else False, mail=_addr(sender))
         except Refused: continue
         found += len(pr["changes"])
     return "sorted" if found else "kept"
+
+
+def _asked(m, said: str, subject: str) -> str:
+    """Something you wrote to him yourself. Done like anything you'd type, and a question gets its answer by email."""
+    pr, back = m.propose(goal=said), ""
+    if pr.get("sure"): m.commit(pr["id"], [c["n"] for c in pr["changes"]], pr["seal"], by="marley")
+    elif pr["status"] == "ask" or pr["status"] == "unsure" and "?" in said:
+        got = papers.ask(m, said); back = got.get("told") or (got["answers"][0]["said"] if got.get("answers") else "") or "\n".join(f"{say.day(r['when'], m.us)}: {r['title']}" for r in got.get("agenda") or [])
+        back = back or "I don’t have anything about that yet. Forward me the letter it would be in, and ask again."
+    elif pr["status"] == "draft": back = f"Here’s a draft for you to send.\n\nSubject: {pr['draft']['subject']}\n\n{pr['draft']['body']}"
+    elif pr["status"] == "unsure": m.do("create", "desk:task", {"title": said[:200]})  # better a to-do than nothing
+    today = m.clock().date().isoformat(); n = (get(m).get("replies") or {}).get(today, 0)
+    if back and n < 20:
+        put(m, replies={today: n + 1})
+        try: _call(m, "POST", _at(m, "/messages/send"), {"to": [get(m)["to"]], "subject": f"Re: {subject or 'your question'}", "text": f"{back}\n\nMarley"})
+        except Unreachable: put(m, trouble="I couldn’t send you a reply just now.")
+    return "asked"
 
 
 def check(m, wait: int = EVERY) -> int:
@@ -233,18 +291,28 @@ def check(m, wait: int = EVERY) -> int:
 def _check(m, wait: int) -> int:
     p = get(m)
     if not m.mail or not p.get("inbox") or time.time() - p.get("last", 0) < wait: return 0
-    put(m, last=time.time()); n = 0
-    try: rows = _call(m, "GET", _at(m, "/messages?limit=30")).get("messages", [])
-    except (Unreachable, Refused) as e: put(m, trouble="I couldn’t check your mail just now. I’ll keep trying."); return 0
-    seen = list(p.get("seen") or [])
+    put(m, last=time.time()); n, rows, page, seen = 0, [], "", list(p.get("seen") or [])
+    try:
+        for _ in range(5):  # back to the last one I've seen, in case a lot came while I was asleep
+            got = _call(m, "GET", _at(m, "/messages?limit=50" + (f"&page_token={quote(page, safe='')}" if page else ""))); some = got.get("messages") or []; rows += some; page = got.get("next_page_token") or ""
+            if not page or any(r["message_id"] in seen for r in some): break
+    except (Unreachable, Refused): put(m, trouble="I couldn’t check your mail just now. I’ll keep trying."); return 0
+    tries = dict(p.get("tries") or {})
     for r in reversed(rows):
-        if r["message_id"] in seen or "sent" in (r.get("labels") or []): continue
-        seen.append(r["message_id"]); put(m, seen=seen[-400:])  # first, so one bad email can't be tried for ever
-        try: took = take(m, _call(m, "GET", _at(m, f"/messages/{quote(r['message_id'], safe='')}")))
+        k = r["message_id"]
+        if k in seen or "sent" in (r.get("labels") or []): continue
+        try: full = _call(m, "GET", _at(m, f"/messages/{quote(k, safe='')}"))
+        except (Unreachable, Refused):  # it'll still be there in a minute
+            tries[k] = tries.get(k, 0) + 1; put(m, tries=tries)
+            if tries[k] < 5: break
+            full = None
+        seen.append(k); put(m, seen=seen[-1000:], tries={x: v for x, v in tries.items() if x != k})  # first, so one bad email can't be tried for ever
+        if not full: continue
+        try: took = take(m, full)
         except Exception as e: print(f"An email couldn't be read: {type(e).__name__} {str(e)[:120]}", flush=True); continue
         n += 1; put(m, count=get(m).get("count", 0) + (took != "code"))
-        if n >= 10: break
-    if get(m).get("trouble"): put(m, trouble="")
+        if n >= 10: put(m, last=0); break  # the rest in a moment
+    if get(m).get("trouble") and not tries: put(m, trouble="")
     return n
 
 
@@ -255,9 +323,11 @@ def tick(m) -> None:
 
 def close(m) -> None:
     """Stops the morning emails and gives the address back. Used when someone deletes everything."""
-    if not m.mail or not get(m).get("inbox"): return
-    for d in (get(m).get("drafts") or {}).values():
-        try: _call(m, "DELETE", _at(m, f"/drafts/{quote(d['id'], safe='')}"))
-        except (Unreachable, Refused): pass
-    try: _call(m, "DELETE", _at(m, ""))
-    except (Unreachable, Refused): pass
+    with m.posting:
+        p = get(m)
+        if not m.mail or not p.get("inbox"): return
+        for path in [f"/drafts/{quote(d['id'], safe='')}" for d in (p.get("drafts") or {}).values()] + ([] if p.get("shared") else [""]):
+            try: _call(m, "DELETE", _at(m, path))
+            except (Unreachable, Refused): pass
+        put(m, inbox="", drafts={}, brief=False)
+        if p.get("shared") and m.spare: m.spare.give_back(m.root.name)

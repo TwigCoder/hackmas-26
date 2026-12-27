@@ -119,6 +119,7 @@ class Homes:
         self.connected, self.looked = connectors(), time.time()
         self.engine, self.setup, self.mail = ai.engine(self.connected), setup_links(), self.post()
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
+        self.spare = mailbox.Spare(root)
         self.made: list[float] = []
         self.erased: dict[str, float] = {}
         self.busy: dict[str, list[float]] = {}
@@ -175,6 +176,7 @@ class Homes:
             m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
             m.model, m.private = None, not pretend
             m.brain.engine, m.setup, m.mail = self.engine, self.setup, None if pretend else self.mail
+            m.spare = None if pretend else self.spare
             if new and not pretend and cloud and time.time() - self.erased.get(name, 0) > 900:
                 try:
                     m.back = m.mind.restore()
@@ -206,10 +208,10 @@ class Homes:
         """Everything in this home, gone. The next visit starts from the welcome."""
         who, pretend = self.who(headers)
         name = ("practice/" if pretend else "homes/") + self.name(who)
-        self.get(headers)  # opened first, because it knows what it has copied elsewhere
+        m = self.get(headers)  # opened first, because it knows what it has copied elsewhere
+        mailbox.close(m)  # may be slow, so nobody else waits for it
         with self.lock:
             m = self.rooms.get(name)
-            if m: mailbox.close(m)
             if m and m.mind.cloud:
                 m.mind.forget_all()
             self.shut(name)
@@ -243,7 +245,7 @@ class Homes:
     def clock(self):
         while True:
             time.sleep(20)
-            if (not self.engine or not self.url or not self.mail) and time.time() - self.looked > 120: self.look()
+            if time.time() - self.looked > (600 if self.engine and self.url and self.mail else 120): self.look()  # a key can be swapped too
             for name, m in list(self.rooms.items()):
                 try:
                     if name.startswith("homes/"): m.tick(); ahead.tick(m); mailbox.tick(m)
@@ -366,6 +368,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         m.journal.set("first", bool(b.get("on"))); return 200, {}
     if path.startswith("/api/post/"):
         do = path.rsplit("/", 1)[1]
+        if do == "open" and room.practice: room.look()
         if do == "open": return 200, mailbox.open_box(m)
         if do == "email": return 200, mailbox.ask_email(m, str(b.get("to", "")))
         if do == "code": return 200, mailbox.confirm(m, str(b.get("code", "")))
@@ -445,6 +448,7 @@ def handler(room):
                 if not isinstance(body, dict):
                     raise Refused("Send an object")
                 self.json(*answer(m, room, method, path, body))
+            except (BrokenPipeError, ConnectionResetError): self.close_connection = True  # they closed the page
             except (Refused, MemoryError_, Broken) as e:
                 self.json(409, {"error": str(e)})
             except (KeyError, TypeError, ValueError) as e:

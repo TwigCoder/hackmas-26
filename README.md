@@ -107,7 +107,7 @@ When you ask for something clear, like `move the dentist to Friday`, it's done a
 
 ### Mail
 
-**Settings, Mail** gives Marley an address through AgentMail (`mailbox.py`). New mail is sorted when somebody has Marley open, because the Sprite sleeps and its site is private. The morning emails are written up to ten days ahead and left with AgentMail as scheduled drafts, then rewritten when your plans change. They only go to an address confirmed with an emailed code. Mail counts as yours only if it passes DKIM or DMARC.
+**Settings, Mail** gives Marley an address through AgentMail (`mailbox.py`). New mail is sorted when somebody has Marley open, because the Sprite sleeps and its site is private. The morning emails are written up to ten days ahead and left with AgentMail as scheduled drafts, then rewritten when your plans change. They only go to an address confirmed with an emailed code. A full-access AgentMail key gives every account its own address. If the key only opens one inbox, put that address in a file called `inbox` in the state folder, and one account can use it (without morning emails, unless the key can create drafts). Mail counts as yours only if it passes DMARC. A question you email gets its answer by email.
 
 ## How it works
 

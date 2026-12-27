@@ -88,3 +88,12 @@ def test_in_the_morning_email(m):
 def test_one_line_about_an_event_not_two(m):
     m.sky = sky({(29, 16)}); ev(m, "Soccer", "2026-12-29 16:00", "2026-12-29 17:00"); ahead.look(m); m.clock = lambda: NOW.replace(day=28, hour=20)
     s = m.state(); assert not [r for r in s["reminders"] if r["kind"] == "event"] and s["ahead"][0]["kind"] == "weather"
+
+def test_twice_even_with_something_else_between(m):
+    m.give("s.csv", "Date,Description,Amount\n2026-12-18,PIZZA PLACE,-$34.50\n2026-12-18,PIZZA PLACE,-$12.00\n2026-12-18,PIZZA PLACE,-$34.50\n"); assert "twice" in kinds(m)
+
+def test_a_trip_too_far_off_is_left_to_the_letter(m):
+    m.give("Pasted", "Zoo trip\n\nThe zoo trip is on Thursday, January 28 at 9am.\n\nEveryone will need a raincoat for the zoo trip."); assert "raincoat for the zoo" in papers.ask(m, "do we need a raincoat for the zoo trip?")["answers"][0]["said"]
+
+def test_a_birthday_is_said_once(m):
+    m.do("create", "desk:person", {"name": "Grandma", "birthday": "01-04"}); m.clock = lambda: NOW + dt.timedelta(days=1); s = m.state(); assert [a["kind"] for a in s["ahead"]] == ["gift"] and not s["reminders"]

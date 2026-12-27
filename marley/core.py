@@ -6,7 +6,6 @@ import datetime as dt
 import email
 import email.policy
 import hashlib
-import json
 import os
 import re
 import threading
@@ -29,7 +28,7 @@ from .journal import Journal, canon, new_id
 from .memory import Memory, MemoryError_
 from .mind import Mind, similar
 from .practice import Practice
-from .world import Conflict, Live, Refused, Rehearsal, closure, describe, summary
+from .world import Live, Refused, Rehearsal, closure, describe, summary
 
 MCP_PATHS = {"tavily_mcp": ("tavily", "Tavily", "/mcp")}
 
@@ -54,7 +53,8 @@ class Marley:
         self.trust = trust.Trust(self.journal, self.apps)
         self.model = planner.pick(self.connected)
         self.setup: dict[str, str] = {}  # where the owner connects what is missing
-        self.posting = threading.RLock()
+        self.posting, self.giving = threading.RLock(), threading.RLock()
+        self.spare = None  # an inbox that's already there, when the key can't make one
         self.mail = None  # AgentMail, when it's connected
         self.private = False  # a home of someone else's, where the model is only used if they say so
         self.brain = ai.Brain(self, ai.engine(self.connected))
@@ -140,7 +140,7 @@ class Marley:
 
     # -- rehearsing ----------------------------------------------------------------------
     def propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
-                check: str = "", folder: str = "", origin: str = "you", work=None) -> dict:
+                check: str = "", folder: str = "", origin: str = "you", work=None, hold: bool = False) -> dict:
         goal = goal.strip()
         typed, goal = goal, goal[:1].upper() + goal[1:]
         if hit := re.match(r"(?:set |make |change )?(?:my |our |the )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b", plain.tidy(typed), re.I):
@@ -208,7 +208,7 @@ class Marley:
                          and all(c["app"] == "desk" and c["op"] != "remove" and not any(not f.get("soft") for f in c["flags"]) for c in p["changes"]))
         p["seal"] = self.seal_of(p)
         self.journal.set(f"proposal/{p['id']}", p)
-        alone = self.trust.alone(p["changes"]) if p["status"] == "waiting" and not self.stopped else []
+        alone = self.trust.alone(p["changes"]) if p["status"] == "waiting" and not self.stopped and not hold else []
         return self.commit(p["id"], alone, by="marley") if alone else p
 
     def _think(self, world, typed: str) -> dict | None:
@@ -232,6 +232,9 @@ class Marley:
 
     def give(self, name: str, text: str = "", data: str = "", kind: str = "", keep: bool = True, first: bool | None = None, mail: str = "") -> dict:
         """first: whether to add the clear things straight away. None means as you've chosen in Settings."""
+        with self.giving: return self._take(name, text, data, kind, keep, first, mail)  # mail and you can both arrive at once
+
+    def _take(self, name, text, data, kind, keep, first, mail) -> dict:
         self.letter = None
         p = self._give(name, text, data, kind)
         gist = p.pop("gist", "")
@@ -252,7 +255,7 @@ class Marley:
 
     def doubt(self, p: dict) -> None:
         """What I'd rather you looked at before it's added."""
-        bills = [b for b in self.apps["desk"].list("bill")]
+        bills = self.apps["desk"].list("bill")
         for c in p["changes"]:
             f, why = c["fields"], c.get("why") or ""
             if c["op"] != "create" or c["app"] != "desk": c["unsure"] = "Have a look first."
@@ -317,7 +320,7 @@ class Marley:
                         return reader.tell(got["found"], subject)
                 except ai.Away: pass
             return self._letter(w, subject, body, now)
-        p = self.propose(goal=subject, work=work)
+        p = self.propose(goal=subject, work=work, hold=True)  # give() decides what goes straight in
         if read:
             p["gist"], p["ai"] = read["gist"], True
             if low in ("pasted", "") or name.startswith("Photo") or re.search(r"\.(?:jpe?g|png|heic|webp|pdf)$|^img|\d{4}", low): self.letter = (read["about"][:1].upper() + read["about"][1:], self.letter[1]); p["goal"] = self.letter[0]
@@ -641,5 +644,5 @@ class Marley:
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
-                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] == "event" and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
+                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] in ("event", "person") and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
                 **soon, "post": mailbox.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}

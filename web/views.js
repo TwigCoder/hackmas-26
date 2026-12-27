@@ -92,7 +92,7 @@ const whole = n => cash({ currency: S.money.symbol, amount: Math.round(n) }).rep
 // ---- today
 const SKY = { clear: 'Clear', cloud: 'Cloudy', fog: 'Fog', rain: 'Rain', ice: 'Freezing rain', snow: 'Snow', storm: 'Thunderstorms' };
 function drawToday() {
-  const t = dayOf(now()), sky = Object.fromEntries((S.sky || []).map(d => [d.day, d])), days = between(t, plus(t, 6)), late = openTasks().filter(x => x.due && x.due < t), lateBills = openBills().filter(b => b.due && b.due < t);
+  const t = dayOf(now()), sky = Object.fromEntries((S.sky || []).map(d => [d.day, d])), days = between(t, plus(t, 6));
   keyed($('week'), Array.from({ length: 7 }, (_, n) => { const iso = plus(t, n), rows = days[iso] || []; return [iso, [rows.map(r => [r.key, r.title, r.at, r.row]), iso === t, sky[iso]], () => el('li', { class: (n ? '' : 'now') + (rows.length ? '' : ' bare'), ...drops(iso) },
     el('button', { class: 'daytop', type: 'button', onclick: () => { picked = iso; showing = iso.slice(0, 7); go('calendar'); } }, el('span', {}, n ? at12(iso).toLocaleDateString([], { weekday: 'short' }) : 'Today'), el('b', {}, String(at12(iso).getDate())), el('span', { class: 'hid' }, `, open ${fullDay(iso)} in the calendar`)), sky[iso] ? el('span', { class: 'sky', title: `${SKY[sky[iso].kind]}, ${sky[iso].lo} to ${sky[iso].hi}` }, icon(sky[iso].kind), el('span', { class: 'hid' }, `${SKY[sky[iso].kind]}, high of `), sky[iso].hi.replace(/[FC]$/, '')) : '', rows.map(chip))]; }));
   const soon = openTasks().filter(x => !x.due || x.due <= t), shop = shopping(), bills = openBills().filter(b => b.due && b.due <= plus(t, 14));

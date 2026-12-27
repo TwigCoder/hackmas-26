@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 from . import errors
-from .memory import Memory, MemoryError_
+from .memory import Memory
 
 MAX_TRIALS = 5
 

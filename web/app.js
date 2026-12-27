@@ -51,7 +51,7 @@ async function api(path, body) {
   return d;
 }
 
-let S = null, W = null, seenWorld = null, busy = '', undoing = null, editing = null, fresh = new Set(), allTrust = false;
+let S = null, W = null, seenWorld = null, busy = '', undoing = null, editing = null, fresh = new Set();
 const picks = new Map(), open = new Map(), full = new Set();
 const seenKey = () => world ? 'did-seen-pretend' : 'did-seen';
 addEventListener('pagehide', () => store.set('lastVisit', Date.now() / 1000));

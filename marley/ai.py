@@ -305,7 +305,7 @@ class Brain:
             "- suggested: true only when some steps are your ideas and not things they said.\n"
             "- If you can't tell which of two things they mean, or a date or time they clearly need is missing, use question instead of guessing. Otherwise leave question empty.\n"
             "- reply: one short sentence. For 'do', say what you understood. For 'chat', answer kindly and say what you can help with if it fits. Never say something has been done.",
-            f"On their lists now:\n<<<\n" + ("\n".join(rows) or "Nothing yet") + f"\n>>>\n" + (f"A moment ago they typed: {before[:300]}\nThat has been dealt with, so never repeat it. It is only here in case what they type now refers back to it, or to something marked (just now).\n" if before else "") + f"They typed: {said[:3000]}",
+            "On their lists now:\n<<<\n" + ("\n".join(rows) or "Nothing yet") + "\n>>>\n" + (f"A moment ago they typed: {before[:300]}\nThat has been dealt with, so never repeat it. It is only here in case what they type now refers back to it, or to something marked (just now).\n" if before else "") + f"They typed: {said[:3000]}",
             O({"intent": T(enum=["do", "ask", "write", "chat"]), "suggested": {"type": "boolean"}, "reply": T(), "question": T(), "options": L(T(), 4),
                "steps": L(O({"step": T(enum=["add", "change", "finish", "skip", "remove"]), "id": T("The id from their lists, for change, finish and remove"), "kind": T(enum=["event", "task", "bill", "item", "person", "note"]), "title": T(), **WHEN, **MORE}, ["step", "kind", "title"]), 25)}, ["intent", "reply", "question", "steps"]))
         made = 0
