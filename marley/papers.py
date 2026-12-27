@@ -61,8 +61,16 @@ WHEN = re.compile(r"\b(today|tonight|tomorrow|this week|next week|this weekend|t
 WHAT = re.compile(r"^(?:so )?(?:what(?:'?s|’s| is| do i have| do we have| have (?:i|we) got| are we doing| am i doing)?|anything|do (?:i|we) have anything|am i|are we)\b.{0,30}?\b(on|due|happening|planned|coming up|doing|have|got|to do|to pay|owe|bills?|tasks?|free|busy)\b", re.I)
 
 
+PARTS = {"morning": ("00:00", "12:00"), "afternoon": ("12:00", "17:30"), "evening": ("17:00", "24:00"), "night": ("17:00", "24:00"), "tonight": ("17:00", "24:00")}
+SHOW = re.compile(r"^(?:show|list|tell|give)(?: me| us)?\s+(?:all |about )?(?:my|our|the)\s+(bills?|to-?dos?|tasks?|calendar|agenda|schedule|day|week|weekend)\b(.*)$|^how(?:'s|’s|s| is| does)\s+(?:my\s+|our\s+)?(day|week|weekend|schedule|calendar|month|today|tomorrow|(?:this|next) (?:week|weekend|month)|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b(.*)$|^any\s+(bills|plans|to-?dos|tasks)\b(.*)$", re.I)
+
+
 def agenda(m, q: str) -> dict | None:
     """"What's on this week?" has an exact answer, so it gets one."""
+    todo = None
+    if s := SHOW.match(q):  # "how's my week looking" and "show me my bills" are the same question
+        what, more = next((s[n].lower(), s[n + 1]) for n in (1, 3, 5) if s[n]); day = WHEN.search(more)
+        q = f"what bills are due {day[0] if day else ''}".strip() if "bill" in what else "what's on " + (day[0] if day else {"day": "today", "week": "this week", "weekend": "this weekend", "month": "this month"}.get(what, what if WHEN.fullmatch(what) else "coming up")); todo = re.match("to-?do|task", what)
     if not WHAT.search(q) or len(q) > 70 or re.search(r"\b(list|shopping|menu|bring|wear|for|about)\b", q, re.I):
         return None
     today, hit = m.clock().date(), WHEN.search(q)
@@ -79,6 +87,7 @@ def agenda(m, q: str) -> dict | None:
         elif w == "next month": first = say.following(today.replace(day=1), "month"); span, name = (first, say.following(first, "month") - dt.timedelta(days=1)), "next month"
         elif hit.group(2):
             d = today + dt.timedelta(days=(say.DAYS.index(hit.group(2).lower()) - today.weekday()) % 7); span, name = (d, d), f"on {say.day(d, m.us)}"
+    part = re.search(r"\b(morning|afternoon|evening|night|tonight)\b", q, re.I); free = re.search(r"\b(?:free|busy|available)\b", q, re.I)
     a, b, rows, desk = span[0].isoformat(), span[1].isoformat(), [], m.apps["desk"]
     bills = re.search(r"\b(bills?|pay|owe)\b", q, re.I)
     if not bills:
@@ -90,8 +99,19 @@ def agenda(m, q: str) -> dict | None:
                 try: d = dt.date(y, int(p["birthday"][-5:-3]), int(p["birthday"][-2:])).isoformat()
                 except ValueError: continue
                 if a <= d <= b: rows.append({"when": d, "time": "", "kind": "person", "title": f"{p['name']}'s birthday", "note": ""})
-    rows += [{"when": x["due"], "time": "", "kind": "bill", "title": x["title"], "note": f"{x['currency']}{x['amount']:.2f}"} for x in desk.list("bill") if not x["paid"] and x["due"] and (a <= x["due"] <= b or x["due"] < a == today.isoformat())]
-    return {"question": q, "answers": [], "how": "yours", "papers": 1, "agenda": sorted(rows, key=lambda r: (r["when"], r["time"] or "~")), "name": name, "money": bool(bills)}
+    rows += [{"when": x["due"], "time": "", "kind": "bill", "title": x["title"], "note": f"{x['currency']}{x['amount']:,.2f}"} for x in desk.list("bill") if not x["paid"] and x["due"] and (a <= x["due"] <= b or x["due"] < a == today.isoformat())]
+    say_ = ""
+    if todo: rows = [r for r in rows if r["kind"] == "task"]
+    if part and span[0] == span[1] and not bills:
+        if name.startswith("on "): name = f"on {span[0]:%A}"
+        lo, hi = PARTS[part[1].lower()]; name += "" if part[1].lower() == "tonight" else f" {part[1].lower()}"; name = "tonight" if name in ("today night", "today") and part[1].lower() in ("night", "tonight") else f"this {part[1].lower()}" if name.startswith("today ") else name
+        ends = {(e["start"][:10], e["title"]): e["end"][11:] if e["end"][:10] == e["start"][:10] else "24:00" for e in events}
+        rows = [r for r in rows if r["kind"] == "event" and (not r["time"] or r["time"] < hi and ends.get((r["when"], r["title"]), "24:00") > lo) or r["kind"] == "task" and lo <= (r["time"] or "") < hi]
+    if free and span[0] == span[1]:
+        rows = [r for r in rows if r["kind"] == "event"]; busy = re.search(r"\bbusy\b", q, re.I)
+        say_ = f"{'No' if busy else 'Yes'}, nothing’s on {name}." if not rows else f"{'Yes' if busy else 'Not all of it' if not part else 'No'}, there’s {'something' if len(rows) == 1 else f'{len(rows)} things'} on {name}."
+        say_ = say_.replace("on on ", "on ")
+    return {"question": q, "answers": [], "how": "yours", "papers": 1, "say": say_, "agenda": sorted(rows, key=lambda r: (r["when"], r["time"] or "~")), "name": name, "money": bool(bills)}
 
 
 def yours(m) -> list[dict]:
@@ -114,11 +134,11 @@ def yours(m) -> list[dict]:
     for t in desk.list("task"):
         if not t["done"]: add(f"To do: {t['title']}" + (f", by {day(t['due'])}" if t["due"] else "") + (f", every {t['every']}" if t.get("every") else "") + ".", "task", t["title"], t["ref"])
     for b in desk.list("bill"):
-        if not b["paid"]: add(f"{b['title']} costs {b['currency']}{b['amount']:.2f}" + (f" every {b['every']}" if b["every"] else "") + (f", due {day(b['due'])}" if b["due"] else "") + ".", "bill", b["title"], b["ref"])
+        if not b["paid"]: add(f"{b['title']} costs {b['currency']}{b['amount']:,.2f}" + (f" every {b['every']}" if b["every"] else "") + (f", due {day(b['due'])}" if b["due"] else "") + ".", "bill", b["title"], b["ref"])
     for p in desk.list("person"):
         if p["birthday"]:
             d = dt.date.fromisoformat("2028-" + p["birthday"][-5:])
-            add(f"{p['name']}'s birthday is " + (f"{d:%B} {d.day}" if m.us else f"{d.day} {d:%B}") + (f" {p['birthday'][:4]}" if len(p["birthday"]) > 5 else "") + ".", "birthday", p["name"], p["ref"])
+            add(f"{p['name']}'s birthday is " + (f"{d:%B} {d.day}" if m.us else f"{d.day} {d:%B}") + (f"{',' * m.us} {p['birthday'][:4]}" if len(p["birthday"]) > 5 else "") + ".", "birthday", p["name"], p["ref"])
     for n in desk.list("note"): add((n["text"] if n["text"].lower().startswith(n["title"].lower()) else f"{n['title']}: {n['text']}")[:600], "note", n["title"], n["ref"])
     items = [i["title"] for i in desk.list("item") if not i["got"]]
     if items: add("On the shopping list: " + ", ".join(items[:60]) + ".", "list", "Shopping")
@@ -155,6 +175,9 @@ def suits(q: str) -> set[str]:
     return {"paper", "note", "date", "task", "bill", "birthday", "list"}
 
 
+def _who(s: str) -> str: return re.sub(r"[’']s$", "", s.lower().strip())
+
+
 def exact(m, q: str) -> dict | None:
     """Questions with one right answer that needs no searching."""
     desk, today, out = m.apps["desk"], m.clock().date(), None
@@ -167,11 +190,49 @@ def exact(m, q: str) -> dict | None:
         d = today + dt.timedelta(days="tomorrow" in q.lower()); word = "tomorrow" if d > today else "tonight"
         e = next((e for e in say.expand(desk.list("event"), d, d) if e["title"].lower().startswith("dinner")), None)
         out = (f"{e['title'].split(': ', 1)[-1]}, {word}." if e else f"Nothing’s planned for {word}. Type “plan the dinners” and I’ll plan the week."), "date" if e else "none", "Dinner"
+    elif x := re.match(r"(?:when(?:'s|’s|s| is)|what day is) (?:my |our )?(.+?)(?:'s|’s|s)? (?:birthday|bday)\b.*$", q, re.I):
+        if not any(_who(x[1]) == _who(p["name"]) or _who(x[1]) in p["name"].lower().split() for p in desk.list("person")) and not any("birthday" in r["said"].lower() and x[1].lower() in r["said"].lower() for r in m.mind.all("paper")):
+            n = x[1][:1].upper() + x[1][1:]; out = f"I don’t have {n}’s birthday yet. Type “{n}’s birthday is” and the date, and I’ll remember it.", "none", ""
+    elif x := re.match(r"how (?:many (days|weeks|sleeps)|long)(?: is it| are there| do i have| have i got| left)? (?:until|till|til|to|before) (?:my |our |the )?(.+?)\??$", q, re.I):
+        words = set(re.findall(r"[a-z0-9]{3,}", x[2].lower())) - {"the", "and", "next", "our"}
+        rows = [(e["start"][:10], e["title"], "date") for e in say.expand(desk.list("event"), today, today + dt.timedelta(days=400)) if e["start"][:10] >= today.isoformat()] + [(t["due"], t["title"], "task") for k in ("task", "bill") for t in desk.list(k) if t["due"] >= today.isoformat() and not t.get("done") and not t.get("paid")]
+        for p in desk.list("person"): rows.append((min(d for y in (today.year, today.year + 1) if (d := f"{y}-{p['birthday'][-5:]}") >= today.isoformat()), f"{p['name']}’s birthday", "birthday"))
+        hit = min((r for r in rows if words and words <= set(re.findall(r"[a-z0-9]{3,}", r[1].lower().replace("’s", "").replace("'s", ""))) | {"birthday"} & set(r[1].lower().split())), default=None)
+        if not hit:
+            from .plain import when
+            try: rest, d, _ = when(f"on {x[2]}", m.clock(), m.us)
+            except Refused: rest, d = x[2], ""
+            if d and len(rest) < 4: hit = (d, x[2][:1].upper() + x[2][1:], "none")
+        if hit:
+            n = (dt.date.fromisoformat(hit[0]) - today).days; weeks = f"{n // 7} week{'s' * (n // 7 != 1)}" + (f" and {n % 7} day{'s' * (n % 7 != 1)}" if n % 7 else "")
+            out = (f"{hit[1]} is today." if not n else f"{hit[1]} is tomorrow." if n == 1 else f"{weeks if (x[1] or '').lower() == 'weeks' and n > 6 else f'{n} days'}. {hit[1] + ' is on ' if hit[2] != 'none' else 'That’s '}{say.day(hit[0], m.us)}.").replace("\n", " "), hit[2], hit[1]
+    elif re.search(r"\bsubscriptions?\b|\bregular (?:bills|payments)\b", q, re.I) and re.match(r"(?:how much|what)\b", q, re.I):
+        per = {"week": 52 / 12, "month": 1, "quarter": 1 / 3, "year": 1 / 12}; subs = re.search("subscription", q, re.I)
+        HOME = re.compile(r"(?i)\b(rent|mortgage|electric\w*|water|gas|internet|council tax|insurance|heating|sewer|trash|loan|phone|utilities|energy|power|daycare|tuition|hoa|dues)\b")
+        rows = [b for b in desk.list("bill") if b["every"] in per and not b["paid"] and not (subs and HOME.search(b["title"]))]
+        if rows: out = f"{rows[0]['currency']}{sum(b['amount'] * per[b['every']] for b in rows):,.2f} a month: " + ", ".join(f"{b['title']} {b['currency']}{b['amount']:,.2f}{'' if b['every'] == 'month' else ' a ' + b['every']}" for b in sorted(rows, key=lambda b: -b["amount"])) + ".", "bill", ""
+    elif x := re.match(r"(?:do (?:we|i) (?:have|need)|are we out of|is there|(?:is|are) (?:the )?)\s*(?:any |some |more |the )?([\w ]{3,30}?)(?: on (?:the|my|our)(?: shopping)? list)?\??$", q, re.I):
+        w = x[1].lower().strip(); i = next((i for i in desk.list("item") if not i["got"] and w.rstrip("s") == i["title"].lower().rstrip("s")), None)
+        if i: out = f"{i['title']}: on the shopping list, so not bought yet.", "list", "Shopping"
     return out and {"question": q, "answers": [{"said": out[0], "kind": out[1], "title": out[2], "ref": ""}], "related": [], "how": "yours", "papers": 1}
 
 
 def ask(m, question: str) -> dict:
-    q = " ".join(question.split())[:300]
+    typed = " ".join(question.split())[:300]; q = _long(typed)
+    got = _ask(m, q); got["question"] = typed
+    return got
+
+
+def _long(q: str) -> str:
+    """"Sat" and "tmrw" written out, so nothing after has to guess. "Who sat by Leo" keeps its verb."""
+    from .plain import SHORT
+    for p, w in SHORT: q = p.sub(w, q)
+    for a, w in (("sat", "saturday"), ("sun", "sunday")):
+        q = re.sub(rf"(?i)\b(weather|forecast|rain|snow|free|busy|due|plans|coat|jacket|umbrella|outside|open)\s+{a}\b|\b{a}(?=\s+(?:night|morning|afternoon|evening)\b)", lambda m: f"{m[1]} {w}" if m[1] else w, q)
+    return q
+
+
+def _ask(m, q: str) -> dict:
     if one := exact(m, q):
         return one
     if sky := ahead.answer(m, q):

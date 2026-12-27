@@ -33,8 +33,10 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | A few words, typed any old way | Reminders (once, repeating or "in 20 minutes"), shopping, appointments ("soccer every Wednesday at 5:30 until June"), bills, birthdays, notes | Nothing |
 | "I paid the electric bill", "move the dentist to Friday", "got the milk" | Changes what's already there | Nothing |
 | "My passport expires on May 3, 2029" | A reminder early enough to renew it | Nothing |
-| "Cancel my gym membership" | A letter for you to check and send, using details from any letter you've added. Also refunds, repairs, absences, complaints and invitations | Nothing |
-| "What's on this week?" | A list from your calendar, to-dos and bills | Nothing |
+| "Cancel my gym membership" | A letter with your details in it: what you pay, the next payment, the notice they ask for and the last day that makes. Marley also looks for where to send it. Also refunds, repairs, absences, complaints and invitations | Nothing; your town, to look places up |
+| "What's on this week?", "am i free friday night", "how many days until spring break", "how much are my subscriptions" | An exact answer from your calendar, to-dos and bills | Nothing |
+| "Split a $96 dinner 4 ways" | $24.00 each | Nothing |
+| "Block 2 hours a day for the 3 days before my midterm" | Finds the free time and puts it in | Gemini |
 | "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
 | A photo or PDF of a letter | The same as a letter. You see it underlined, and can edit what was found or fix a misread word on the same screen | Nothing |
 | A question, like "what do we need for Science Day?" | The line that answers it, from your letters, dates, bills and lists, and where it came from. If nothing answers it, Marley says so | Nothing; much better with Pinecone |
@@ -71,9 +73,14 @@ The first thing Marley does is set up its AI. It runs on Gemini, Claude or OpenA
 - A letter's date, bill or errand must come with words that are really in the letter, or it's dropped. So is a price that isn't there, and a time nobody gave.
 - An answer must name the lines it used. If it contains a figure that isn't in them, you get the lines themselves instead.
 - Anything in a letter that gives orders to an assistant ("ignore previous instructions") is left out, and you're told.
-- Which day "next Thursday" is comes from Marley's own calendar, not the model's arithmetic.
+- Which day "next Thursday" is comes from Marley's own calendar, not the model's arithmetic. A date with no year is the next one that fits.
+- A time in another time zone is turned into yours, and the note says so.
+- A deadline that has already gone is shown as passed, with **Add anyway** beside it. Something that has moved changes the plan you had.
+- A message that looks like a scam adds nothing, and says what gave it away. Real bills, fines and tax letters still come through.
 
 It asks first, because Google may use what's sent on the free tier. Each account gets 60 uses a day. When the model is busy or the uses run out, or if AI is off, Marley reads by rules instead. Those suit clearly written letters and will miss things in untidy ones.
+
+To find where a letter should go, Marley checks what that business has sent you, then asks [OpenStreetMap](https://www.openstreetmap.org/copyright) for its website, then reads the contact page there (`lookup.py`). Only the business's name and your town are sent. It opens public web pages only, never anything on its own network, and always shows where an address came from.
 
 Photos and scans are read in your own browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/). The picture isn't sent anywhere; Marley gets only the words. `scripts/readers.py` fetches both once, pinned and checked, and it reads English.
 

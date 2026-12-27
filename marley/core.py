@@ -161,6 +161,7 @@ class Marley:
             goal = goal or commands[0]
             extra = {"shell": [{"command": c, **shell(world, c, folder)} for c in commands]}
         else:
+            if origin == "you" and not recipe and (each := say.split(typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": each}
             # With a model connected, only the simplest requests skip it.
             simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
             asks = not recipe and origin == "you" and self.brain.on and re.match(r"(?:please\s+|can you\s+|help me\s+)*(?:write|draft|compose)\s+(?:an?|to|my|the|something)\b", typed, re.I)

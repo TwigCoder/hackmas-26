@@ -18,9 +18,10 @@ RANGE = re.compile(r"\b(from |between )?(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:-|
 SOONER = re.compile(r"\bin (?:(half an|an?|one|two|\d{1,3}) (hour|minute|min|hr)s?|(\d) and a half hours)\b", re.I)
 PART = re.compile(r"\b(?:in the |this )?(morning|afternoon|evening)\b|\btonight\b", re.I)
 WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "six": 6}
+COMMON = set("the and our his her him them their you your everyone everybody someone somebody all work friends family kids children team class school people parents neighbors neighbours colleagues coworkers boss landlord doctor dentist teacher others another both some new old lots just only milk rice cheese chips salad sauce bread chicken extra two three four cash card care this that these those".split())
 SHORT = [(re.compile(p, re.I), w) for p, w in (
     (r"\b(?:tmrw|tmr|tmw|tomorow|tommorow|tommorrow|2moro)\b", "tomorrow"), (r"\b(?:tonite|2nite)\b", "tonight"), (r"\bmon\b(?!\w)", "monday"), (r"\b(?:tue|tues)\b", "tuesday"),
-    (r"(?<!\bto )\bwed\b", "wednesday"), (r"\b(?:thu|thur|thurs)\b", "thursday"), (r"\bfri\b", "friday"), (r"\b(on|this|next|every|by) sat\b", r"\1 saturday"), (r"\b(on|this|next|every|by) sun\b", r"\1 sunday"))]
+    (r"(?<!\bto )\bwed\b", "wednesday"), (r"\b(?:thu|thur|thurs)\b", "thursday"), (r"\bfri\b", "friday"), (r"(?<=[a-z] )w(?:/ ?| )(?=[a-z]{2})", "with "), (r"\b(on|this|next|every|by) sat\b", r"\1 saturday"), (r"\b(on|this|next|every|by) sun\b", r"\1 sunday"))]
 
 
 def tidy(goal: str) -> str:
@@ -30,7 +31,8 @@ def tidy(goal: str) -> str:
     g = re.sub(r"[.!?\s]+$", "", re.sub(r"[,\s]+(?:please|pls|thanks|thank you)[.!?]*$", "", g, flags=re.I))
     for pattern, word in SHORT:
         g = pattern.sub(word, g)
-    return g
+    # "dinner with sam" is Sam. "Lunch with friends" isn't anybody.
+    return re.sub(r"(?<=\bwith )([a-z])([a-z]{2,})(?= |$)(?!\s+(?:[a-z]+s|team|group|club|class|family)\b)", lambda m: m[1].upper() + m[2] if m[1] + m[2] not in COMMON else m[0], g)
 TIME = re.compile(r"\b(?:at\s+)?(\d{1,2})(?::(\d\d))?\s*(am|pm)\b|\bat\s+(\d{1,2})(?::(\d\d))?\b|\b(\d{1,2}):(\d\d)\b|\b(?:at\s+)?(noon|midnight)\b", re.I)
 
 

@@ -67,3 +67,26 @@ def test_a_price_and_its_date_in_two_sentences(tmp_path, text, amount, due):
     b = m.apps["desk"].list("bill"); assert [(x["amount"], x["due"], x["every"]) for x in b] == [(amount, due, "month")], b
 def test_the_price_of_something_else_is_left_alone(tmp_path):
     m = Marley(tmp_path / "p", connected={}); m.clock = lambda: dt.datetime(2026, 12, 27, 12); m.journal.set("lang", "en-US"); m.give("Shop", "Socks are $5.00. Hats are $9.00. Your next payment is due January 15.\n\nThanks"); assert not m.apps["desk"].list("bill")
+
+def test_a_booking_with_no_year_is_the_next_one(m):
+    t = "Your home in Nashville\nCheck-in: Fri, Mar 12, 4:00 PM\nCheckout: Mon, Mar 15, 11:00 AM\n\nFree cancellation until Mar 5."
+    p = read(m, t, e("event", "Nashville stay", "2021-03-12", "Check-in: Fri, Mar 12, 4:00 PM", time="16:00", end_date="2021-03-15", end_time="11:00"), e("task", "Last day to cancel Nashville free", "2021-03-05", "Free cancellation until Mar 5."))
+    assert not p.get("gone") and m.apps["desk"].list("event")[0]["start"] == "2027-03-12 16:00" and m.apps["desk"].list("event")[0]["end"] == "2027-03-15 11:00" and m.apps["desk"].list("task")[0]["due"] == "2027-03-05"
+def test_which_year(m):
+    d, now = dt.date, NOW.date()
+    assert ai.meant(d(2026, 3, 12), now, "", "Fri, Mar 12\n© 2026 Airbnb") == d(2027, 3, 12)  # the year at the bottom is about something else
+    assert ai.meant(d(2026, 4, 16), now, "", "respond by April 16, 2026") == d(2026, 4, 16) and ai.meant(d(2026, 12, 20), now, "", "We met on December 20") == d(2026, 12, 20) and ai.meant(d(2024, 2, 29), now, "", "Feb 29") == d(2024, 2, 29)
+def test_times_as_people_write_them(m):
+    p = read(m, "Shifts: Wed 4:30-close (10pm), Sat 11-3.\nLa reunión será a las 6:30 de la tarde el jueves 14 de enero.", e("event", "Work shift", "2026-12-30", "Wed 4:30-close (10pm)", time="16:30", end_time="22:00"), e("event", "Shift", "2027-01-02", "Sat 11-3", time="11:00", end_time="15:00"), e("event", "Reunión", "2027-01-14", "6:30 de la tarde el jueves 14 de enero", time="18:30"), gist="The parents’ meeting is at 6:30 PM on January 14.")
+    assert ("Work shift", "2026-12-30 16:30", "22:00") in events(m) and ("Reunión", "2027-01-14 18:30", "19:30") in events(m) and not any(c.get("unsure") for c in p["changes"]) and "6:30 PM" in p["letter"]["gist"]
+def test_days_with_a_name(m):
+    p = read(m, "ok so new year's eve at mine, 8pm?\nbring chips\nvenmo me $15 for pizza by weds", e("event", "New Year's Eve at Lena's", "2026-12-31", "ok so new year's eve at mine, 8pm?", time="20:00"), e("buy", "Chips", "2026-12-31", "bring chips"), e("task", "Venmo Lena $15", "2026-12-30", "venmo me $15 for pizza by weds"))
+    assert p["status"] == "done" and len(events(m)) == 1 and not any(c.get("unsure") for c in p["changes"])
+def test_the_last_day_to_cancel_is_not_an_order_to_cancel(m): read(m, "Free cancellation until Mar 5.", e("task", "Cancel Nashville home", "2027-03-05", "Free cancellation until Mar 5.")); assert m.apps["desk"].list("task")[0]["title"] == "Last day to cancel Nashville home for free"
+def test_no_nuts_stays_with_the_lunch(m): read(m, "Every kid needs lunch (NO NUTS) and sunscreen.", e("buy", "Lunch", quote="lunch (NO NUTS)", note="No nuts"), e("buy", "Sunscreen", quote="sunscreen", note="For the pool")); assert sorted(i["title"] for i in m.apps["desk"].list("item")) == ["Lunch (no nuts)", "Sunscreen"]
+def test_a_payment_with_an_amount_is_a_bill(m):
+    read(m, "rent split this month is 425 each. venmo me by the 1st pls", e("task", "Pay rent share", "2027-01-01", "venmo me by the 1st pls", amount=425)); b = m.apps["desk"].list("bill"); assert [(x["title"], x["amount"], x["due"]) for x in b] == [("Rent share", 425, "2027-01-01")]
+def test_homework_that_moved_is_the_same_homework(m):
+    m.do("create", "desk:task", {"title": "Homework 1", "due": "2027-01-20"}); m.do("create", "desk:task", {"title": "Homework 2", "due": "2027-01-20"})
+    p = read(m, "Homework 1 is now due Friday Jan 22 at 11:59pm instead of Wednesday.", e("task", "Submit Homework 1", "2027-01-22", "Homework 1 is now due Friday Jan 22 at 11:59pm instead of Wednesday.", time="23:59", was="2027-01-20"))
+    m.commit(p["id"]) if p["status"] in ("waiting", "partly") else None; assert sorted((t["title"], t["due"]) for t in m.apps["desk"].list("task")) == [("Homework 1", "2027-01-22"), ("Homework 2", "2027-01-20")]

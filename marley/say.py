@@ -87,6 +87,24 @@ def how_often(every: str) -> str:
     return f"every {every}" if every else ""
 
 
+# -- a free stretch ---------------------------------------------------------------------
+def opening(events: list[dict], day: dt.date, minutes: int, now: dt.datetime, said: str = "") -> str:
+    """The first time that day with nothing on for this long. After work on weekdays, unless they said which part of the day."""
+    at = lambda h, m=0: h * 60 + m
+    spans = {"morning": (at(8), at(12)), "afternoon": (at(12), at(17, 30)), "evening": (at(17), at(22)), "night": (at(18), at(22, 30))}
+    want = next((v for k, v in spans.items() if re.search(rf"\b{k}s?\b", said, re.I)), None)
+    parts = [want] if want else [(at(10), at(21)), (at(8), at(10))] if day.weekday() > 4 else [(at(17), at(22)), (at(9), at(17))]
+    busy = []
+    for e in events:
+        if e.get("allday") or day not in days_of(e, day - dt.timedelta(days=1), day): continue
+        a, z = (at(int(e[k][11:13]), int(e[k][14:16])) for k in ("start", "end")); busy.append((a, z if z > a else at(24)))
+    for a, z in parts:
+        for t in range(a, z - minutes + 1, 30):
+            if day == now.date() and t <= at(now.hour, now.minute): continue
+            if all(t + minutes <= b or t >= e for b, e in busy): return f"{t // 60:02d}:{t % 60:02d}"
+    return ""
+
+
 # -- events that repeat ----------------------------------------------------------------
 def days_of(e: dict, a: dt.date, b: dt.date) -> list[dt.date]:
     """The days between a and b that this event starts on, or is still running from."""
@@ -154,6 +172,17 @@ def symbol_in(text: str, near: str = "") -> str:
     return m.group(0) if m else ""
 
 
+def split(said: str) -> str:
+    """"Split a $96 dinner 4 ways." Pennies left over are said, not lost."""
+    m = re.search(r"(?i)^(?:please\s+)?(?:split|divide|share)\b[^£$€]*([£$€])\s?([\d,]+(?:\.\d\d)?)\b(.*)$", said.strip(" ?.!"))
+    n = m and (re.search(r"(?i)\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s*[- ]?(?:ways?|people|persons|friends|of us)\b", m[3]) or re.search(r"(?i)\b(?:by|between|among|into)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)$", m[3]))
+    if not n: return ""
+    n = int(n[1]) if n[1].isdigit() else "two three four five six seven eight nine ten".split().index(n[1].lower()) + 2; total = round(float(m[2].replace(",", "")) * 100)
+    if n < 2: return ""
+    each, over = divmod(total, n); f = lambda c: f"{m[1]}{c / 100:,.2f}"
+    return f"{f(each)} each." if not over else f"{f(each)} each, and {over} {'person pays' if over == 1 else 'people pay'} a {'penny' if m[1] == '£' else 'cent'} more."
+
+
 def told(changes: list[dict], us: bool) -> str:
     """What was just done, from what was actually done."""
     out, got = [], [c["fields"]["title"].lower() for c in changes if c["op"] == "create" and c["kind"] == "item"]
@@ -168,6 +197,9 @@ def told(changes: list[dict], us: bool) -> str:
         elif "skip" in f: out.append(f"No {name[:1].lower() + name[1:]} on {day(f['skip'][-1], us)}")
         elif "start" in f: out.append(f"{name} is now {when(x)}")
         elif any(f.get(k) for k in ("done", "got", "paid")): out.append(f"{name} is {'paid' if f.get('paid') else 'done' if f.get('done') else 'off the list'}")
+        elif "amount" in f: out.append(f"{name} is now {x.get('currency') or b.get('currency') or ''}{f['amount']:,.2f}".removesuffix(".00"))
+        elif f.get("due"): out.append(f"{name} is now due {day(f['due'], us)}" + (f" at {clock(f['time'])}" if f.get("time") else ""))
+        elif f.get("title") or f.get("name"): out.append(f"{name} is now called {f.get('title') or f.get('name')}")
         else: out.append(f"Changed {name}")
     if got: out.append(f"{', '.join(got[:-1]) + ' and ' + got[-1] if len(got) > 1 else got[0]} on the shopping list")
     said = ". ".join(o[:1].upper() + o[1:] for o in out)

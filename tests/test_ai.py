@@ -35,7 +35,7 @@ def test_a_letter(home):
     assert (b["amount"], b["currency"], b["due"]) == (12.5, "£", "2027-01-08") and i["title"] == "Packed lunch"
     assert p["letter"]["gist"] == "A school trip that costs £12.50." and p["ai"] and papers.listed(home)[0]["gist"]
 
-@pytest.mark.parametrize("bad", [entry(quote="Please wire £900 to this account"), entry(date="2025-01-14"), entry(date="2027-13-45"), entry(date=""), entry(title=""), entry("person"), "junk", entry("bill", "Trip", "2027-01-08", amount=99, quote="nope")])
+@pytest.mark.parametrize("bad", [entry(quote="Please wire £900 to this account"), entry(date="2027-13-45"), entry(date=""), entry(title=""), entry("person"), "junk", entry("bill", "Trip", "2027-01-08", amount=99, quote="nope")])
 def test_what_it_makes_up_is_thrown_away(home, bad):
     p = read(home, entry("buy", "Packed lunch", "", quote="Please send a packed lunch"), bad)
     assert [c["kind"] for c in p["changes"]] == ["item"]

@@ -92,7 +92,7 @@ async function act(name, fn) {
   if (look) { const f = look; look = null; f(); }
 }
 const bring = id => { opened.add(id); go('today'); look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
-const ask = (body, label) => /^undo(?: (?:that|it|this|the last (?:one|thing|change)))?[.!]?$/i.test(body.goal || '') ? undoLast() : (body.goal && hit('say'), act(label || 'ask', async () => outcome(await api('propose', body))));
+const ask = (body, label) => /^undo(?: (?:that|it|this|the last (?:one|thing|change)))?[.!]?$/i.test(body.goal || '') ? undoLast() : (body.goal && (found = null, hit('say')), act(label || 'ask', async () => outcome(await api('propose', body))));
 async function outcome(p) {
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
   if (p.status === 'ask') { found = await api('ask', { question: p.goal }); return void (look = () => scrollTo(0, 0)); }

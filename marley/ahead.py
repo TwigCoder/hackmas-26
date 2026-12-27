@@ -263,6 +263,7 @@ def answer(m, q: str) -> dict | None:
     if re.search(r"weekend", q, re.I): want = [d for d in all_ if dt.date.fromisoformat(d).weekday() > 4][:1 if now.weekday() == 6 else 2]
     else:
         got = when(q, now, m.us); want = [got[1] if got[1] else now.date().isoformat()]
+        if want[0] == str(now.date() + dt.timedelta(days=7)) and re.search(rf"\b{now:%A}\b", q, re.I) and not re.search(r"\bnext\b", q, re.I): want = [now.date().isoformat()]  # asked on a Sunday, "Sunday" is today
     rows = [all_[d] for d in want if d in all_]
     if not rows: return say_("That’s too far ahead for a forecast. I can see about a week.")
     label = lambda d: {0: "Today", 1: "Tomorrow"}.get((dt.date.fromisoformat(d) - now.date()).days, f"{dt.date.fromisoformat(d):%A}")

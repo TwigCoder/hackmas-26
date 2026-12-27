@@ -217,7 +217,7 @@ function drawYours() {
 }
 
 // ---- questions
-const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(what|will|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
+const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(?:(?:the |any |todays |tomorrows )?(?:weather|forecast)|any(?:thing|one)?|hows|how's|(?:show|tell|give|list|remind) (?:me|us) (?:(?:about|all|again) )?(?:what|when|where|who|which|how|my|our|the)|(?:show|list) (?:my|our|all)) /i.test(q) && !/^(?:tell|remind) (?:me|us) (?:the|how) .*\bto\b/i.test(q) || /^(what|will|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
 let found = null;
 const find = q => act('find', async () => { hit('ask'); found = await api('ask', { question: q }); look = () => scrollTo(0, 0); });
 const onDay = at => { const d = new Date(at * 1000); return dayOf(d) === dayOf(now()) ? 'Today' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
@@ -230,7 +230,7 @@ function agendaList(f) {
 function drawPapers() {
   const f = found, close = () => el('button', { class: 'btn small', type: 'button', onclick: () => { found = null; draw(); } }, 'Close');
   keyed($('answer'), f ? [['a', f, () => el('article', { class: 'card answered' }, el('div', { class: 'top' }, el('p', {}, f.question),
-    f.agenda ? [el('blockquote', {}, f.agenda.length ? `${cap(words(f.agenda.length, f.money ? 'bill' : 'thing'))} ${f.name}.` : `Nothing ${f.name}.`), el('ul', {}, agendaList(f))]
+    f.agenda ? [el('blockquote', {}, f.say ? f.say : f.agenda.length ? `${cap(words(f.agenda.length, f.money ? 'bill' : 'thing'))} ${f.name}.` : `Nothing ${f.name}.`), el('ul', {}, agendaList(f))]
       : f.told ? [el('blockquote', {}, f.told), el('details', { class: 'where' }, el('summary', {}, 'Where that’s from'), el('ul', {}, f.answers.map(a => el('li', {}, a.said, ' ', source(a)))))]
       : f.answers.length ? [el('blockquote', {}, f.answers[0].said), source(f.answers[0])] : [el('blockquote', {}, f.papers ? 'Nothing you’ve added says.' : 'I don’t have a letter about that yet.'), el('p', {}, f.papers ? 'If it’s in a letter or email, add it and ask again.' : 'Add the letter or email it would be in, and ask again.')],
     f.answers.length > 1 && !f.told ? el('ul', {}, el('li', { class: 'none' }, 'Also'), f.answers.slice(1).map(a => el('li', {}, a.said, ' ', source(a)))) : '',
