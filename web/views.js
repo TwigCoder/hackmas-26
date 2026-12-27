@@ -9,16 +9,16 @@ const icon = name => { const s = document.createElementNS('http://www.w3.org/200
 
 // ---- moving between them
 const VIEWS = [['today', 'Today'], ['calendar', 'Calendar'], ['lists', 'Lists'], ['money', 'Money'], ['letters', 'Letters'], ['settings', 'Settings']];
-const base = world ? '#pretend' : '', viewOf = () => { const v = location.hash.replace(/^#(pretend\/?)?/, ''); return VIEWS.some(x => x[0] === v) ? v : 'today'; };
+const base = world ? `#${world}` : '', viewOf = () => { const v = location.hash.replace(/^#((pretend|tour)\/?)?/, ''); return VIEWS.some(x => x[0] === v) ? v : 'today'; };
 let view = viewOf();
 function go(v, then) {
-  if (v !== view) { view = v; found = null; history.pushState(null, '', v === 'today' ? base || location.pathname : world ? `#pretend/${v}` : `#${v}`); draw(); scrollTo(0, 0); }
+  if (v !== view) { view = v; found = null; history.pushState(null, '', v === 'today' ? base || location.pathname : world ? `#${world}/${v}` : `#${v}`); draw(); scrollTo(0, 0); }
   if (then) then();
 }
 addEventListener('popstate', () => { view = viewOf(); if (S) { draw(); scrollTo(0, 0); } });
 function drawNav() {
   const t = dayOf(now()), counts = { today: askCount(), lists: S.desk.task.filter(x => !x.done && x.due && x.due <= t).length, money: S.desk.bill.filter(b => !b.paid && b.due && b.due <= t).length }, say = { today: 'to check', lists: 'due', money: 'due' };
-  keyed($('nav'), VIEWS.map(([v, name]) => [v, [v === view, counts[v]], () => el('a', { href: v === 'today' ? base || '#' : world ? `#pretend/${v}` : `#${v}`, 'aria-current': v === view ? 'page' : null, onclick: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(v); } }, icon(v), el('span', {}, name), counts[v] ? el('b', {}, String(counts[v]), el('span', { class: 'hid' }, ` ${say[v]}`)) : '')]));
+  keyed($('nav'), VIEWS.map(([v, name]) => [v, [v === view, counts[v]], () => el('a', { href: v === 'today' ? base || '#' : world ? `#${world}/${v}` : `#${v}`, 'aria-current': v === view ? 'page' : null, onclick: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(v); } }, icon(v), el('span', {}, name), counts[v] ? el('b', {}, String(counts[v]), el('span', { class: 'hid' }, ` ${say[v]}`)) : '')]));
   for (const [v] of VIEWS) $(`v-${v}`).hidden = v !== view;
 }
 
@@ -127,7 +127,7 @@ function drawCalendar() {
   keyed($('dayList'), list.length ? list.map(x => [x.key, [x, busy], () => el('li', { class: x.kind === 'task' && !x.ahead ? 'tick' : 'lead-icon' }, x.kind === 'task' && !x.ahead ? tickBox(x.row, `Done: ${x.title}`, { done: true }, 'Done.') : el('span', { class: `k-${x.kind}` }, icon(x.kind)),
     el(x.own ? 'button' : 'span', { class: x.own ? 'open' : '', type: x.own ? 'button' : null, onclick: x.own ? () => thing(x.kind, x.row, null, x.day) : null }, x.title, small(x.kind === 'event' ? [x.last === x.day ? (x.row.allday ? '' : hours(x.row).slice(2)) : `Until ${longDay(x.last)}`, often(x.row.every), x.row.place].filter(Boolean).join(', ') || 'All day' : x.kind === 'bill' ? `${cash(x.row)}${x.row.every ? `, ${often(x.row.every)}` : ''}` : x.kind === 'person' ? x.row.notes || 'Birthday' : [x.at && clock(x.at), often(x.row.every)].filter(Boolean).join(', '))))]) : none('Nothing on this day.'));
   for (const b of document.querySelectorAll('[data-on]')) b.onclick = () => { const k = b.dataset.on; thing(k, null, k === 'event' ? { start: `${picked} 09:00`, end: `${picked} 10:00` } : { due: picked }); };
-  $('toPhone').hidden = !!S.practice || !(S.desk.event.length + S.desk.task.length + S.desk.bill.length + S.desk.person.length);
+  $('toPhone').hidden = !!world || !(S.desk.event.length + S.desk.task.length + S.desk.bill.length + S.desk.person.length);
 }
 function pickDay(d, focus) { picked = d; if (d.slice(0, 7) !== showing) showing = d.slice(0, 7); draw(); if (focus) { const b = document.querySelector(`[data-day="${d}"]`); if (b) b.focus(); } else if (matchMedia('(max-width:1000px)').matches) $('dayHead').scrollIntoView({ block: 'nearest' }); }
 $('calGrid').onkeydown = e => { const d = e.target.dataset.day, by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]; if (d && by) { e.preventDefault(); pickDay(plus(d, by), true); } };
@@ -180,7 +180,7 @@ function drawMoney() {
   $('spendHead').textContent = `Where it went in ${name}`;
   if (groupOn && !m.groups[groupOn]) groupOn = null; if (groupOn) loadPays();
   keyed($('spend'), groups.map(([g, v]) => { const was = b ? b.groups[g] || 0 : 0, on = groupOn === g, list = on && pays.rows ? pays.rows.filter(r => r.group === g) : [];
-    return [g, [v, high, was, on, list, busy, monthOn], () => el('li', { class: on ? 'on' : '' }, el('button', { type: 'button', class: 'bar-row', 'data-f': g, 'aria-expanded': String(on), title: b ? `${monthName(before)}: ${whole(was)}` : null, onclick: () => { groupOn = on ? null : g; if (!on) tick('pay'); draw(); } }, el('span', {}, g), el('span', { class: 'sum' }, whole(v)), el('span', { class: 'track' }, el('i', { style: `width:${v / high * 100}%` }))),
+    return [g, [v, high, was, on, list, busy, monthOn], () => el('li', { class: on ? 'on' : '' }, el('button', { type: 'button', class: 'bar-row', 'data-f': g, 'aria-expanded': String(on), title: b ? `${monthName(before)}: ${whole(was)}` : null, onclick: () => { groupOn = on ? null : g; if (!on) hit('pay'); draw(); } }, el('span', {}, g), el('span', { class: 'sum' }, whole(v)), el('span', { class: 'track' }, el('i', { style: `width:${v / high * 100}%` }))),
       on ? el('ul', { class: 'pays' }, list.length ? list.slice(0, 60).map(r => el('li', {}, el('span', { class: 'none' }, longPast(r.date)), r.ref ? opens('spend', r, r.title) : el('span', {}, r.title), el('span', { class: 'sum' }, cash(r)),
         r.shop ? el('select', { 'aria-label': `Category for ${r.title}`, onchange: e => { const to = e.target.value; act('group', async () => { await api('money/group', { shop: r.shop, group: to }); toast(`${r.title} now counts as ${to.toLowerCase()}.`); }); } }, M.groups.map(x => el('option', { value: x, selected: x === g }, x))) : '')) : el('li', { class: 'none' }, 'Loading')) : '')]; }));
   const per = { day: 30.4, week: 4.35, '2 weeks': 2.17, month: 1, quarter: 1 / 3, year: 1 / 12 }, regular = bills.filter(x => x.every), sum = regular.reduce((n, x) => n + x.amount * (per[x.every] || 0), 0);
@@ -193,7 +193,7 @@ $('give2').onclick = () => hand(); $('write2').onclick = () => write();
 for (const b of document.querySelectorAll('[data-statement]')) b.onclick = () => $('file').click();
 
 // ---- off we go
-if (invited && invited[1] !== me) arrival(invited[1]); else { if (invited) history.replaceState(null, '', location.pathname); refresh().then(shared); }
+if (invited && invited[1] !== me) arrival(invited[1]); else { if (invited) history.replaceState(null, '', location.pathname); refresh().then(shared).then(cameBack); }
 if (!(invited && invited[1] !== me))
 setInterval(() => { if (!busy && !undoing && !editing && !document.hidden) refresh(); }, 4000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && S) refresh(); });

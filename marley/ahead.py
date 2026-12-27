@@ -67,7 +67,7 @@ def made_up(m) -> dict:
 
 
 def hours(m) -> dict | None:
-    if m.practice: return made_up(m)
+    if m.made_up: return made_up(m)
     t = m.journal.get("town")
     if not t: return None
     k = (t["lat"], t["lon"])
@@ -123,7 +123,7 @@ def plans(m, n: int) -> list[dict]:
 
 def look(m, now_: bool = False) -> None:
     """Checks the sky against your plans. Runs in the background, so nothing waits for it."""
-    if not m.practice and not m.journal.get("town"): return
+    if not m.made_up and not m.journal.get("town"): return
     had, todo = m.journal.get("sky") or {}, [e for e in plans(m, WARN) if (dt.date.fromisoformat(e["end"][:10]) - dt.date.fromisoformat(e["start"][:10])).days < 2]
     mark = hashlib.sha256(json.dumps([[e["ref"], e["start"], e["end"], e["title"], e.get("place", "")] for e in todo] + [m.us]).encode()).hexdigest()[:12]
     if not now_ and had.get("mark") == mark and time.time() - had.get("at", 0) < FRESH: return
@@ -137,7 +137,7 @@ def look(m, now_: bool = False) -> None:
     kept = m.journal.get("sky_means") or {}
     sig = lambda e, tags: hashlib.sha256(json.dumps([e["title"].lower(), e.get("place", ""), sorted(tags)]).encode()).hexdigest()[:12]
     new = dict(list({sig(e, t): (e, t, x) for e, t, x in found if sig(e, t) not in kept}.items())[:12])
-    if new and m.brain.on and not m.practice:
+    if new and m.brain.on and not m.made_up:
         try: kept = {**kept, **dict(zip(new, m.brain.sky([(e["title"], e.get("place", ""), e.get("notes", ""), x) for e, _, x in new.values()])))}; m.journal.set("sky_means", dict(list(kept.items())[-80:]))
         except Exception: pass  # my own rules below will do
     tips = []
@@ -183,11 +183,11 @@ def notes(m) -> list[dict]:
         if e["start"][:10] > (today + dt.timedelta(days=1)).isoformat(): continue
         want = [i for i in items if len(flat(i["for"])) > 3 and (flat(i["for"]) in flat(e["title"]) or flat(e["title"]) in flat(i["for"]))]
         if want: add("ready", f"{e['ref']}|{e['start']}", f"{e['title']} is {_when(m, e['start'], e.get('allday'))}. Is everything ready?", f"Still on your list: {_and([_low(i['title']) for i in want[:8]])}.", [{"label": "Got it all", "got": [i["ref"] for i in want]}], e["ref"], 0, e["start"][:10])
-    things = " ".join(flat(x["title"]) + " " + flat(x.get("for", "")) for x in desk.list("task") + desk.list("item") + desk.list("event"))
+    sorted_ = [t for x in desk.list("task") + desk.list("item") + desk.list("event") if re.search(r"\b(present|gift|card|birthday|party)\b", t := flat(f"{x['title']} {x.get('for', '')}"))]
     for p in desk.list("person"):
         if not p["birthday"]: continue
         d = remind.birthday_on(p["birthday"], today); n = (d - today).days
-        if 2 <= n <= 10 and flat(p["name"]) not in things:
+        if 2 <= n <= 10 and not any(flat(p["name"]) in t for t in sorted_):
             add("gift", f"{p['ref']}|{d}", f"{p['name']}’s birthday is in {say_n(n)} days.", f"You noted: {p['notes'][:90]}." if p.get("notes") else "There’s still time to get something.", [{"label": "Add a present to my list", "add": "item", "fields": {"title": f"Present for {p['name']}", "for": f"{p['name']}’s birthday"}}], p["ref"], 4, d.isoformat())
     pays, by = money.payments(m), {}
     for r in pays:
@@ -204,7 +204,7 @@ def notes(m) -> list[dict]:
     s = money.summary(m); spent, cap = (s["months"].get(f"{today:%Y-%m}") or {}).get("total", 0), s["budget"]
     left = ((today.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - today).days - 1
     if cap and spent >= .9 * cap and left >= 4: add("budget", f"{today:%Y-%m}|{spent > cap}", f"You’re {s['symbol']}{spent - cap:,.0f} over this month’s budget." if spent > cap else f"You’ve used {round(spent / cap * 100)}% of this month’s budget.", f"There are {say_n(left)} days to go.", [{"label": "See where it went", "go": "money"}], "", 3)
-    if not m.practice and not m.journal.get("town") and (e := next((e for e in plans(m, 7) if OUT.search(f"{e['title']} {e.get('place', '')}")), None)):
+    if not m.made_up and not m.journal.get("town") and (e := next((e for e in plans(m, 7) if OUT.search(f"{e['title']} {e.get('place', '')}")), None)):
         add("town", "ask", f"Shall I check the weather for {e['title']}?", "Tell me your town, and I’ll warn you when it could spoil your plans.", [{"label": "Set my town", "town": True}], "", 6)
     seen = m.journal.get("ahead_seen") or []
     return sorted((x for x in out if x["key"] not in seen), key=lambda x: (x["rank"], x["day"]))[:5]
@@ -217,7 +217,7 @@ def seen(m, key: str) -> None: m.journal.set("ahead_seen", [*[k for k in m.journ
 
 
 def state(m) -> dict:
-    if m.practice: tick(m)  # made up, so there's nothing to wait for
+    if m.made_up: tick(m)  # made up, so there's nothing to wait for
     t = m.journal.get("town"); return {"ahead": notes(m), "sky": (m.journal.get("sky") or {}).get("days", []), "town": t and {k: t[k] for k in ("name", "area")}}
 
 
@@ -249,7 +249,7 @@ def answer(m, q: str) -> dict | None:
     flat = lambda s: set(re.findall(r"[a-z]{3,}", s.lower())) - {"the", "and", "for", "you", "are", "how", "hot", "wet", "cold", "warm", "get", "will", "does", "have", "should", "week", "weekend", "raincoat", "snow", "storm", "forecast", "day", "too", "out", "with", "our", "can", "wear", "any", "need", "outside", "weather", "need", "will", "rain", "take", "bring", "what", "wear", "today", "tomorrow", "umbrella", "coat", "jacket", "this", "with", "like", "going"}
     e = next((e for e in plans(m, 7) if flat(e["title"]) & flat(q)), None)
     if not e and any(flat(x["title"]) & flat(q) for x in m.apps["desk"].list("event")): return None  # too far off for a forecast, but the letter may say
-    if not m.practice and not m.journal.get("town"): return say_("I don’t know where you live yet. Add your town in Settings and I can tell you.")
+    if not m.made_up and not m.journal.get("town"): return say_("I don’t know where you live yet. Add your town in Settings and I can tell you.")
     try: h = hours(m)
     except (OSError, ValueError, KeyError): return say_("I couldn’t get the forecast just now. Try again in a minute.")
     now, all_ = m.clock(), {d["day"]: d for d in days(m, h)}; name = (m.journal.get("town") or {"name": "your town"})["name"]

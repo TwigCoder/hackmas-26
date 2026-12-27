@@ -203,14 +203,13 @@ def test_the_tour_leaves_nothing_behind(bare):
     welcome.welcome(bare, "Pat", [], [])
     p = welcome.practise(bare); done = p["results"]; assert p["status"] == "done"
     bare.undo([done[0]["link"]], reason="Just trying")
-    bare.commit(bare.propose(welcome.SIMPLE)["id"]); welcome.tour(bare, "statement"); assert bare.state()["money"]["months"] and welcome.tour(bare, "statement")
+    bare.commit(bare.propose(welcome.SIMPLE)["id"]); assert bare.state()["you"]["tour"]["samples"]
     keep = bare.commit(bare.propose("buy milk")["id"])["results"][0]["link"]
     s = welcome.tour(bare, "clear")
     assert [l["id"] for l in s["links"]] == [keep] and [i["title"] for i in s["desk"]["item"]] == ["Milk"]
     assert not any(s["desk"][k] for k in ("task", "event", "bill")) and not s["regrets"] and s["you"]["tour"]["over"]
     assert not any(t["undone"] for t in s["trust"]) and not [f for f in bare.journal.names("money/")]
     assert bare.journal.verify()
-    welcome.tour(bare, "again"); assert welcome.practise(bare)["changes"]
 
 def test_food_you_mention_reaches_the_dinners(bare):
     from marley import home, welcome

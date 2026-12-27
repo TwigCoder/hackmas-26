@@ -15,7 +15,7 @@ You only need Python 3.10 or later:
 ```
 
 1. Marley asks your name, then for any birthdays to remember and foods to avoid. Both are optional.
-2. A hands-on tour points at the real page. You drag in a letter, correct something, find it on the calendar, tell Marley a few things, drop in a bank statement and ask a question. One button removes the examples afterwards.
+2. An optional practice run, about five minutes. A made-up family, the Parkers, moves in with a full week, six bills, five letters and three months of spending. A few things are wrong on purpose. You sort them out for real, with a pointer to each step, and then all of it is deleted (`family.py`).
 3. Paste a real letter onto the page, or type `take the trash out every Tuesday` in the box at the top.
 4. To see a busier household, choose **See an example first**. It has an inbox, a calendar and a partner who edits things. It never mixes with your own.
 
@@ -104,6 +104,10 @@ One box at the top takes requests, questions, pasted letters, photos, PDFs and b
 - **Settings.** What happens automatically, a pause button, recent changes, and your account.
 
 When you ask for something clear, like `move the dentist to Friday`, it's done at once. Anything Marley guesses, suggests or would delete waits for you, and any detail can be edited first. Your approval covers exactly what was on screen. Every change can be undone from the message that follows it, or later from Settings.
+
+### The practice run
+
+The Parkers live in a home of their own, separate from yours. It has no Pinecone copy and no mail, and it's deleted when you finish. If you leave halfway it carries on from the same step until the server restarts. A test moves them in on eighteen dates across the year, to check that every lesson is there whichever day you start.
 
 ### Mail
 

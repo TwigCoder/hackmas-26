@@ -32,7 +32,7 @@ from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ahead, ai, lessons, mailbox, money, remind, ics, letters, papers, welcome
+from . import ahead, ai, family, lessons, mailbox, money, remind, ics, letters, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -131,24 +131,28 @@ class Homes:
         return hashlib.sha256(who.encode()).hexdigest()[:32]
 
     @staticmethod
-    def who(headers) -> tuple[str, bool] | None:
-        who = headers.get("X-Marley-Visitor", "")
-        return (who, headers.get("X-Marley-World") == "pretend") if re.fullmatch(r"[0-9a-f]{32}", who) else None
+    def who(headers) -> tuple[str, str] | None:
+        """Whose key it is, and which of their homes: their own, the example, or the practice run."""
+        who, world = headers.get("X-Marley-Visitor", ""), headers.get("X-Marley-World")
+        return (who, world if world in ("pretend", "tour") else "") if re.fullmatch(r"[0-9a-f]{32}", who) else None
+
+    def folder(self, who: str, world: str) -> str: return {"pretend": "practice/", "tour": "practice/t-"}.get(world, "homes/") + self.name(who)
 
     def shut(self, name: str) -> None:
         old = self.rooms.pop(name, None)
         if old:
             old.mind.cloud = None
             old.mind.wake.set()
-            if old.practice:
+            if old.made_up:
                 shutil.rmtree(old.root, ignore_errors=True)
 
     def get(self, headers) -> Marley | None:
         asked = self.who(headers)
         if not asked:
             return None
-        who, pretend = asked
-        name = ("practice/" if pretend else "homes/") + self.name(who)
+        who, world = asked
+        name, pretend, trial, spare = self.folder(who, world), world == "pretend", world == "tour", bool(world)
+        own = self.get({k: headers.get(k, "") for k in ("X-Marley-Visitor", "X-Marley-Zone", "X-Marley-Lang")}) if trial and name not in self.rooms else None  # opened first: it says who you are
         with self.lock:
             if name in self.rooms:
                 self.rooms.move_to_end(name)
@@ -159,25 +163,25 @@ class Homes:
                 self.made = [t for t in self.made if t > now - 60] + [now]
                 if len(self.made) > 30:
                     raise Refused("A lot of people have just arrived. Try again in a minute.")
-                if not pretend and len(list((self.root / "homes").iterdir())) >= HOMES:
+                if not spare and len(list((self.root / "homes").iterdir())) >= HOMES:
                     self.sweep()
                     if len(list((self.root / "homes").iterdir())) >= HOMES:
                         raise Refused("There's no room for another home on this computer.")
             while len(self.rooms) >= VISITORS:
                 self.shut(next(iter(self.rooms)))
-            cloud = Memory(self.url, "homes") if self.url and not pretend else None
+            cloud = Memory(self.url, "homes") if self.url and not spare else None
             new = not path.exists()
             path.mkdir(parents=True, exist_ok=True)
-            if not pretend:
+            if not spare:
                 # Named after the key, so the same key finds its copy from any computer.
                 chain, shelf = "h-" + self.name(who), Journal(path / "journal.db")
                 if shelf.get("chain") != chain:
                     shelf.set("chain", chain); shelf.set("copied", 0)
             m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
-            m.model, m.private = None, not pretend
-            m.brain.engine, m.setup, m.mail = self.engine, self.setup, None if pretend else self.mail
-            m.spare = None if pretend else self.spare
-            if new and not pretend and cloud and time.time() - self.erased.get(name, 0) > 900:
+            m.model, m.private, m.trial = None, not pretend, trial
+            m.brain.engine, m.setup, m.mail = self.engine, self.setup, None if spare else self.mail
+            m.spare = None if spare else self.spare
+            if new and cloud and time.time() - self.erased.get(name, 0) > 900:
                 try:
                     m.back = m.mind.restore()
                 except (MemoryError_, Broken, ValueError, KeyError) as e:
@@ -193,6 +197,7 @@ class Homes:
                 m.journal.set("name", "")
                 m.journal.set("welcomed", time.time())
                 m.practice.furnish_home(m)
+            if trial: family.start(m, own.journal.get("name", ""), own.journal.get("ai"))
             self.rooms[name] = m
             return m
 
@@ -206,8 +211,7 @@ class Homes:
 
     def erase(self, headers) -> None:
         """Everything in this home, gone. The next visit starts from the welcome."""
-        who, pretend = self.who(headers)
-        name = ("practice/" if pretend else "homes/") + self.name(who)
+        name = self.folder(*self.who(headers))
         m = self.get(headers)  # opened first, because it knows what it has copied elsewhere
         mailbox.close(m)  # may be slow, so nobody else waits for it
         with self.lock:
@@ -231,7 +235,7 @@ class Homes:
         with self.lock:
             for m in self.rooms.values():
                 m.brain.engine = self.engine
-                if not m.practice: m.mail = self.mail
+                if not m.made_up: m.mail = self.mail
             if url != self.url:  # opened again, this time with somewhere to keep a copy
                 self.url = url
                 for name in [n for n in self.rooms if n.startswith("homes/")]: self.shut(name)
@@ -289,8 +293,9 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
             except Refused as e: wrong = str(e)
         got = welcome.welcome(m, b.get("name", ""), [p for p in b.get("people") or [] if isinstance(p, dict)], list(b.get("food") or [])); got["townWrong"] = wrong
         return 200, got
-    if path == "/api/practise":
-        return 200, welcome.practise(m)
+    if path == "/api/trial":
+        m.seen_world = (0, None)
+        return 200, family.step(m, str(b.get("what", "")), str(b.get("part", "")))
     if path == "/api/tour":
         m.seen_world = (0, None)
         return 200, welcome.tour(m, str(b.get("what", "")))

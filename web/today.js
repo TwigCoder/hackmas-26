@@ -3,7 +3,7 @@
 
 // ---- what needs you, in one list
 const opened = new Set();
-const askCount = () => (tourAt() == null ? S.reminders.length + S.ahead.length + (S.trust.some(t => t.offer) ? 1 : 0) : 0) + waiting().length;
+const askCount = () => S.reminders.length + S.ahead.length + (S.trust.some(t => t.offer) ? 1 : 0) + waiting().length;
 const btn_ = (t, run, main, about) => el('button', { class: `btn small${main ? ' main' : ''}`, type: 'button', disabled: !!busy, 'aria-label': about ? `${t}: ${about}` : null, onclick: run }, t);
 const need = (kind, title, note, side) => el('li', { class: `need k-${kind}` }, icon(kind), el('div', {}, title, note ? el('small', {}, note) : ''), el('div', { class: 'side' }, side));
 const gotIt = (keys, later) => act('told', async () => { await api('reminded', { keys, later }); if (later) toast('I’ll remind you again tomorrow.'); });
@@ -35,11 +35,11 @@ function askRow(p) {
   return need(p.letter ? 'letters' : 'lists', el('b', {}, p.goal.split('\n')[0]), note, sure ? [btn_(busy === 'commit' ? 'Adding' : all, () => approve(p, rest, 'Add'), true, p.goal), look_()] : look_(true));
 }
 function drawNeeds() {
-  const quiet = tourAt() == null, list = quiet ? S.reminders : [], rows = list.slice(0, 8).map(r => ['r' + r.key, [r, busy], () => reminderRow(r)]);
-  if (quiet) for (const a of S.ahead) rows.push(['a' + a.key, [a, busy, S.ai.on], () => aheadRow(a)]);
+  const list = S.reminders, rows = list.slice(0, 8).map(r => ['r' + r.key, [r, busy], () => reminderRow(r)]);
+  for (const a of S.ahead) rows.push(['a' + a.key, [a, busy, S.ai.on], () => aheadRow(a)]);
   for (const p of waiting()) if (!scan || p.id !== scan.id) rows.push([p.id, [p, opened.has(p.id), [...pick(p)], editing && editing.startsWith(p.id) ? editing : '', [...full].filter(f => f.startsWith(p.id)), busy, S.stopped, S.routines.length], () => askRow(p)]);
   for (const l of S.links.filter(l => l.status === 'unsure')) rows.push([l.id, l, () => need('letters', el('b', {}, 'This may or may not have been sent'), `“${l.what}” was interrupted while it was being sent. I won’t risk sending it twice, so please check.`, '')]);
-  if (quiet) for (const t of S.trust.filter(t => t.offer).slice(0, 1)) rows.push(['offer-' + t.key, [t.key, busy], () => need('settings', el('b', {}, `Should I ${t.label.charAt(0).toLowerCase() + t.label.slice(1)} without asking?`), 'You’ve said yes five times in a row. You’d still see everything, and could still undo it.',
+  for (const t of S.trust.filter(t => t.offer).slice(0, 1)) rows.push(['offer-' + t.key, [t.key, busy], () => need('settings', el('b', {}, `Should I ${t.label.charAt(0).toLowerCase() + t.label.slice(1)} without asking?`), 'You’ve said yes five times in a row. You’d still see everything, and could still undo it.',
     [btn_('Yes, go ahead', () => act('trust', async () => { await api('trust', { key: t.key, mode: 'do' }); toast('I’ll do those automatically from now on. You can change this in Settings.'); }), true), btn_('Keep asking', () => act('trust', () => api('trust', { key: t.key, mode: 'later' })))])]);
   if (list.length > 8) rows.push(['more', list.length, () => el('li', { class: 'none' }, `And ${words(list.length - 8, 'more reminder')} once you’ve been through these.`)]);
   $('needs').hidden = !rows.length; keyed($('needList'), rows);
@@ -72,7 +72,7 @@ const amendBtn = l => el('button', { class: 'act', type: 'button', disabled: !!b
 const learnt = l => S.lessons.filter(x => x.link === l.id).map(x => el('div', { class: 'good' }, `I’ll remember: ${x.say}`));
 const rowOf = l => FIELDS[l.kind] && S.desk[l.kind] && S.desk[l.kind].find(x => x.ref === l.ref);
 function drawDid() {
-  const list = alone(), done = list.filter(l => l.status === 'done'); if (tourAt() != null || !done.length && !showDid) return keyed($('did'), []);
+  const list = alone(), done = list.filter(l => l.status === 'done'); if (!done.length && !showDid) return keyed($('did'), []);
   const row = l => { const mine = rowOf(l), name = didWhat(l), more = mine ? details({}, { kind: l.kind, op: 'create', app: 'desk', fields: mine }) : [];
     return el('li', {}, el('span', { class: 'app' }, LABEL[l.kind] || l.app), el('div', {}, mine && l.status === 'done' ? el('button', { class: 'open', type: 'button', onclick: () => thing(l.kind, mine) }, name) : el('b', {}, name), more.length ? el('div', { class: 'more' }, more) : '', l.why ? el('small', {}, didWhy(l)) : '', learnt(l)),
       l.status === 'done' ? canUndo(l) ? amendBtn(l) : el('span', {}) : el('span', { class: 'state' }, 'Undone'), amending && amending.id === l.id && !scan ? amending.box : ''); };
@@ -86,9 +86,9 @@ function drawDid() {
 function drawBrief() {
   const h = now().getHours(), who = S.you.name ? `, ${S.you.name}` : '', parts = [`${h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening'}${who}. `], to = (text, run) => el('button', { type: 'button', onclick: run }, text), n = askCount(), touring = tourAt(), t = dayOf(now()), clock_ = now().toTimeString().slice(0, 5);
   if (S.stopped) parts.push('Marley is paused. Nothing will change until you press Resume.');
-  else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('Let’s try it with a letter.');
-  else if (touring === TOUR_END) parts.push('You’re ready to go.');
-  else if (touring == null) {
+  else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('The house is empty.');
+  else if (touring === TOUR_END) parts.push('You’ve done the lot.');
+  else {
     const born = S.reminders.filter(r => r.kind === 'person' && r.stage === 'day'); if (born.length) parts.push(born.map(r => r.text.split('.')[0]).join('. ') + '. ');
     if (n) parts.push(`${cap(words(n, 'thing'))} ${n === 1 ? 'needs' : 'need'} you.`);
     else {
@@ -113,7 +113,7 @@ function drawScan() {
   $('scanGist').textContent = reading ? '' : p.letter && p.letter.gist || ''; $('scanGist').hidden = !$('scanGist').textContent;
   $('scanNote').textContent = scan.sure < 75 ? 'Parts of this photo were hard to read, so check the dates and amounts.' : ''; $('scanNote').hidden = reading || !(scan.sure < 75);
   const fixed = p.changes.some(c => (gotLink(p, c.n) || {}).status === 'undone' || S.lessons.some(x => x.link === (gotLink(p, c.n) || {}).id));
-  $('scanTip').textContent = fixed ? 'That’s all it takes. I’ll remember that. Press Done to carry on.' : p.changes.some(c => /sunscreen/i.test(nameOf(c)) && gotLink(p, c.n)) ? 'Your turn: pretend you already have sunscreen. Press Amend next to it and tell me.' : 'Something not right? Press Amend next to it and tell me why.'; $('scanTip').hidden = !touring || reading || !p.changes.some(c => gotLink(p, c.n));
+  $('scanTip').textContent = p.letter && /electric/i.test(p.letter.title) ? 'It’s far more than last time, so I stopped to ask. Add it, change it, or leave it out.' : fixed ? 'That’s all it takes. I’ll remember that. Press Done to carry on.' : p.changes.some(c => /sunscreen/i.test(nameOf(c)) && gotLink(p, c.n)) ? 'Your turn: pretend you already have sunscreen. Press Amend next to it and tell me.' : 'Something not right? Press Amend next to it and tell me why.'; $('scanTip').hidden = !touring || reading || !p.changes.length;
   const plain = c => { const l = gotLink(p, c.n), x = l && rowOf(l), gone = l && l.status !== 'done', d = details(p, { ...c, op: 'create', after: null, before: null, fields: x || c.fields });
     return el('div', { class: `row plain${gone ? ' gone' : ''}` }, el('span', { class: 'app' }, c.kind === 'item' ? 'To bring' : LABEL[c.kind]), el('div', { class: 'body' }, el('b', {}, x ? x.title || x.name : nameOf(c)), d.length ? el('div', { class: 'diff' }, d) : '', l ? learnt(l) : ''), el('div', { class: 'side' }, gone ? el('span', { class: 'state' }, 'Taken off') : [el('span', { class: 'added' }, 'Added'), l && canUndo(l) ? amendBtn(l) : '']), amending && l && amending.id === l.id ? amending.box : ''); };
   keyed($('scanRows'), rows.map(c => { const l = gotLink(p, c.n); return [`s${c.n}`, isLeft(c) ? [c, set.has(c.n), editing === `${p.id}-${c.n}`, busy, full.has(`${p.id}-${c.n}`)] : ['in', c, l, l && rowOf(l), busy, l && amending && amending.id === l.id, S.lessons.length], () => isLeft(c) ? change(p, { ...c, why: '' }, set, null) : plain(c)]; }));

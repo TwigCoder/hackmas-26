@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ahead, ai, errors, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
+from . import ahead, ai, errors, family, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
 from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -54,6 +54,7 @@ class Marley:
         self.model = planner.pick(self.connected)
         self.setup: dict[str, str] = {}  # where the owner connects what is missing
         self.posting, self.giving = threading.RLock(), threading.RLock()
+        self.trial = False  # the practice run: a throwaway home for the tour
         self.spare = None  # an inbox that's already there, when the key can't make one
         self.mail = None  # AgentMail, when it's connected
         self.private = False  # a home of someone else's, where the model is only used if they say so
@@ -107,6 +108,9 @@ class Marley:
     def us(self) -> bool:
         """Is 3/4 the 4th of March where you are?"""
         return self.journal.get("lang", "") in ("en-US", "en-CA", "es-US", "en-PH")
+
+    @property
+    def made_up(self) -> bool: return bool(self.practice or self.trial)
 
     def set_zone(self, name: str) -> None:
         if name and name != self.journal.get("zone"):
@@ -255,13 +259,13 @@ class Marley:
 
     def doubt(self, p: dict) -> None:
         """What I'd rather you looked at before it's added."""
-        bills = self.apps["desk"].list("bill")
+        bills, said = self.apps["desk"].list("bill"), (p.get("letter") or {}).get("text", "").lower()
         for c in p["changes"]:
             f, why = c["fields"], c.get("why") or ""
             if c["op"] != "create" or c["app"] != "desk": c["unsure"] = "Have a look first."
             elif re.search(r"check it against the letter|I took |No time was", why): c["unsure"] = "I had to work this one out, so check it against the letter."
             elif c["kind"] == "bill":
-                was = [b["amount"] for b in bills if b["title"].lower() == f["title"].lower() and b["amount"] > 0]
+                was = [b["amount"] for b in bills if b["amount"] > 0 and (b["title"].lower() == f["title"].lower() or len(b["title"]) > 5 and b["title"].lower() in said)]
                 if was and f["amount"] > 1.6 * max(was) and f["amount"] - max(was) > 10: c["unsure"] = f"That’s a lot more than last time, which was {f['currency']}{max(was):,.2f}."
         hold = {c["n"] for c in p["changes"] if c.get("unsure") or c["flags"]}
         for c in p["changes"]:
@@ -511,7 +515,8 @@ class Marley:
                 out[0]["slipped"] = slipped
             for r in out:
                 # Only what you pointed at is a lesson. What fell with it isn't.
-                if r["id"] in ids and r["status"] == "undone":
+                own = not reason and (links[r["id"]]["run"] == "you" or (self.journal.get(f"proposal/{links[r['id']]['run']}") or {}).get("sure"))
+                if r["id"] in ids and r["status"] == "undone" and not own:  # and changing your own mind isn't my mistake
                     self.mind.remember("regret", r["text"], reason=reason, link=r["id"])
             return out
 
@@ -636,9 +641,9 @@ class Marley:
             app = self.apps.get(l["app"])
             l["url"] = app.link(l["ref"]) if app and l["ref"] and not self.practice else None
         return {"apps": [{"name": a.name, "title": a.title, "kinds": a.kinds, "local": a.local} for a in self.apps.values()],
-                "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
+                "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True), "samples": not trip.get("over", True) and any(p.get("sample") and p["status"] != "dismissed" for p in self.proposals())},
                         "us": self.us, "letter": welcome.service(now, self.us) if self.practice else welcome.sample(now, self.us), "try": welcome.TRY if self.brain.on else welcome.SIMPLE, "tries": welcome.tries(self.brain.on), "question": welcome.DOG if self.practice else welcome.QUESTION, "food": welcome.FOOD},
-                "practice": bool(self.practice), "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
+                "practice": bool(self.practice), "trial": family.state(self) if self.trial else None, "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
                 "papers": papers.listed(self), "ai": {"there": bool(self.brain.engine), "name": getattr(self.brain.engine, "name", ""), "options": [{"name": n, "about": a, "url": self.setup.get(p, "")} for p, n, a in ai.CHOICES], "memory": self.setup.get("pinecone", ""), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],

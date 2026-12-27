@@ -38,8 +38,8 @@ const mac = /Mac|iP/.test(navigator.platform);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 if (location.hash.startsWith('#key=')) { store.set('key', location.hash.slice(5)); history.replaceState(null, '', location.pathname); }
-const world = /^#pretend\b/.test(location.hash) ? 'pretend' : '', invited = /^#home=([0-9a-f]{32})$/.exec(location.hash);
-addEventListener('hashchange', () => { if (/^#(home|key)=/.test(location.hash) || /^#pretend\b/.test(location.hash) !== !!world) location.reload(); });
+const worldOf = () => (/^#(pretend|tour)\b/.exec(location.hash) || ['', ''])[1], world = worldOf(), invited = /^#home=([0-9a-f]{32})$/.exec(location.hash);
+addEventListener('hashchange', () => { if (/^#(home|key)=/.test(location.hash) || worldOf() !== world) location.reload(); });
 let me = store.get('visitor');
 if (!me) { me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('visitor', me); }
 const heads = () => ({ 'Content-Type': 'application/json', 'X-Marley-Key': store.get('key') || '', 'X-Marley-Visitor': me, 'X-Marley-World': world, 'X-Marley-Lang': navigator.language || '', 'X-Marley-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || '' });
@@ -53,7 +53,7 @@ async function api(path, body) {
 
 let S = null, W = null, seenWorld = null, busy = '', undoing = null, editing = null, fresh = new Set();
 const picks = new Map(), open = new Map(), full = new Set();
-const seenKey = () => world ? 'did-seen-pretend' : 'did-seen';
+const seenKey = () => world ? `did-seen-${world}` : 'did-seen';
 addEventListener('pagehide', () => store.set('lastVisit', Date.now() / 1000));
 
 const now = () => new Date(S.now);
@@ -85,13 +85,14 @@ function toast(text, label, fn) {
 let look = null;  // what to bring into view once the answer has been drawn
 async function act(name, fn) {
   if (busy) return;
+  if (name === 'undo') hit('undo');
   busy = name; trouble(''); draw(); const slow = thinking(name);
   try { await fn(); } catch (e) { trouble(e.message); }
   slow(); busy = ''; await refresh();
   if (look) { const f = look; look = null; f(); }
 }
 const bring = id => { opened.add(id); go('today'); look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };
-const ask = (body, label) => /^undo(?: (?:that|it|this|the last (?:one|thing|change)))?[.!]?$/i.test(body.goal || '') ? undoLast() : (body.goal && tick('say'), act(label || 'ask', async () => outcome(await api('propose', body))));
+const ask = (body, label) => /^undo(?: (?:that|it|this|the last (?:one|thing|change)))?[.!]?$/i.test(body.goal || '') ? undoLast() : (body.goal && hit('say'), act(label || 'ask', async () => outcome(await api('propose', body))));
 async function outcome(p) {
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
   if (p.status === 'ask') { found = await api('ask', { question: p.goal }); return void (look = () => scrollTo(0, 0)); }
@@ -141,6 +142,10 @@ function fieldset(kind, v = {}, only) {
     inputs[f] = i; return el('div', { class: 'f' + (type === 'long' || f === 'title' || f === 'name' ? ' wide' : '') }, el('label', { for: id }, label), i);
   });
   if (inputs.until) { const i = inputs.until, box = rows[FIELDS[kind].findIndex(f => f[0] === 'until')], set = () => { box.hidden = !inputs.every.value; }; inputs.every.addEventListener('change', set); set(); }
+  if (inputs.from && inputs.to) {  // move the start, and the end goes with it
+    const mins = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)); let was = inputs.from.value;
+    inputs.from.addEventListener('change', () => { const a = inputs.from.value, b = inputs.to.value; if (was && a && b && b > was && !inputs.last.value) { const n = Math.min(1439, mins(a) + mins(b) - mins(was)); inputs.to.value = `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; } was = a; });
+  }
   const read = () => {
     const out = {}, val = f => inputs[f].value.trim(), main = kind === 'person' ? 'name' : 'title', bad = (f, t) => { inputs[f].focus(); throw Error(t); };
     if (!val(main)) bad(main, 'Give it a name first.');
@@ -164,7 +169,7 @@ function unsure(text) {
   d.onclick = e => { if (e.target === d) d.close(); }; d.showModal();
 }
 function thing(kind, row, start, day) {
-  if (kind === 'event' && row) tick('cal');
+  if (kind === 'event' && row) hit('cal');
   const d = $('thing'), form = fieldset(kind, row || start || {}),  wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
   const save = async e => { e.preventDefault(); fail(''); try {
     const v = form.read(); if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
@@ -355,7 +360,7 @@ function drawLessons() {
 }
 function drawFoot() {
   const c = S.pinecone;
-  $('foot').textContent = S.practice ? 'Everything here is made up.' : !c.connected ? 'Saved on this computer only.' : c.trouble ? 'The backup isn’t working right now. I’ll keep trying.' : c.online && c.copied >= S.head[0] ? 'Everything is saved and backed up.' : 'Saved. Backing up now.';
+  $('foot').textContent = world ? 'Everything here is made up.' : !c.connected ? 'Saved on this computer only.' : c.trouble ? 'The backup isn’t working right now. I’ll keep trying.' : c.online && c.copied >= S.head[0] ? 'Everything is saved and backed up.' : 'Saved. Backing up now.';
 }
 function drawApps() {
   if (!W) return;

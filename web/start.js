@@ -107,7 +107,7 @@ function review(p, photo, sure) {
 const live = () => S.proposals.find(p => p.id === scan.id) || scan.p;
 const showAll = () => { scan.shown = scan.marks.length; drawScan(); };
 function shutScan(said) {
-  const p = scan && live(), kept = p && ['waiting', 'partly'].includes(p.status) && left(p).length && said !== false; scan = null; editing = amending = null; tick('fix');
+  const p = scan && live(), kept = p && ['waiting', 'partly'].includes(p.status) && left(p).length && said !== false; scan = null; editing = amending = null; hit('fix'); hit('bill');
   $('scan').close(); document.body.append($('toast')); draw();
   if (kept) toast('I’ve left this on Today for later.');
 }
@@ -148,7 +148,7 @@ function write(kind, about, ready) {
 const told0 = l => l.goal === 'What you told me';
 const say = t => { $('q').value = t; $('q').focus(); $('q').select(); show(true); };
 function drawIdeas() {
-  const runsSoFar = new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size, quiet = tourAt() == null && !S.practice && !askCount() && runsSoFar < 6, has = k => S.desk[k].length;
+  const runsSoFar = new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size, quiet = !world && S.you.tour.over && !askCount() && runsSoFar < 6, has = k => S.desk[k].length;
   const all = [
     ...(S.home && S.post.there && !S.post.inbox ? [['Get your mail sorted for you', 'I’ll have my own email address you can forward to', 'Set it up', () => go('settings', () => $('mailBox').scrollIntoView({ block: 'center' })), false]] : []),
     ['Read a letter', S.readers ? 'Paste it, or add a photo or PDF' : 'Paste it, or add a file', 'Add a letter', () => hand(), S.papers.length > 1],
@@ -197,12 +197,12 @@ function wireHand() {
 let erasing = false, copyHome = () => {};
 function drawYours() {
   const on = S.home, link = (t, go) => el('li', {}, el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: go }, t));
-  $('yours').hidden = !!S.practice; $('back').hidden = !!S.practice; if (S.practice) return;
-  const lasting = on && !store.get('kept') && tourAt() == null && new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size >= 3;
+  $('yours').hidden = !!world; $('back').hidden = !!world; if (world) return;
+  const lasting = on && !store.get('kept') && new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size >= 3;
   keyed($('back'), lasting && view === 'today' ? [['b', busy, () => el('div', { class: 'back' }, el('h2', {}, 'Save your private link'), el('p', {}, 'Your account only opens in this browser. Keep the link somewhere safe so you can always get back in, or share it with someone you live with.'), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', onclick: () => copyHome() }, 'Copy my link'), el('button', { class: 'act', type: 'button', onclick: () => { store.set('kept', 'no'); draw(); } }, 'Not now')))]] : []);
   keyed($('yourList'), [
     ...(on ? [['device', busy, () => link('Copy my private link', copyHome = async () => { const url = `${location.origin}/#home=${me}`; try { await navigator.clipboard.writeText(url); store.set('kept', '1'); draw(); toast('Link copied. Anyone with it can open your account, so be careful who you share it with.'); } catch { trouble(`Your private link: ${url}`); } })]] : []),
-    ['tour', busy, () => link('Take the tour again', () => act('tour', async () => { S = await api('tour', { what: 'again' }); look = () => scrollTo(0, 0); }))],
+    ['tour', busy, () => link('Practice on the Parkers again', () => { location.hash = 'tour'; })],
     ...(on ? [['pretend', busy, () => link('See an example household', () => { location.hash = 'pretend'; })]] : []),
     ['save', busy, () => link('Download my data', () => act('save', async () => { save(new Blob([JSON.stringify(await api('export', {}), null, 2)], { type: 'application/json' }), 'marley.json'); }))],
     ...(on ? [['erase', [erasing, busy], () => erasing ? el('li', { class: 'erase' }, el('p', {}, 'This permanently deletes everything, including the backup.'), el('div', { class: 'go' }, el('button', { class: 'btn small danger', type: 'button', disabled: !!busy, onclick: () => act('erase', async () => { await api('erase', {}); forgetKept(); erasing = false; first = null; found = null; told.clear(); picks.clear(); open.clear(); look = () => scrollTo(0, 0); }) }, 'Delete everything'), el('button', { class: 'btn small', type: 'button', onclick: () => { erasing = false; draw(); } }, 'Cancel'))) : link('Delete everything', () => { erasing = true; draw(); })]] : [])]);
@@ -211,7 +211,7 @@ function drawYours() {
 // ---- questions
 const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(what|will|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
 let found = null;
-const find = q => act('find', async () => { if (tourAt() === TOUR.indexOf('ask')) await api('tour', { what: 'letter' }); tick('ask'); found = await api('ask', { question: q }); look = () => scrollTo(0, 0); });
+const find = q => act('find', async () => { hit('ask'); found = await api('ask', { question: q }); look = () => scrollTo(0, 0); });
 const onDay = at => { const d = new Date(at * 1000); return dayOf(d) === dayOf(now()) ? 'Today' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 const source = a => a.kind === 'paper' ? el('button', { class: 'act', type: 'button', onclick: () => openPaper(a.paper) }, `From “${a.title}”`) : el('span', { class: 'none' }, { date: 'From your calendar', task: 'From your to-dos', bill: 'From your bills', birthday: 'From your birthdays', note: 'From your notes', money: 'Added up from your spending', weather: 'Forecast from Open-Meteo', list: 'From your shopping list' }[a.kind]);
 function agendaList(f) {
