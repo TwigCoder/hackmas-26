@@ -15,7 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import errors, guard, plain, planner, reader, recipes, trust, welcome
-from . import money, letters, papers, say
+from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -559,5 +559,5 @@ class Marley:
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
-                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "connections": self.connections(),
+                "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": remind.due(self), "connections": self.connections(),
                 "rules": self.rules(), "regrets": self.mind.all("regret")[-20:]}

@@ -119,6 +119,7 @@ const NEW = { event: 'Add to calendar', task: 'Add a to-do', bill: 'Add a bill',
 const cash = b => `${b.currency || ''}${Number(b.amount || 0).toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const clock = t => { const [h, m] = t.split(':').map(Number); return h === 12 && !m ? 'noon' : `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
 const longDay = iso => { const d = dayName(iso); return /^(Today|Tomorrow|Overdue)$/.test(d) ? d : new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== String(now().getFullYear()) && (new Date(iso.slice(0, 10)) - now()) / 864e5 > 200 ? { year: 'numeric' } : {}) }); };
+const hour = clock;
 const often = e => e ? (REPEATS.find(r => r[0] === e) || [0, `Every ${e}`])[1].toLowerCase() : '';
 const monthDay = b => new Date(`2028-${b.slice(-5)}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'long' });
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString([], { month: 'long' }));
@@ -384,11 +385,13 @@ function drawBrief() {
   else {
     const alone = S.links.filter(l => l.by === 'marley' && l.status === 'done' && l.at > Math.max(since, now() / 1000 - 86400)).length;
     if (alone) parts.push('I took care of ', to(words(alone, 'thing'), () => go('settings', () => $('done').scrollIntoView())), ' for you. ');
+    const born = S.reminders.filter(r => r.kind === 'person' && r.stage === 'day'); if (born.length) parts.push(born.map(r => r.text.split('.')[0]).join('. ') + '. ');
     if (n) parts.push('You have ', to(words(n, 'suggestion'), () => $('needs').scrollIntoView()), ' to check. ');
     const e = events().filter(x => x.start >= at).sort((a, b) => a.start < b.start ? -1 : 1)[0], due = S.desk.task.filter(x => !x.done && x.due && x.due <= t).length;
-    if (e && (new Date(e.start.slice(0, 10)) - new Date(t)) / 864e5 < 8) parts.push(to(e.title, () => { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); go('calendar'); }), ` is ${{ Today: 'at', Tomorrow: 'tomorrow at' }[dayName(e.start)] || `on ${dayName(e.start)} at`} ${clock(e.start.slice(11))}. `);
-    if (due) parts.push(to(cap(words(due, 'to-do')), () => go('lists')), ` ${due === 1 ? 'is' : 'are'} due.`);
-    if (parts.length === 1) parts.push('You’re all caught up.');
+    const said = new Set(S.reminders.map(r => r.ref));  // no need to say it twice
+    if (e && !said.has(e.ref) && (new Date(e.start.slice(0, 10)) - new Date(t)) / 864e5 < 8) parts.push(to(e.title, () => { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); go('calendar'); }), ` is ${{ Today: 'at', Tomorrow: 'tomorrow at' }[dayName(e.start)] || `on ${dayName(e.start)} at`} ${clock(e.start.slice(11))}. `);
+    if (due && !S.reminders.some(r => r.kind === 'task')) parts.push(to(cap(words(due, 'to-do')), () => go('lists')), ` ${due === 1 ? 'is' : 'are'} due.`);
+    if (parts.length === 1 && !S.reminders.length) parts.push('You’re all caught up.');
   }
   const sig = parts.map(p => p.textContent || p).join('');
   if ($('line')._sig !== sig) { $('line')._sig = sig; $('line').replaceChildren(...parts); }
@@ -398,7 +401,7 @@ function drawBrief() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief(); drawScan();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawReminders(); drawBrief(); drawScan();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
@@ -451,6 +454,8 @@ const told = new Set();
 function remind() {
   if (!S || !('Notification' in window) || Notification.permission !== 'granted') return;
   const t = dayOf(now()), clock = now().toTimeString().slice(0, 5);
+  const soon = new Date(+now() + 30 * 6e4), upto = `${dayOf(soon)} ${soon.toTimeString().slice(0, 5)}`, at = `${t} ${clock}`;
+  for (const e of events()) if (e.start > at && e.start <= upto && !told.has(e.ref + e.start)) { told.add(e.ref + e.start); new Notification(e.title, { body: `Starts at ${hour(e.start.slice(11))}${e.place ? `, ${e.place}` : ''}`, tag: e.ref }); }
   for (const x of S.desk.task) { if (!x.done && x.time && x.due === t && x.time <= clock && x.time >= `${String(Math.max(0, now().getHours() - 1)).padStart(2, '0')}:00` && !told.has(x.ref + t)) { told.add(x.ref + t); new Notification(x.title, { body: 'A reminder from Marley', tag: x.ref }); } }
 }
 setInterval(remind, 20000);

@@ -66,6 +66,16 @@ const openBills = () => S.desk.bill.filter(b => !b.paid).sort((a, b) => (a.due |
 const shopping = () => S.desk.item.filter(i => !i.got);
 const whole = n => cash({ currency: S.money.symbol, amount: Math.round(n) }).replace(/\.00$/, '');
 
+// ---- reminders: worked out from your things on the server, so they're never out of date
+function drawReminders() {
+  const list = tourAt() == null ? S.reminders : [], done = (keys, later) => act('told', async () => { await api('reminded', { keys, later }); if (later) toast('I’ll remind you again tomorrow.'); });
+  const rowOf = r => S.desk[r.kind].find(x => x.ref === r.ref);
+  const line = r => { const x = rowOf(r), b = (t, run, main) => el('button', { class: `btn small${main ? ' main' : ''}`, type: 'button', disabled: !!busy, 'aria-label': `${t}: ${r.text}`, onclick: run }, t);
+    const tick = x && r.kind !== 'person' && r.kind !== 'event' && r.stage !== 'soon' ? b(r.kind === 'bill' ? 'Paid' : 'Done', () => act('tick', async () => { const d = await api('do', { op: 'update', target: x.ref, fields: r.kind === 'bill' ? { paid: true } : { done: true } }); toast(d.next ? `Done. Next one ${inText(d.next)}.` : 'Done.', 'Undo', () => takeBack(d.links || [d.link])); }), true) : '';
+    return el('li', { class: `k-${r.kind}` }, icon(r.kind), el('div', {}, x ? el('button', { class: 'open', type: 'button', onclick: () => thing(r.kind, x) }, r.text) : el('span', {}, r.text), r.note ? el('small', {}, r.note) : ''), el('div', { class: 'side' }, tick, r.kind === 'task' && x && !x.every && r.stage !== 'soon' ? b('Tomorrow', () => act('tick', async () => { const d = await api('do', { op: 'update', target: x.ref, fields: { due: plus(dayOf(now()), 1) } }); toast(`Moved “${x.title}” to tomorrow.`, 'Undo', () => takeBack([d.link])); })) : r.stage === 'late' && r.kind !== 'person' ? b('Tomorrow', () => done([r.key], true)) : '', b('Got it', () => done([r.key])))); };
+  keyed($('reminders'), list.length ? [['r', [list, busy], () => el('article', { class: 'remind' }, el('div', { class: 'title' }, el('h2', {}, list.length === 1 ? 'A reminder' : 'Reminders'), list.length > 1 ? el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => done(list.map(r => r.key)) }, 'Got it, all of them') : ''), el('ul', {}, list.slice(0, 8).map(line)), list.length > 8 ? el('p', { class: 'none' }, `And ${list.length - 8} more once you’ve been through these.`) : '')]] : []);
+}
+
 // ---- today
 function drawToday() {
   const t = dayOf(now()), days = between(t, plus(t, 6)), late = openTasks().filter(x => x.due && x.due < t), lateBills = openBills().filter(b => b.due && b.due < t);

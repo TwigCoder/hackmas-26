@@ -48,7 +48,9 @@ Each suggestion quotes the words it came from, so you can check it. Without a mo
 
 Photos and scans are read in your own browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/). The picture isn't sent anywhere; Marley gets only the words. `scripts/readers.py` fetches both once, pinned and checked, and it reads English.
 
-Marley never pays a bill or moves money. It can notify you while the page is open. For reminders at any other time, use **Send to my calendar app**.
+Marley never pays a bill or moves money. When you open Marley it tells you what matters: birthdays (a week before and on the day), events (the day before and on the day), to-dos on the day, bills three days before and on the day, and anything you missed. Reminders are worked out from your things each time, and "Got it" is kept against a hash of the item, its date and its time. Move something and it reminds you again; delete it and the reminder goes too (`remind.py`).
+
+While the page is open it can also send browser notifications. For alerts when Marley is closed, use **Send to my calendar app**.
 
 It can also work with GitHub, Linear, Discord, files and shell commands. Those stay out of sight unless you connect them.
 
