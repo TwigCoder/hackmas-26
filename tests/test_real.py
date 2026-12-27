@@ -97,3 +97,6 @@ def test_a_reading_that_skips_the_dates_is_done_again(m):
     t = "Drop off is 8:15am. Bring lunch (NO NUTS). Waivers MUST be in by Monday."; m.brain.engine = x = Twice(); m.give("Camp", t); assert x.n == 2 and m.apps["desk"].list("task")[0]["due"] == "2026-12-28" and m.apps["desk"].list("item")[0]["title"] == "Lunch (no nuts)"
     m.brain.engine = x = Twice(); m.give("List", "Please bring lunch (NO NUTS)."); assert x.n == 1
 def test_a_prize_survey_is_an_advert(m): assert read(m, "Take our 2 minute survey and be entered to win a $50 gift card. Offer ends 1/15/27. Unsubscribe here.", e("task", "Complete feedback survey", "2027-01-15", "Take our 2 minute survey"))["status"] == "empty" and not m.apps["desk"].list("task")
+def test_a_sign_in_code_is_not_a_scam(m):
+    assert not read(m, "Your verification code is 482913. It expires in 10 minutes. Never give it to anyone. If you didn't request this, ignore this email.", warning="It asks you to use a code.").get("scam")
+    assert read(m, "Hi it's your bank. Your code is 482913, reply with it so we can stop the payment.", warning="It asks for a code.").get("scam")

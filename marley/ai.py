@@ -271,7 +271,7 @@ class Brain:
             "- For a credit card, the amount is the full statement balance, and the note says the minimum.\n"
             "- If something repeats, one entry with repeat and until. Quarterly dues repeat every quarter. On two days of the week it is two entries, one for each day, both repeating every week.\n"
             "- Within so many days is counted from today.\n"
-            "- warning: if this looks like a scam or a phishing message, one short sentence on what gives it away, such as a link that isn't the company's own, a small fee to release something, a threat with a deadline, or asking for a code or gift cards. A real bill, fine or summons isn't one. Otherwise empty.\n"
+            "- warning: if this looks like a scam or a phishing message, one short sentence on what gives it away, such as a link that isn't the company's own, a small fee to release something, a threat with a deadline, or asking for a code or gift cards. A real bill, fine, summons or a sign-in code sent to them isn't one. Otherwise empty.\n"
             "- Leave a field empty when the letter doesn't say. Never work out or guess an amount.\n"
             "- gist: one or two sentences telling them what this letter is and what it needs from them, calling them you, never by their name. Use the letter's own words for things, and don't call a slip a permission slip unless it does. Write figures as figures, like $12.50 or January 8, and only ones from the letter.",
             f"Title: {_clean(subject)}\n<<<\n{text[:24000]}\n>>>",
@@ -286,7 +286,9 @@ class Brain:
         fields = lambda kind: world.list("desk" if kind != "event" else target, kind)
         had = {("event", e["title"].lower(), e["start"][:10]) for e in fields("event")} | {(k, x["title"].lower(), x["due"]) for k in ("bill", "task") for x in fields(k)} | {("item", i["title"].lower(), "") for i in fields("item") if not i["got"]}
         about, tally, already, dropped, past, home = _clean(got.get("about"), 60) or subject, {}, 0, 0, [], self.m.zone()
-        if warn := _clean(got.get("warning"), 240):
+        # A code that was only sent to you is ordinary. Being asked to pass one on isn't.
+        code = re.search(r"(?i)\bcode(?: is)?:?\s*\d{4,8}\b|\b\d{4,8} is your\b", text) and not re.search(r"(?i)(?<!never )(?<!not )(?<!n't )(?<!n’t )\b(?:reply|text|send|read|give|forward|tell) (?:it|us|me|back|the code|this code|with)\b|gift ?card|https?://", text) and not reader.fishy(text)
+        if (warn := _clean(got.get("warning"), 240)) and not code:
             return {"found": {}, "past": [], "about": about, "gist": warn, "scam": True}
         advert = False
         spoken = {d for x_ in reader.DATES.finditer(text) if (d := reader.date_of(x_, today, us))}
@@ -302,6 +304,7 @@ class Brain:
                 day = next_
             gone = bool(day and (last or day) < today)
             if (own := self.m.journal.get("name", "").split(" ")[0].lower()) and re.match(rf"(?i){re.escape(own)}(?:['’]s)?\s+\S", title): title = (t := re.sub(rf"(?i)^{re.escape(own)}(?:['’]s)?\s+", "", title))[:1].upper() + t[1:]
+            title = title[:1].upper() + title[1:]
             why = f"It says: {quote[:117] + '…' if len(quote) > 118 else quote}"
             told = {e for x_ in reader.DATES.finditer(quote) if (d := reader.date_of(x_, today, us)) for e in ((d, d - dt.timedelta(days=1)) if kind == "task" and re.search("(?i)trial", text) else (d,))}
             sure = not day or kind == "buy" or day in spoken or named(day, quote) or named(day, text) == 2 or (_often(x.get("repeat")) and f"{day:%a}".lower() in quote.lower()) or (day in told if told else str(day.day) in figures or re.search(r"\b(today|tonight|tomorrow|tmr\w*|tmw|2moro|tn|tonite|within|next|this|(?:mon|tues?|wed(?:nes|s)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\b)", quote, re.I))

@@ -147,7 +147,7 @@ def yours(m) -> list[dict]:
 
 # Everyday words that mean the same here, for when Pinecone isn't there to judge meaning.
 SAME = {w: rows[0] for rows in ("pet dog dogs puppy cat cats kitten pets animal animals".split(), "furnace boiler heater heating".split(), "car vehicle parking park".split(), "technician engineer plumber workman repairman".split(),
-        "child children kid kids son daughter".split(), "bring pack take".split(), "late lateness tardy".split(), "phone call ring telephone".split(), "cost price fee charge".split(), "lunch food meal eat".split()) for w in rows}
+        "child children kid kids son daughter".split(), "bring pack take".split(), "late lateness tardy".split(), "phone call ring telephone".split(), "cost price fee charge".split(), "gym fitness".split(), "lunch food meal eat".split()) for w in rows}
 
 
 def _same(t: str) -> str:

@@ -14,7 +14,7 @@ def test_who_a_letter_is_from(title, text, who): assert letters.writer(title, te
 
 def test_a_cancellation_that_is_yours(m):
     m.give("Gym membership", GYM); m.do("create", "desk:bill", {"title": "Gym membership", "amount": 38, "currency": "$", "due": "2027-01-15", "every": "month"}); d = m.propose("cancel my gym membership")["draft"]
-    assert d["body"].startswith("Hello Northside Gym,") and "$38.00 a month" in d["body"] and "January 15" in d["body"] and "30 days' notice" in d["body"] and "January 26" in d["body"] and "[your number, if you have one]" in d["body"] and d["find"] == "Northside Gym"
+    assert d["body"].startswith("Hello Northside Gym,") and "$38.00 a month" in d["body"] and "January 15" in d["body"] and "so I understand that one may be the last" in d["body"] and "[your number, if you have one]" in d["body"] and d["find"] == "Northside Gym"
     m.journal.set("fullname", "Pranav Verma"); assert m.propose("cancel my gym membership")["draft"]["body"].endswith("Pranav Verma")
 
 def test_not_knowing_is_said_plainly(m):
@@ -52,10 +52,17 @@ def test_your_letter_comes_first_and_the_answer_is_kept(m, monkeypatch):
 def test_the_parkers_gym_is_on_no_map(tmp_path, monkeypatch):
     m = Marley(tmp_path / "t", connected={}); m.trial = True; m.clock = lambda: NOW; m.journal.set("lang", "en-US"); m.journal.set("town", {"name": "Austin", "area": "Texas"}); monkeypatch.setattr(lookup, "on_map", lambda *a: 1 / 0)
     for p in ("letters", "bills"): family.step(m, "build", p)
-    d = m.propose(goal=family.CANCEL)["draft"]; assert d["who"] == "Northside Gym" and "$38.00" in d["body"] and "30 days' notice" in d["body"] and letters.contact(m, d["find"], d["paper"])["email"] == "membership@northsidegym.example"
+    d = m.propose(goal=family.CANCEL)["draft"]; assert d["who"] == "Northside Gym" and "$38.00" in d["body"] and "30 days before a payment" in d["body"] and letters.contact(m, d["find"], d["paper"])["email"] == "membership@northsidegym.example"
     assert not lookup.find(m, "Somewhere else")["email"]
 def test_your_own_address_is_not_theirs(m): assert lookup.find(m, "Northside Gym", "To: contact.me@gmail.com\nForwarded to marley-x@agentmail.to\nWrite to desk@northsidegym.com")["email"] == "desk@northsidegym.com"
 
 def test_a_branch_in_another_city_is_not_yours():
     row = lambda lat, lon, **t: {"name": "Blink Fitness", "display_name": "Blink Fitness, 1 St", "lat": str(lat), "lon": str(lon), "extratags": t}; lookup._last[0] = 0
     got = lookup.on_map("Blink Fitness", {"name": "New York", "area": "New York", "lat": 40.71, "lon": -74.0}, lambda q: [row(43.04, -76.2, phone="315"), row(40.68, -73.95, phone="718")]); assert got["phone"] == "718"
+
+def test_notice_in_time_and_notice_that_counts_from_today(m):
+    T = "Planet Fitness\n\nThanks for being a member. Your Black Card is $24.99 a month and your next payment is January 17, 2027. To cancel, send a letter at least 7 days before your billing date.\n\nThe team at Planet Fitness"
+    m.give("Planet Fitness membership", T); assert m.apps["desk"].list("bill")[0]["amount"] == 24.99
+    d = m.propose("cancel my gym membership")["draft"]; assert d["body"].startswith("Hello Planet Fitness,") and "I pay $24.99 a month" in d["body"] and "this is 21 days ahead, so please don't take that one" in d["body"] and d["find"] == "Planet Fitness"
+def test_plain_notice(m):
+    m.give("Lawn care", "Greenway Lawns\n\nYou can cancel your lawn care contract with 30 days notice.\n\nThanks,\nGreenway Lawns"); d = m.propose("cancel my lawn care contract")["draft"]; assert "30 days' notice, starting today" in d["body"] and "January 26" in d["body"] and d["body"].startswith("Hello Greenway Lawns,")

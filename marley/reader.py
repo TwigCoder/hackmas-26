@@ -241,6 +241,7 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
             # "It's $38 a month. Your next payment is due January 15." The price is in the sentence beside it.
             near = [x for x in said[max(0, at - 2):at] + said[at + 1:at + 2] if len(MONEY.findall(x)) == 1 and not DATES.search(x)] if not cash and PAYDAY.search(s) else []
             if len(near) == 1: cash, late = MONEY.search(near[0]), True
+            elif cash and PAYDAY.search(s) and re.search(r"(?i)\b(?:payment|charge|bill|instal?lment|debit)\s+(?:is|will be|date)?\s*(?:on|:)?\s*$", before): late = True
             if late and cash and re.search(r"\b(due|pay|payable|bill|invoice|balance|amount|total|cost|charge|renews?)", s, re.I) and not re.search(r"\b(ends?|expires?)\s+(?:on\s+)?$", before, re.I) and not re.match(r"\s*(please\s+)?(send|bring|return)\b", s, re.I):
                 if ("bill", d) not in seen:
                     seen.add(("bill", d))

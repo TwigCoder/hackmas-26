@@ -77,11 +77,15 @@ def draft(m, kind: str, about: str) -> dict:
         got = papers.ask(m, f"How do I cancel {about}? How much notice?")["answers"] if facts else []
         extra = next((a["said"] for a in got if a["kind"] == "paper" and re.search(r"cancel|notice", a["said"], re.I)), "")
         # What makes it yours: what you pay, when the next one is due, and the notice they ask for.
-        words = {w for w in re.findall(r"[a-z]{3,}", f"{about} {to}".lower())} - {"membership", "subscription", "the", "and", "insurance"}
-        bill = next((b for b in m.apps["desk"].list("bill") if not b["paid"] and words & set(re.findall(r"[a-z]{3,}", b["title"].lower()))), None)
+        words = {w for w in re.findall(r"[a-z]{3,}", papers._same(f"{about} {to}"))} - {"membership", "subscription", "the", "and", "insurance"}
+        bill = next((b for b in m.apps["desk"].list("bill") if not b["paid"] and words & set(re.findall(r"[a-z]{3,}", papers._same(b["title"])))), None)
         pay = f" I pay {bill['currency']}{bill['amount']:,.2f}{' ' + say.how_often(bill['every']).replace('every ', 'a ') if bill['every'] in ('month', 'week', 'year') else ''}, and the next payment is due on {say.day(bill['due'], us)}." if bill and bill["due"] and bill["amount"] else ""
         n = re.search(r"\b(\d{1,2}|seven|fourteen|thirty)\s+days?\b", extra, re.I); days = n and (int(n[1]) if n[1].isdigit() else {"seven": 7, "fourteen": 14, "thirty": 30}[n[1].lower()])
         when = f"Please take this as my {days} days' notice, starting today, {say.day(today, us)}. That makes the last day {say.day(today + dt.timedelta(days=days), us)}." if days else "Please end it from the earliest date you can."
+        # "30 days before your next payment" decides whether that payment is still taken. It isn't a countdown.
+        if days and bill and bill["due"] and re.search(r"(?i)days?\b[^.]{0,30}\b(?:before|prior to|ahead of)\b[^.]{0,40}\b(?:payment|billing|bill|charge|renew\w*|due)\b", extra):
+            left = (dt.date.fromisoformat(bill["due"]) - today).days
+            when = f"You ask for {days} days before a payment, and this is {left} days ahead, so please don't take that one." if left >= days else f"You ask for {days} days before a payment, so I understand that one may be the last. Please don't take any after it."
         quote = quote or f"\n\nMy {'membership' if 'member' in about.lower() else 'account'} number is [your number, if you have one]."
         body = f"I'd like to cancel my {about}.{pay} {when}{quote}\n\nPlease confirm in writing the date it ends and any final amount, and make sure no more payments are taken after that."
     elif kind == "refund":
@@ -110,7 +114,7 @@ def draft(m, kind: str, about: str) -> dict:
     if m.brain.on:
         try:
             if better := m.brain.write(f"{KINDS[kind]}: {about}{f', written to {to}' if to else ''}. Keep what makes it theirs: the amount, the dates, the notice and any gaps in [brackets].", passages(m, about) + [f"A plain version to improve on:\n{body}"]):
-                subject, body, to = better["subject"], better["body"], to or better["to"]
+                subject, body, to = better["subject"], better["body"], to or re.sub(r"(?i)^(?:the )?(?:whole )?(?:team|management|manager|staff|customer (?:service|support|care)|support|membership team)(?: team)?(?: at| of| for)?\b\s*", "", better["to"])
         except Away: pass
     return {"kind": kind, "about": about, "to": to, "subject": subject, "body": body, "says": extra, "who": to, "me": me, "find": who_to_find(to, about) if kind in ("cancel", "refund", "complain") else "", "tip": f"{about.removesuffix(' subscription')} is usually cancelled in your account settings, which is quicker than writing." if kind == "cancel" and about.endswith(" subscription") else "", "from": facts.get("who") or facts.get("title", ""), "paper": facts.get("paper", ""),
             "chase": f"Check for a reply about {about}"[:70], "again": (today + dt.timedelta(days=14)).isoformat()}
