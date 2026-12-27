@@ -433,4 +433,5 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 @media(max-width:620px){.didlist li{grid-template-columns:minmax(0,1fr) auto;padding:14px 16px}.didlist .app{grid-column:1/-1}}
 
 /* the words in the greeting that are buttons should still copy with the rest of it */
-#line button{user-select:text;-webkit-user-select:text}
+#line button,#did .open{user-select:text;-webkit-user-select:text}
+.didlist .more{margin:2px 0}

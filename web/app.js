@@ -381,10 +381,13 @@ function drawApps() {
 // ---- what I did on my own, right under the line that mentions it
 const alone = () => S.links.filter(l => l.by === 'marley' && l.at > Math.max(Number(store.get(seenKey()) || 0), now() / 1000 - 86400) && (l.status === 'done' || showDid && cutStates.includes(l.status)));
 let showDid = false;
+const PLACE = { event: 'your calendar', task: 'your to-dos', bill: 'your bills', item: 'your shopping list', person: 'your birthdays', note: 'your notes', spend: 'your spending' };
+const didWhat = l => l.kind === 'thread' ? `${l.text.replace(/^Archive the email/, 'Moved the email')} out of the inbox and into the archive` : l.op === 'create' && PLACE[l.kind] ? `Added “${l.what}” to ${PLACE[l.kind]}` : l.op === 'create' ? l.text : `${did(l)}“${l.what}”`;
+const didWhy = l => /^It says: /.test(l.why) ? `The letter says: “${l.why.slice(9).replace(/\.$/, '')}”` : l.why === 'Only selling something' ? 'It was only advertising. It isn’t deleted.' : l.why;
 function drawDid() {
   const list = alone(); if (!list.some(l => l.status === 'done') && !showDid) return keyed($('did'), []);
-  const row = l => { const mine = FIELDS[l.kind] && S.desk[l.kind] && S.desk[l.kind].find(x => x.ref === l.ref), name = [did(l), l.what];
-    return el('li', {}, el('span', { class: 'app' }, LABEL[l.kind] || l.app), el('div', {}, mine && l.status === 'done' ? el('button', { class: 'open', type: 'button', onclick: () => thing(l.kind, mine) }, name) : el('b', {}, name), l.why ? el('small', {}, l.why.replace(/^It says: ([\s\S]+?)\.?$/, '“$1”')) : ''),
+  const row = l => { const mine = FIELDS[l.kind] && S.desk[l.kind] && S.desk[l.kind].find(x => x.ref === l.ref), name = didWhat(l), more = mine ? details({}, { kind: l.kind, op: 'create', app: 'desk', fields: mine }) : [];
+    return el('li', {}, el('span', { class: 'app' }, LABEL[l.kind] || l.app), el('div', {}, mine && l.status === 'done' ? el('button', { class: 'open', type: 'button', onclick: () => thing(l.kind, mine) }, name) : el('b', {}, name), more.length ? el('div', { class: 'more' }, more) : '', l.why ? el('small', {}, didWhy(l)) : ''),
       l.status === 'done' ? canUndo(l) ? el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Undo ${l.what}`, onclick: () => takeBack([l.id], `“${l.what}” undone.`) }, 'Undo') : el('span', {}) : el('span', { class: 'state' }, 'Undone')); };
   keyed($('did'), showDid && list.length ? [['did', [list, busy, S.desk], () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', { tabindex: '-1' }, 'What I did for you'), el('p', {}, 'These are the things you’ve let me do without asking.')), el('ul', { class: 'didlist' }, list.map(row)),
     el('div', { class: 'feet' }, el('button', { class: 'btn', type: 'button', onclick: () => { store.set(seenKey(), String(Math.max(...list.map(l => l.at)))); showDid = false; draw(); } }, 'Got it'), el('button', { class: 'act', type: 'button', onclick: () => go('settings', () => $('autos').scrollIntoView()) }, 'Change what I do automatically')))]] : []);
