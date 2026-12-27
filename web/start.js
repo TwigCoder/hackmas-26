@@ -38,15 +38,25 @@ function firstPage() {
       first = null; await refresh(); scrollTo(0, 0); const h = document.querySelector('#tour .btn.main'); if (h) h.focus({ preventScroll: true });
     } catch (e) { fail(e.message); b.disabled = false; }
   };
+  const ai = el('div', { class: 'step', hidden: true }), brain = again => {
+    const a = S.ai, choose = async on => { try { if (a.there) await api('ai', { on }); go(2); } catch (e) { look1.textContent = e.message; } }, look1 = el('p', { class: 'hint', role: 'status' });
+    const check = async b => { b.disabled = true; b.textContent = 'Checking'; try { S = await api('connect', {}); brain(true); if (!S.ai.there) ai.querySelector('[role=status]').textContent = 'Nothing’s connected yet. It can take a few seconds after you finish on Fly.io.'; } catch (e) { look1.textContent = e.message; b.disabled = false; b.textContent = 'Check again'; } };
+    ai.replaceChildren(el('h1', { tabindex: '-1' }, a.there ? 'Turn on your AI' : 'Connect an AI'), el('p', { class: 'big' }, 'The AI does the work here. It reads your letters, understands messy requests, makes plans and answers questions.'), plugs(),
+      a.there ? el('p', { class: 'hint' }, aiSays().split('. ').slice(1).join('. ')) : el('p', { class: 'hint' }, 'Connect one on Fly.io, then come back here. Your key stays with Fly.io, and I never see it.'), look1,
+      el('div', { class: 'go' }, a.there ? el('button', { class: 'btn main', type: 'button', onclick: () => choose(true) }, `Turn on ${a.name}`) : el('button', { class: 'btn main', type: 'button', onclick: e => check(e.currentTarget) }, 'Check again'),
+        el('button', { class: 'btn', type: 'button', onclick: () => choose(false) }, 'Carry on without AI'), el('button', { class: 'act', type: 'button', onclick: () => go(0) }, 'Back')));
+    if (again) ai.querySelector('h1').focus({ preventScroll: true });
+  };
+  brain();
   const two = el('form', { class: 'step', hidden: true, onsubmit: e => { e.preventDefault(); done(false, two.querySelector('.main')); } }, el('h1', { tabindex: '-1' }, 'Two quick things'),
     el('p', { class: 'big' }, 'Both are optional, and you can change them later.'),
     el('h2', {}, 'Birthdays to remember'), el('p', { class: 'hint' }, 'I’ll remind you in time to get a present.'), people, el('button', { class: 'act', type: 'button', onclick: () => { people.append(personRow()); people.lastElementChild.querySelector('input').focus(); } }, 'Add another'),
     el('h2', {}, 'Food'), el('p', { class: 'hint' }, 'I’ll use this when you ask me to plan dinners.'), el('div', { class: 'chips' }, el('div', { role: 'group', 'aria-label': 'Diet' }, el('span', {}, 'Diet'), diets), el('div', { role: 'group', 'aria-label': 'Allergies' }, el('span', {}, 'Allergies'), avoid)), wrong,
-    el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Continue'), el('button', { class: 'btn', type: 'button', onclick: e => done(true, e.currentTarget) }, 'Skip'), el('button', { class: 'act', type: 'button', onclick: () => go(0) }, 'Back')));
+    el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Continue'), el('button', { class: 'btn', type: 'button', onclick: e => done(true, e.currentTarget) }, 'Skip'), el('button', { class: 'act', type: 'button', onclick: () => go(1) }, 'Back')));
   two.addEventListener('input', () => fail(''));
   const side = el('div', { class: 'show' }, paper(S.you.letter, true));
-  const go = n => { one.hidden = n !== 0; two.hidden = n !== 1; side.hidden = n !== 0; if (n) two.querySelector('h1').focus({ preventScroll: true }); else name.focus({ preventScroll: true }); scrollTo(0, 0); };
-  return el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('div', { class: 'two' }, el('div', {}, one, two), side));
+  const go = n => { [one, ai, two].forEach((x, i) => { x.hidden = i !== n; }); side.hidden = n !== 0; (n ? [one, ai, two][n].querySelector('h1') : name).focus({ preventScroll: true }); scrollTo(0, 0); };
+  return el('main', { class: 'first' }, el('div', { class: 'mark' }, 'Marley'), el('div', { class: 'two' }, el('div', {}, one, ai, two), side));
 }
 
 // A link from another device. Never followed without asking, in case someone else sent it.
@@ -59,29 +69,38 @@ function arrival(id) {
 }
 
 // ---- the tour: each step is done when you have really done it
+const TOUR_END = 6;
 function tourAt() {
   const t = S.you.tour; if (t.over || S.practice) return null;
   const given = S.proposals.filter(p => p.given && p.at >= t.from), made = S.links.filter(l => l.at >= t.from && given.some(p => p.id === l.run));
   if (!given.some(p => p.changes.length && p.status !== 'dismissed') && !made.length) return 0;
   if (!made.length) return 1;
-  if (store.get('tour-cal') !== String(t.from)) return 2;
-  if (store.get('tour-ask') !== String(t.from)) return 3;
-  return 4;
+  const n = ['tour-cal', 'tour-say', 'tour-money', 'tour-ask'].findIndex(k => store.get(k) !== String(t.from));
+  return n < 0 ? TOUR_END : n + 2;
+}
+// What the practice letter turned into, by the page it's on.
+function wentTo() {
+  const runs = new Set(S.proposals.filter(p => p.given && p.at >= S.you.tour.from).map(p => p.id)), refs = new Set(S.links.filter(l => runs.has(l.run) && l.status === 'done').map(l => l.ref)), mine = k => S.desk[k].filter(x => refs.has(x.ref));
+  const e = mine('event')[0], b = mine('bill')[0], t = mine('task')[0], i = mine('item');
+  return [e && ['calendar', 'Calendar', `${e.title}, ${longDay(e.start)}`], b && ['money', 'Money', `${b.title}, ${cash(b)} due ${longDay(b.due)}`], t && ['lists', 'To-dos', `${t.title}${t.due ? `, by ${longDay(t.due)}` : ''}`], i.length && ['lists', 'Shopping', i.map(x => x.title).join(', ')]].filter(Boolean);
 }
 let tourWas = null;
 function drawTour() {
   const at = tourAt(), box = $('tour');
   document.body.dataset.tour = at == null ? '' : at;
   if (at == null) { tourWas = null; return keyed(box, []); }
+  const mark = k => { store.set(k, String(S.you.tour.from)); $('toast').hidden = true; };
   const end = what => act('tour', async () => { S = await api('tour', { what }); look = () => scrollTo(0, 0); found = null; if (what === 'clear') toast('Examples removed.'); });
   const steps = [
     ['Show me a letter', 'Paste an email, or add a photo or PDF. Here’s one to practice with.', () => [paper(S.you.letter, false), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => landed(await api('practise', {}))) }, busy === 'give' ? 'Reading' : 'Read this letter'), el('button', { class: 'btn', type: 'button', onclick: () => hand() }, 'Use my own'))]],
     ['Check what I found', 'Edit anything that’s off, untick what you don’t want, then add the rest.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { const b = $('needs').querySelector('.btn.main'); if (view !== 'today') go('today'); $('needs').scrollIntoView(); if (b) b.focus({ preventScroll: true }); } }, 'Show me'))],
-    ['See it on your calendar', 'Dates, to-dos, bills and birthdays all land in one place.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => { store.set('tour-cal', String(S.you.tour.from)); const e = S.desk.event.slice(-1)[0]; if (e) { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); } view === 'calendar' ? draw() : go('calendar'); } }, 'Open the calendar'))],
-    ['Ask about the letter', 'I keep every letter, so you can ask instead of digging it out.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { store.set('tour-ask', String(S.you.tour.from)); act('tour', async () => { await api('tour', { what: 'letter' }); found = await api('ask', { question: S.you.question }); look = () => scrollTo(0, 0); }); } }, `“${S.you.question}”`))]];
+    ['See where it all went', 'One letter, and everything’s in its place. Tap one to look.', () => [el('ul', { class: 'went' }, wentTo().map(([v, where, what]) => el('li', {}, el('button', { class: 'act', type: 'button', onclick: () => go(v) }, where), el('span', {}, what)))), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => { mark('tour-cal'); draw(); } }, 'Next'))]],
+    ['Just say it', S.ai.on ? 'Put it however you like, several things at once. The AI sorts it out.' : 'Type it in the box at the top, whatever it is.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { mark('tour-say'); ask({ goal: S.you.try }); } }, `“${S.you.try}”`))],
+    ['See where your money goes', 'Add a statement from your bank, and I’ll sort the spending and spot the regular bills. Here’s a made-up one.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => { S = await api('tour', { what: 'statement' }); mark('tour-money'); go('money'); }) }, 'Add the example statement'))],
+    ['Ask about the letter', 'I keep every letter, so you can ask instead of digging it out.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { mark('tour-ask'); act('tour', async () => { await api('tour', { what: 'letter' }); found = await api('ask', { question: S.you.question }); look = () => scrollTo(0, 0); }); } }, `“${S.you.question}”`))]];
   const rows = steps.map(([head, text, more], i) => el('li', { class: i < at ? 'done' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, el('i', { 'aria-hidden': 'true' }), el('div', {}, el('h3', {}, head, i < at ? el('span', { class: 'hid' }, ', done') : ''), i === at ? [el('p', {}, text), more()] : '')));
-  keyed(box, [['card', [at, busy], () => el('article', { class: 'tour' }, el('div', { class: 'title' }, el('h2', {}, at === 4 ? 'You’re set' : 'Quick tour'), at === 4 ? '' : el('button', { class: 'act', type: 'button', onclick: () => end('over') }, 'Skip')),
-    at === 4 ? [el('p', {}, 'Everything has its own place in the menu. Remove the example letter and start fresh?'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => end('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => end('over') }, 'Keep them'))] : el('ol', {}, rows))]]);
+  keyed(box, [['card', [at, busy], () => el('article', { class: 'tour' }, el('div', { class: 'title' }, el('h2', {}, at === TOUR_END ? 'You’re set' : 'Quick tour'), at === TOUR_END ? '' : el('button', { class: 'act', type: 'button', onclick: () => end('over') }, 'Skip')),
+    at === TOUR_END ? [el('p', {}, 'Now try it with your own mail. Remove the examples and start fresh?'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => end('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => end('over') }, 'Keep them'))] : el('ol', {}, rows))]]);
   if (tourWas !== null && at > tourWas && at === 2) look = () => scrollTo(0, 0);
   tourWas = at;
 }

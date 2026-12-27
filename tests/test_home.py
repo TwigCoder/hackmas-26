@@ -194,21 +194,21 @@ def test_the_practice_letter_always_reads_right(bare, lang, money, day):
     letter = welcome.sample(now, lang == "en-US"); w = Rehearsal(bare.apps)
     reader.letter(w, letter["name"], welcome.words(letter), now, us=lang == "en-US")
     got = {c["kind"]: c["fields"] for c in w.changes}
-    assert len(w.changes) == 3 and set(got) == {"event", "task", "bill"}
-    assert got["event"]["start"].endswith("09:00") and got["event"]["end"].endswith("13:00") and dt.date.fromisoformat(got["event"]["start"][:10]).weekday() == 1
-    assert got["task"]["title"] .startswith("Clear the space around the") and (got["bill"]["amount"], got["bill"]["currency"]) == (72.0, money)
+    assert sorted(c["kind"] for c in w.changes) == ["bill", "event", "item", "item", "item", "task"]
+    assert got["event"]["start"].endswith("09:00") and got["event"]["end"].endswith("14:30") and dt.date.fromisoformat(got["event"]["start"][:10]).weekday() == 3
+    assert "permission slip" in got["task"]["title"] and (got["bill"]["amount"], got["bill"]["currency"]) == (18.0, money) and got["task"]["due"] < got["bill"]["due"] < got["event"]["start"]
 
 def test_the_tour_leaves_nothing_behind(bare):
     from marley import welcome
     welcome.welcome(bare, "Pat", [], [])
     p = welcome.practise(bare); done = bare.commit(p["id"])["results"]
     bare.undo([done[0]["link"]], reason="Just trying")
-    bare.commit(bare.propose(welcome.TRY)["id"])
+    bare.commit(bare.propose(welcome.SIMPLE)["id"]); welcome.tour(bare, "statement"); assert bare.state()["money"]["months"] and welcome.tour(bare, "statement")
     keep = bare.commit(bare.propose("buy milk")["id"])["results"][0]["link"]
     s = welcome.tour(bare, "clear")
     assert [l["id"] for l in s["links"]] == [keep] and [i["title"] for i in s["desk"]["item"]] == ["Milk"]
     assert not any(s["desk"][k] for k in ("task", "event", "bill")) and not s["regrets"] and s["you"]["tour"]["over"]
-    assert not any(t["undone"] for t in s["trust"])
+    assert not any(t["undone"] for t in s["trust"]) and not [f for f in bare.journal.names("money/")]
     assert bare.journal.verify()
     welcome.tour(bare, "again"); assert welcome.practise(bare)["changes"]
 

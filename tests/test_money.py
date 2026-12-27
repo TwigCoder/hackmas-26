@@ -54,6 +54,7 @@ def test_the_demo_question_works_for_everyone(tmp_path):
     from marley import welcome
     for lang, heater in (("en-US", "furnace"), ("en-GB", "boiler")):
         m = Marley(tmp_path / lang, connected={}); m.clock = lambda: NOW; m.journal.set("lang", lang); welcome.welcome(m, "Pat", [], [])
-        p = welcome.practise(m); assert sorted(c["kind"] for c in p["changes"]) == ["bill", "event", "task"]; m.commit(p["id"])
-        for q in (welcome.QUESTION, f"Can my dog be near the {heater} on Jan 19", "is the cat allowed in the kitchen?"): assert papers.ask(m, q)["answers"][0]["said"] == "Please keep pets out of the kitchen while our technician works.", q
+        l = welcome.service(NOW, m.us); m.commit(m.give(l["name"], welcome.words(l))["id"])
+        for q in (welcome.DOG, f"Can my dog be near the {heater} on Jan 19", "is the cat allowed in the kitchen?"): assert papers.ask(m, q)["answers"][0]["said"] == "Please keep pets out of the kitchen while our technician works.", q
+        m.commit(welcome.practise(m)["id"]); assert papers.ask(m, welcome.QUESTION)["answers"][0]["said"] == "Phones must stay at home."
         welcome.tour(m, "clear"); assert not papers.listed(m)

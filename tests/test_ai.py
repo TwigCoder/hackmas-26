@@ -167,3 +167,16 @@ def test_a_wrong_yes_is_never_said(home, verdict, line, want):
 def test_counting_days_is_left_to_the_letter(home):
     home.use({"known": True, "verdict": "yes", "answer": "You can still cancel.", "lines": [1]}); rows = [{"text": "You must contact us at least 14 days before the renewal date."}]
     assert home.brain.answer("can I still cancel on february 1?", rows) is None and home.brain.answer("how do I cancel?", rows)["said"] == "You can still cancel."
+
+@pytest.mark.parametrize("provider,name,reply", [("anthropic", "Claude", {"content": [{"type": "text", "text": "ok"}, {"type": "tool_use", "input": {"a": 1}}]}), ("openai", "OpenAI", {"choices": [{"message": {"content": '{"a": 1}'}}]})])
+def test_other_models(provider, name, reply):
+    e = ai.engine({provider: {"gateway_base_url": "http://x"}}); assert e.name == name
+    e.http = lambda *a, **k: reply; assert e.ask("s", "t", {"type": "object"}) == {"a": 1}
+    for bad in ({}, {"content": []}, {"choices": [{"message": {"content": "no"}}]}):
+        e.http = lambda *a, **k: bad
+        with pytest.raises(ai.Away): e.ask("s", "t", {})
+    def busy(*a, **k): raise Unreachable("busy", 429)
+    e.http = busy
+    for _ in range(2):
+        with pytest.raises(ai.Away): e.ask("s", "t", {})
+def test_which_model_wins(): assert ai.engine({"openai": {"gateway_base_url": "http://x"}, "gemini": {"gateway_base_url": "http://x"}}).name == "Gemini" and ai.engine({"pinecone": {"gateway_base_url": "http://x"}}) is None

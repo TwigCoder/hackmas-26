@@ -53,6 +53,7 @@ class Marley:
         self.live = Live(self.apps, self.journal)
         self.trust = trust.Trust(self.journal, self.apps)
         self.model = planner.pick(self.connected)
+        self.setup: dict[str, str] = {}  # where the owner connects what is missing
         self.private = False  # a home of someone else's, where the model is only used if they say so
         self.brain = ai.Brain(self, ai.engine(self.connected))
         self.lock = threading.RLock()
@@ -604,9 +605,9 @@ class Marley:
             l["url"] = app.link(l["ref"]) if app and l["ref"] and not self.practice else None
         return {"apps": [{"name": a.name, "title": a.title, "kinds": a.kinds, "local": a.local} for a in self.apps.values()],
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
-                        "us": self.us, "letter": welcome.sample(now, self.us), "try": welcome.TRY, "question": welcome.QUESTION, "food": welcome.FOOD},
+                        "us": self.us, "letter": welcome.service(now, self.us) if self.practice else welcome.sample(now, self.us), "try": welcome.TRY if self.brain.on else welcome.SIMPLE, "question": welcome.DOG if self.practice else welcome.QUESTION, "food": welcome.FOOD},
                 "practice": bool(self.practice), "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
-                "papers": papers.listed(self), "ai": {"there": bool(self.brain.engine), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
+                "papers": papers.listed(self), "ai": {"there": bool(self.brain.engine), "name": getattr(self.brain.engine, "name", ""), "options": [{"name": n, "about": a, "url": self.setup.get(p, "")} for p, n, a in ai.CHOICES], "memory": self.setup.get("pinecone", ""), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],

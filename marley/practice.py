@@ -84,7 +84,7 @@ class Practice:
         for t, n in (("Return library books", 2), ("Take the trash out", 3), ("Renew the car registration", 16)): desk.create("task", {"title": t, "due": on(n), "every": "week" if "trash" in t else ""}, new_id("k"))
         self.spend(m, today, money)
         from . import papers, welcome
-        letter = welcome.sample(now, m.us); papers.keep(m, letter["name"], welcome.words(letter))
+        letter = welcome.service(now, m.us); papers.keep(m, letter["name"], welcome.words(letter))
         first = next(n for n in range(10, 17) if (today + dt.timedelta(days=n)).weekday() == 1)
         desk.create("event", {"title": letter["name"], "start": on(first, "09:00"), "end": on(first, "13:00")}, new_id("k"))
         for k in ("mail/thread/update", "desk/bill/create"): m.trust.set(k, "do")

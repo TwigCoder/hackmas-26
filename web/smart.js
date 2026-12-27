@@ -21,14 +21,18 @@ function thinking(name) {
 }
 
 const setAi = on => act('ai', async () => { await api('ai', { on }); toast(on ? 'AI is on. You can turn it off in Settings.' : 'AI is off. I’ll read things with my own rules.'); });
-const AI_SAYS = 'It reads your letters more carefully, understands you however you put things, and writes for you. To do that, the words you type, your lists and the text of your letters go to Google’s Gemini, which may use them to improve its services. Your photos stay on this device.';
+const aiSays = () => `It reads your letters more carefully, understands you however you put things, and writes for you. The words you type, your lists and the text of your letters go to ${{ Gemini: 'Google’s Gemini, which may use them to improve its services', Claude: 'Anthropic', OpenAI: 'OpenAI' }[S.ai.name] || 'the AI you connect'}. Your photos stay on this device.`;
+// What Marley runs on, and where to connect what's missing.
+function plugs() {
+  const a = S.ai, p = S.pinecone.connected, row = (name, about, on, url, optional) => el('li', {}, el('div', {}, el('b', {}, name), el('small', {}, about)), on ? el('span', { class: 'on' }, 'Connected') : url ? el('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, `Connect${optional ? '' : ` ${name}`}`) : el('span', {}, 'Not connected'));
+  return el('ul', { class: 'plugs' }, a.there ? row(a.name, 'The AI. Reads, plans, answers and writes.', true) : a.options.map(o => row(o.name, o.about, false, o.url)), row('Pinecone', 'The memory. Finds the right line in all your letters, and keeps a backup.', p, a.memory));
+}
 function drawAi() {
   const a = S.ai, first = a.there && !a.chosen && !world && tourAt() == null && view === 'today';
-  keyed($('aiAsk'), first ? [['a', busy, () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', {}, 'Turn on AI?'), el('p', {}, AI_SAYS)), el('div', { class: 'feet' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => setAi(true) }, 'Turn it on'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => setAi(false) }, 'Not now')))]] : []);
-  $('aiBox').hidden = !a.there;
-  keyed($('aiSet'), a.there ? [['s', [a.on, a.left, a.trouble, busy], () => el('div', {}, el('p', { class: 'lead' }, AI_SAYS),
+  keyed($('aiAsk'), first ? [['a', busy, () => el('article', { class: 'card' }, el('div', { class: 'top' }, el('h2', {}, 'Turn on AI?'), el('p', {}, aiSays())), el('div', { class: 'feet' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => setAi(true) }, 'Turn it on'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => setAi(false) }, 'Not now')))]] : []);
+  keyed($('aiSet'), [['s', [a.there, a.name, a.on, a.left, a.trouble, busy, S.pinecone.connected], () => el('div', {}, plugs(), el('p', { class: 'lead' }, a.there ? aiSays() : 'No AI is connected, so I’m using my own simple rules.'),
     a.on && a.trouble ? el('p', { class: 'hint' }, 'It didn’t answer last time, so I used my own rules. I’ll keep trying.') : a.on && a.left < 10 ? el('p', { class: 'hint' }, a.left ? `${cap(words(a.left, 'more use'))} today, then I’ll use my own rules until tomorrow.` : 'That’s all for today. I’ll use my own rules until tomorrow.') : '',
-    el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => setAi(!a.on) }, a.on ? 'Turn AI off' : 'Turn AI on'))]] : []);
+    a.there ? el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => setAi(!a.on) }, a.on ? 'Turn AI off' : 'Turn AI on') : el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => act('ai', async () => { S = await api('connect', {}); toast(S.ai.there ? `${S.ai.name} is connected.` : 'Nothing’s connected yet.'); }) }, 'Check again'))]]);
 }
 
 // ---- no signal: show what we had, and keep what you do until we're back

@@ -50,7 +50,7 @@ Each suggestion quotes the words it came from, so you can check it.
 
 ### The AI, and what keeps it honest
 
-Turn AI on and Gemini reads the letters, untangles what you type, answers questions and writes for you (`ai.py`). It suggests; it never acts. Marley checks each suggestion before you see it:
+The first thing Marley does is set up its AI. It runs on Gemini, Claude or OpenAI, whichever connector you've added, and shows a Connect button for anything missing, Pinecone included. (Only Gemini has been run live. The other two follow their public documentation.) The AI reads the letters, untangles what you type, answers questions and writes for you (`ai.py`). It suggests; it never acts. Marley checks each suggestion before you see it:
 
 - A letter's date, bill or errand must come with words that are really in the letter, or it's dropped. So is a price that isn't there, and a time nobody gave.
 - An answer must name the lines it used. If it contains a figure that isn't in them, you get the lines themselves instead.
@@ -155,6 +155,7 @@ Settings go in `~/marley-state/settings.env` on the Sprite:
 |---|---|
 | `MARLEY_GOOGLE` | Paths, such as `calendar=/calendar/mcp/v1,mail=/gmail/mcp/v1` |
 | `MARLEY_GEMINI` | Which Gemini models to try, in order, separated by commas |
+| `MARLEY_CLAUDE`, `MARLEY_OPENAI` | Which model to use with those connectors |
 | `MARLEY_AI_DAY` | How many times a day each account may use the model (default 60) |
 | `MARLEY_REPOS` | GitHub repositories to use, separated by commas |
 | `MARLEY_DISCORD` | Channels, such as `team=1234567890` |

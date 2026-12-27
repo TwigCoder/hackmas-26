@@ -225,7 +225,6 @@ footer{color:var(--soft);font-size:16.5px;line-height:1.4;display:grid;gap:8px;j
 .tour li.on h3{color:var(--ink);font-size:26px;padding-bottom:4px}
 .tour li.on>div{padding-bottom:22px}
 .tour p{max-width:56ch}.tour .paper{margin:16px 0 0;max-width:500px;padding:20px 22px;font-size:15px}
-body[data-tour="2"] .link .act{color:var(--ink);text-decoration-color:var(--brass);text-decoration-thickness:3px}
 body[data-tour="3"] .ask>input{border-color:var(--brass);border-width:2px}
 .ideas h2{margin-bottom:10px}.ideas ul{border-top:1px solid var(--strong)}
 .ideas li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:13px 0;border-bottom:1px solid var(--rule);font-weight:500;font-size:19px}
@@ -425,3 +424,7 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 .thinking{display:flex;align-items:center;gap:12px;margin:0 0 20px;padding:14px 18px;border:1px solid var(--rule);background:var(--raised);font-size:19px}.thinking[hidden]{display:none}
 .thinking::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--brass);animation:throb 1.1s ease-in-out infinite alternate}@keyframes throb{from{opacity:.25}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.thinking::before{animation:none}}
+
+.plugs{list-style:none;margin:0 0 20px;padding:0;border-top:1px solid var(--rule);max-width:640px}.plugs li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--rule)}
+.plugs b{display:block;font-weight:500}.plugs small{display:block;color:var(--soft)}.plugs .btn{flex:none;text-decoration:none}.plugs span{flex:none;color:var(--soft)}.plugs .on{color:var(--ink);font-weight:500}.plugs .on::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#2f8f6f;margin-right:8px}
+.went{list-style:none;margin:0 0 16px;padding:0}.went li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:baseline;padding:5px 0}.went .act{justify-self:start}

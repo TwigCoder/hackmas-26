@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .apps.gateway import connectors
+from .apps.gateway import connectors, setup_links
 from .core import Marley
 from .journal import Broken, Journal
 from .machine import here
@@ -117,7 +117,7 @@ class Homes:
         self.rooms: OrderedDict[str, Marley] = OrderedDict()
         self.lock = threading.Lock()
         self.connected, self.looked = connectors(), time.time()
-        self.engine = ai.engine(self.connected)
+        self.engine, self.setup = ai.engine(self.connected), setup_links()
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
         self.made: list[float] = []
         self.erased: dict[str, float] = {}
@@ -174,7 +174,7 @@ class Homes:
                     shelf.set("chain", chain); shelf.set("copied", 0)
             m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
             m.model, m.private = None, not pretend
-            m.brain.engine = self.engine
+            m.brain.engine, m.setup = self.engine, self.setup
             if new and not pretend and cloud and time.time() - self.erased.get(name, 0) > 900:
                 try:
                     m.back = m.mind.restore()
@@ -215,6 +215,17 @@ class Homes:
             self.erased[name] = time.time()  # Pinecone forgets a moment later; don't bring it back meanwhile
             shutil.rmtree(self.root / name, ignore_errors=True)
 
+    def look(self) -> None:
+        """Whether an AI or Pinecone has been connected since we started."""
+        if time.time() - self.looked < 2: return
+        self.looked, self.connected = time.time(), connectors() or self.connected
+        self.engine, url = ai.engine(self.connected), self.connected.get("pinecone", {}).get("gateway_base_url")
+        with self.lock:
+            for m in self.rooms.values(): m.brain.engine = self.engine
+            if url != self.url:  # opened again, this time with somewhere to keep a copy
+                self.url = url
+                for name in [n for n in self.rooms if n.startswith("homes/")]: self.shut(name)
+
     def sweep(self) -> None:
         """Homes nobody ever moved into. Never one that someone has used."""
         for d in (self.root / "homes").iterdir():
@@ -224,10 +235,7 @@ class Homes:
     def clock(self):
         while True:
             time.sleep(20)
-            if not self.engine and time.time() - self.looked > 120:  # connected since we started
-                self.looked, self.connected = time.time(), connectors() or self.connected
-                self.engine = ai.engine(self.connected)
-                for m in list(self.rooms.values()): m.brain.engine = self.engine
+            if (not self.engine or not self.url) and time.time() - self.looked > 120: self.look()
             for name, m in list(self.rooms.items()):
                 try:
                     if name.startswith("homes/"): m.tick()
@@ -287,6 +295,8 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/money/drop":
         m.journal.drop(f"money/{str(b.get('id', ''))[:40]}"); m.mind.wake.set()
         return 200, money.summary(m)
+    if path == "/api/connect":
+        return 200, m.state()
     if path == "/api/ai":
         m.journal.set("ai", bool(b.get("on")))
         return 200, {}
@@ -391,6 +401,7 @@ def handler(room):
                 if room.practice and path == "/api/erase" and method == "POST" and room.who(self.headers):
                     room.erase(self.headers)
                     return self.json(200, {})
+                if room.practice and path == "/api/connect" and method == "POST": room.look()
                 m = room.get(self.headers)
                 if m is None:
                     return self.json(401, {"error": "Open the link that marley key prints."})

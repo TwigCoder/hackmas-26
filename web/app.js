@@ -384,7 +384,7 @@ function drawBrief() {
   const n = waiting().length, t = dayOf(now()), at = `${t} ${now().toTimeString().slice(0, 5)}`, touring = tourAt();
   if (S.stopped) parts.push('Marley is paused. Nothing will change until you press Resume.');
   else if (touring === 0) parts[0] = `Welcome${who}. `, parts.push('Let’s try it with a letter.');
-  else if (touring === 4) parts.push('You’re ready to go.');
+  else if (touring === TOUR_END) parts.push('You’re ready to go.');
   else {
     const alone = S.links.filter(l => l.by === 'marley' && l.status === 'done' && l.at > Math.max(since, now() / 1000 - 86400)).length;
     if (alone) parts.push('I took care of ', to(words(alone, 'thing'), () => go('settings', () => $('done').scrollIntoView())), ' for you. ');
