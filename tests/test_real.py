@@ -90,3 +90,10 @@ def test_homework_that_moved_is_the_same_homework(m):
     m.do("create", "desk:task", {"title": "Homework 1", "due": "2027-01-20"}); m.do("create", "desk:task", {"title": "Homework 2", "due": "2027-01-20"})
     p = read(m, "Homework 1 is now due Friday Jan 22 at 11:59pm instead of Wednesday.", e("task", "Submit Homework 1", "2027-01-22", "Homework 1 is now due Friday Jan 22 at 11:59pm instead of Wednesday.", time="23:59", was="2027-01-20"))
     m.commit(p["id"]) if p["status"] in ("waiting", "partly") else None; assert sorted((t["title"], t["due"]) for t in m.apps["desk"].list("task")) == [("Homework 1", "2027-01-22"), ("Homework 2", "2027-01-20")]
+def test_a_reading_that_skips_the_dates_is_done_again(m):
+    class Twice(E):
+        n = 0
+        def ask(self, *a): self.n += 1; return {"about": "Camp", "gist": "", "warning": "", "entries": [e("buy", "Lunch", quote="lunch (NO NUTS)", note="NO NUTS")] + ([e("task", "Turn in waivers", "2026-12-28", "Waivers MUST be in by Monday.")] if self.n > 1 else [])}
+    t = "Drop off is 8:15am. Bring lunch (NO NUTS). Waivers MUST be in by Monday."; m.brain.engine = x = Twice(); m.give("Camp", t); assert x.n == 2 and m.apps["desk"].list("task")[0]["due"] == "2026-12-28" and m.apps["desk"].list("item")[0]["title"] == "Lunch (no nuts)"
+    m.brain.engine = x = Twice(); m.give("List", "Please bring lunch (NO NUTS)."); assert x.n == 1
+def test_a_prize_survey_is_an_advert(m): assert read(m, "Take our 2 minute survey and be entered to win a $50 gift card. Offer ends 1/15/27. Unsubscribe here.", e("task", "Complete feedback survey", "2027-01-15", "Take our 2 minute survey"))["status"] == "empty" and not m.apps["desk"].list("task")

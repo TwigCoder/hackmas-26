@@ -257,7 +257,7 @@ class Brain:
     def letter(self, world: Rehearsal, subject: str, text: str, target: str) -> dict | None:
         """Puts what a letter asks for into the rehearsal. None means nothing it said could be trusted."""
         now, us = self.m.clock(), self.m.us
-        got = self.ask(
+        ask = lambda: self.ask(
             f"{week(now)} Dates like 03/04 are {'month first' if us else 'day first'}. Someone has shown you a letter, email or notice they were sent. {SAFE}\n"
             "Pull out everything they need to do, go to, pay or buy, and nothing else. One entry each. Go through it line by line, and through every point of a list: one email often holds five or six of them. Adverts, surveys, prize draws, contact details, opening hours, codes and money already paid or charged are not entries. A date that has already passed still is.\n"
             "- event: something that happens at a set time or on a set day. bill: money owed, with its amount and the day it is due. A class, meeting or service that is cancelled on a day is an event called No class, No bus and so on. A flight, train or booking is an event with when it leaves and arrives and its number. A return window, renewal or offer that runs out is a task. task: something to do or send back, with its deadline if there is one, starting with what to do, like Pay Sam $15 or Submit the form. buy: one thing to bring or get.\n"
@@ -276,17 +276,25 @@ class Brain:
             "- gist: one or two sentences telling them what this letter is and what it needs from them, calling them you, never by their name. Use the letter's own words for things, and don't call a slip a permission slip unless it does. Write figures as figures, like $12.50 or January 8, and only ones from the letter.",
             f"Title: {_clean(subject)}\n<<<\n{text[:24000]}\n>>>",
             O({"about": T("What it is about, up to 6 words"), "gist": T(), "warning": T(), "entries": L(O({"kind": T(enum=["event", "bill", "task", "buy"]), "title": T(), **WHEN, "was": T("YYYY-MM-DD it was before, only if it says something has moved"), "minutes": {"type": "integer"}, **MORE, "note": T(), "quote": T()}, ["kind", "title", "date", "time", "quote"]), 30)}))
+        got = ask()
+        # Now and then a reading skips every date. When the letter plainly has one, it's read again and the fuller answer is kept.
+        dated = lambda g: sum(isinstance(x, dict) and x.get("kind") != "buy" and bool(_date(x.get("date"))) for x in g.get("entries") or [])
+        if not dated(got) and not _clean(got.get("warning")) and (reader.DATES.search(text) or reader.SOON.search(text) and reader.CLOCK.search(text)):
+            try: got = again if dated(again := ask()) else got
+            except Away: pass
         flat, figures, today = _flat(text), numbers(text) | numbers(unspell(text)), now.date()
         fields = lambda kind: world.list("desk" if kind != "event" else target, kind)
         had = {("event", e["title"].lower(), e["start"][:10]) for e in fields("event")} | {(k, x["title"].lower(), x["due"]) for k in ("bill", "task") for x in fields(k)} | {("item", i["title"].lower(), "") for i in fields("item") if not i["got"]}
         about, tally, already, dropped, past, home = _clean(got.get("about"), 60) or subject, {}, 0, 0, [], self.m.zone()
         if warn := _clean(got.get("warning"), 240):
             return {"found": {}, "past": [], "about": about, "gist": warn, "scam": True}
+        advert = False
         spoken = {d for x_ in reader.DATES.finditer(text) if (d := reader.date_of(x_, today, us))}
         for x in (got.get("entries") or [])[:30]:
             if not isinstance(x, dict): continue
             kind, title, quote = x.get("kind"), _clean(x.get("title"), 90), _clean(x.get("quote"), 300)
             day, last, at, till = _date(x.get("date")), _date(x.get("end_date")), _time(x.get("time")), _time(x.get("end_time"))
+            if re.search(r"(?i)\b(survey|sweepstakes|prize draw|feedback)\b", title) and re.search(r"(?i)unsubscribe|to win\b|gift card", text): advert = True; continue
             if not title or len(_flat(quote)) < 4 or _flat(quote) not in flat: dropped += 1; continue  # words that aren't in the letter
             if day and day > today + dt.timedelta(days=550): continue
             if day and day < today and (next_ := meant(day, today, quote, text)) != day:
@@ -325,7 +333,7 @@ class Brain:
                 key, app, f = ("bill", title.lower(), str(day)), "desk:bill", {"title": title, "amount": amount, "currency": say.symbol_in(text, quote) or ("$" if us else "£"), "due": str(day), "every": repeat if repeat in ("week", "month", "quarter", "year") else ""}
             elif kind in ("task", "bill"): key, app, f = ("task", title.lower(), str(day or "")), "desk:task", {"title": title, "due": str(day or ""), "time": at if day else "", "notes": f"For: {about}"}
             elif kind == "buy":  # "Lunch (NO NUTS)" is not the same thing as lunch
-                if (note := _clean(x.get("note"), 40).rstrip(".")) and grounded(note, text) and re.search(r"(?i)\b(no|not|without|free|only|size|must)\b", note) and note.lower() not in title.lower(): title += f" ({note[:1].lower() + note[1:]})"
+                if (note := _clean(x.get("note"), 40).rstrip(".")) and grounded(note, text) and re.search(r"(?i)\b(no|not|without|free|only|size|must)\b", note) and note.lower() not in title.lower(): title += f" ({note.lower() if note.isupper() else note[:1].lower() + note[1:]})"
                 key, app, f = ("item", title.lower(), ""), "desk:item", {"title": title[:1].upper() + title[1:], "for": about}
             else: continue
             if kind == "task" and re.search(r"(?i)free cancell?ation|cancel[^.]{0,30} for free|full refund", quote) and re.match(r"(?i)cancel\s", title): f["title"] = "Last day to cancel " + title[7:] + " for free"
@@ -355,7 +363,7 @@ class Brain:
             if re.search(r"(?i)\bfree trial\b|\btrial (?:ends|period)", text) and stop > today and not any(c["kind"] == "task" and re.search("(?i)cancel", c["fields"]["title"]) for c in world.changes):
                 world.change("create", "desk:task", {"title": f"Cancel {b['fields']['title'].removesuffix(' subscription')} if you don’t want it", "due": str(stop), "notes": f"For: {about}"}, "The day before the free trial ends"); tally["deadlines"] = tally.get("deadlines", 0) + 1
         gist = _clean(got.get("gist"), 400)
-        if not tally and not already and not past and (dropped or not gist): return None
+        if not tally and not already and not past and not advert and (dropped or not gist): return None
         return {"found": {**tally, **({"already": already} if already else {}), **({"past": len(past)} if past else {})}, "past": past, "about": about, "gist": gist if grounded(gist, text, unspell(text), str(today.year)) else ""}
 
     # -- understanding a request -------------------------------------------------------
