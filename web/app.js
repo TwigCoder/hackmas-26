@@ -85,9 +85,9 @@ function toast(text, label, fn) {
 let look = null;  // what to bring into view once the answer has been drawn
 async function act(name, fn) {
   if (busy) return;
-  busy = name; trouble(''); draw();
+  busy = name; trouble(''); draw(); const slow = thinking(name);
   try { await fn(); } catch (e) { trouble(e.message); }
-  busy = ''; await refresh();
+  slow(); busy = ''; await refresh();
   if (look) { const f = look; look = null; f(); }
 }
 const bring = id => { go('today'); look = () => { const c = document.querySelector(`[data-key="${id}"]`); if (!c) return; const r = c.getBoundingClientRect(); if (r.top < 92 || r.bottom > innerHeight) c.scrollIntoView({ block: 'start' }); const b = c.querySelector('.btn.main'); if (b) b.focus({ preventScroll: true }); }; };

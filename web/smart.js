@@ -12,6 +12,14 @@ function changing(sub, body, look0, fail) {
   return row;
 }
 
+// Some things take a few seconds. Say so, near where you're looking, instead of just going quiet.
+function thinking(name) {
+  const said = { ask: ['Working out what you need', 'Still working on it. The AI is busy, so this may take a few more seconds.'], find: ['Looking through your letters', 'Still looking. The AI is busy, so this may take a few more seconds.'], answer: ['Working on it', 'Still working on it'], give: ['Reading it', 'Still reading. Long letters take a little longer.'] }[name], p = $('thinking');
+  if (!said) return () => {};
+  const show_ = t => { p.textContent = t; p.hidden = false; scrollTo({ top: 0 }); }, a = setTimeout(() => show_(said[0]), 450), b = setTimeout(() => show_(said[1]), 5000);
+  return () => { clearTimeout(a); clearTimeout(b); p.hidden = true; };
+}
+
 const setAi = on => act('ai', async () => { await api('ai', { on }); toast(on ? 'AI is on. You can turn it off in Settings.' : 'AI is off. I’ll read things with my own rules.'); });
 const AI_SAYS = 'It reads your letters more carefully, understands you however you put things, and writes for you. To do that, the words you type, your lists and the text of your letters go to Google’s Gemini, which may use them to improve its services. Your photos stay on this device.';
 function drawAi() {
@@ -27,8 +35,8 @@ function drawAi() {
 const KEPT = 'kept-state', TODO = 'to-send';
 let offline = false, queued = (() => { try { return JSON.parse(store.get(TODO) || '[]'); } catch { return []; } })();
 const saveQueue = () => store.set(TODO, JSON.stringify(queued));
-let keptAt = 0;
-function keepState() { if (world || Date.now() - keptAt < 15000) return; keptAt = Date.now(); store.set(KEPT, JSON.stringify({ me, at: keptAt, s: { ...S, links: [], proposals: [], tour: null } })); }
+let keptAt = 0, keptHead = '';
+function keepState() { const head = JSON.stringify(S.head); if (world || (head === keptHead && Date.now() - keptAt < 60000)) return; keptAt = Date.now(); keptHead = head; store.set(KEPT, JSON.stringify({ me, at: keptAt, s: { ...S, links: [], proposals: [], tour: null } })); }
 function forgetKept() { store.set(KEPT, ''); queued = []; saveQueue(); }
 function apply(s, q) {  // the same change, made to the copy on this phone
   const kind = q.target.replace(/^desk:/, '').split('/')[0], list = s.desk[kind]; if (!list) return;

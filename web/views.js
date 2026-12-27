@@ -90,7 +90,7 @@ const whole = n => cash({ currency: S.money.symbol, amount: Math.round(n) }).rep
 
 // ---- reminders: worked out from your things on the server, so they're never out of date
 function drawReminders() {
-  const list = tourAt() == null ? S.reminders : [], done = (keys, later) => act('told', async () => { await api('reminded', { keys, later }); if (later) toast('I’ll remind you again tomorrow.'); });
+  const list = tourAt() == null && view === 'today' ? S.reminders : [], done = (keys, later) => act('told', async () => { await api('reminded', { keys, later }); if (later) toast('I’ll remind you again tomorrow.'); });
   const rowOf = r => S.desk[r.kind].find(x => x.ref === r.ref);
   const line = r => { const x = rowOf(r), b = (t, run, main) => el('button', { class: `btn small${main ? ' main' : ''}`, type: 'button', disabled: !!busy, 'aria-label': `${t}: ${r.text}`, onclick: run }, t);
     const tick = x && r.kind !== 'person' && r.kind !== 'event' && r.stage !== 'soon' ? b(r.kind === 'bill' ? 'Paid' : 'Done', () => act('tick', async () => { const d = await api('do', { op: 'update', target: x.ref, fields: r.kind === 'bill' ? { paid: true } : { done: true } }); toast(d.next ? `Done. Next one ${inText(d.next)}.` : 'Done.', 'Undo', () => takeBack(d.links || [d.link])); }), true) : '';
