@@ -22,7 +22,7 @@ CLOCK = re.compile(r"\b(\d{1,2})(?:[:.](\d\d))?\s*(am|pm)\b|\b([01]?\d|2[0-3])[:
 MONEY = re.compile(r"([£$€])\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d\d)?")
 LAST = re.compile(r"\b(by|before|due|deadline|no later than|return(?:ed)? .{0,20}by|rsvp|respond|reply|until|closes?|expires?|payable|pay)\b", re.I)
 ASKS = re.compile(r"\b(please|need(?:s)? to|must|remember to|don'?t forget|make sure|required to|kindly)\b", re.I)
-BRING = re.compile(r"\b(?:bring|pack|(?:will|children|you(?:'ll|’ll)?|they|pupils|students) need|provide)\b(?! to\b)[^.:\n]*?(?::|\b(?:a|an|the|their|your|some)\b)\s*([^.\n]+)", re.I)
+BRING = re.compile(r"\b(?:bring|pack|(?:will|children|you(?:'ll|’ll)?|they|pupils|students) need|provide)\b(?! (?:to|access|entry|someone|somebody|help|time|permission)\b)[^.:\n]*?(?::|\b(?:a|an|the|their|your|some)\b)\s*([^.\n]+)", re.I)
 JUNK = re.compile(r"unsubscribe|view (?:this email )?in (?:your )?browser|manage (?:your )?preferences", re.I)
 SELL = re.compile(r"\b(\d+% off|sale|offer|deal|discount|shop now|newsletter|don'?t miss|last chance|limited time)\b", re.I)
 
@@ -104,7 +104,7 @@ def name_of(s: str, start: int, end: int) -> str:
     if shout := re.match(r"(?:[A-Z][A-Z&'’.-]+\s+){2,}(?=[A-Z][a-z]|[A-Z]\s)", s[:start]):  # a letterhead run into the first line
         s, start, end = s[shout.end():], start - shout.end(), end - shout.end()
     after = re.match(r"\s*[:–—-]\s*([A-Za-z][^.;]{2,60})", s[end:])
-    before = re.sub(rf"[\s,(]*\b(?:(?:is|are|will be|be|starts?|starting|held|taking place|takes place|scheduled|booked|due)\s+)?(?:(?:back\s+)?(?:on|for|from|at|by|is|between|the|in)\s+)*(?:{WEEKDAY},?\s*)?$", "", s[:start], flags=re.I)
+    before = re.sub(rf"[\s,(]*\b(?:(?:is|are|will be|be|starts?|starting|held|taking place|takes place|scheduled|booked|due|arranged|confirmed|now)\s+)*(?:(?:back\s+)?(?:on|for|from|at|by|is|between|the|in)\s+)*(?:{WEEKDAY},?\s*)?$", "", s[:start], flags=re.I)
     kept = re.search(r"\b(starts?|starting|begins?|ends?|expires?|reopens?|closes?)\b", s[len(before):start], re.I)
     before = re.sub(r"^(?:and|but|also|so|please note(?: that)?|our|the|your|we(?:'re|’re| are| will| have|'ll|’ll)?(?: be)?|you(?:'re|’re| are| have)?(?: been)?|there(?:'s| is| will be)?|just to let you know)\s+", "", re.split(r"[;:]\s|,\s(?:and|but|so)\s", before)[-1].strip(), flags=re.I)
     said = after.group(1) if after else (before + (f" {kept.group(1).lower()}" if kept and before else ""))
@@ -177,6 +177,8 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
         world.change("create", f"desk:{kind}", fields, why)
         found[tally] += 1
     lead = re.match(r"\s*" + re.escape(subject) + r"\s*\n", text)
+    above = [l.strip().lower() for l in text.split("\n")]
+    sender = subject.lower() in above[:next((n for n, l in enumerate(above[:25]) if HELLO.match(l)), 0)]  # a letterhead says who wrote, not what it's about
     said, events, place = sentences(text[lead.end():] if lead and text[lead.end():].strip() else text), [], ""
     if spot := re.search(r"^\s*(?:location|venue|where|place|address)\s*:\s*(.{3,80})$", text, re.I | re.M):
         place = spot.group(1).strip()
@@ -238,7 +240,7 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
     several = len(events) > 1
     for fields, own, why in events:
         # One date is what the letter is about. With several, each needs a name of its own.
-        if own and (several or VAGUE.match(subject)): fields["title"] = own
+        if own and (several or sender or VAGUE.match(subject)): fields["title"] = own
         if place and not several: fields["place"] = place
         if (fields["title"].lower(), fields["start"][:10]) in known:
             found["already"] += 1

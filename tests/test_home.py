@@ -264,3 +264,8 @@ def test_a_letterhead_is_not_an_event(bare):
     ("Dear Ms Lee,\nRe: Your lease\nYour lease ends on 31 March 2027.", "Your lease"),
     ("Hi,\nthanks for coming\nlove Bea", "A letter"), ("Vet\nRex is booked in on 4 March at 10am.", "Vet"), ("Just one line about 4 March", "Something you pasted")])
 def test_what_to_call_a_letter(text, title): assert reader.subject_of(text, NOW.date(), False) == title
+
+def test_a_company_name_is_not_what_the_visit_is(bare):
+    text = "Hearth and Flue Heating\nDear customer\nYour yearly boiler service is booked for Tuesday 12 January between 9am and 1pm. Our engineer is called Tom and will need access to the loft."
+    got = [(c["kind"], c["fields"]["title"]) for c in bare.give("Pasted", text)["changes"]]
+    assert got == [("event", "Yearly boiler service")]
