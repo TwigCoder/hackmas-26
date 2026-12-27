@@ -228,6 +228,7 @@ class Marley:
             return self.propose(goal=f"Add {name or 'a calendar'}", work=lambda w: reader.calendar_file(w, text, now, target, self.zone()))
         if low.endswith((".csv", ".tsv")) or kind == "text/csv":
             spent, symbol = reader.transactions(text, self.us, now)
+            symbol = symbol or money.symbol(self)  # many banks leave it out
             p = self.propose(goal="Regular payments", work=lambda w: reader.statement(w, spent, symbol, now))
             money.keep(self, name, spent, symbol)
             p["money"] = True

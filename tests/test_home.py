@@ -104,7 +104,7 @@ def test_statement_finds_regular_payments_and_rises(bare):
     p = bare.give("statement.csv", STATEMENT)
     got = {c["fields"]["title"]: (c["fields"]["amount"], c["fields"]["every"]) for c in p["changes"]}
     assert got == {"Streamflix": (12.99, "month"), "City Gym": (30.0, "month")}, got
-    assert "went from 9.99 to 12.99" in p["said"] and "about 43 a month" in p["said"]
+    assert "went from £9.99 to £12.99" in p["said"] and "about £43 a month" in p["said"]
 
 def test_statement_with_paid_out_column(bare):
     rows = "Account,123\n\nDate;Details;Paid out;Paid in\n" + "\n".join(f"2026-{mo:02d}-05;Water Co;22,50;" for mo in (8, 9, 10, 11)) + "\n2026-10-01;Wages;;900,00"

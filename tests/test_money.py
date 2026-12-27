@@ -13,7 +13,7 @@ def m(tmp_path):
 
 def test_a_statement_becomes_spending(m):
     p = m.give("checking.csv", CSV)
-    assert p["money"] and "24 payments" in p["said"] and "Netflix" in [c["fields"]["title"] for c in p["changes"]]
+    assert p["money"] and "24 payments" in p["said"] and " $" in p["said"] and "Netflix" in [c["fields"]["title"] for c in p["changes"]]
     s = money.summary(m); dec = s["months"]["2026-12"]
     assert dec["total"] == round(15.49 + 92 + 40 + 13.25 + 30, 2) and dec["groups"]["Groceries"] == 92 and dec["groups"]["Eating out"] == 13.25 and "Not spending" not in dec["groups"]
     m.give("checking.csv", CSV); assert money.summary(m)["months"] == s["months"]  # the same statement twice counts once

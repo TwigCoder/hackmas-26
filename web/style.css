@@ -393,3 +393,5 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 @media(max-width:900px){.cell .num{font-size:16px;white-space:nowrap}}
 .cell .num{justify-self:start}
 @media(max-width:900px){.cell .num{justify-self:center}#calKinds{display:grid;grid-template-columns:repeat(4,1fr);width:100%}.kind{flex-direction:column;gap:2px;justify-content:center;font-size:15px;min-height:54px;padding:0}}
+.cell .chip span{overflow-wrap:break-word;hyphens:auto}
+@media(min-width:1181px) and (max-width:1380px){.calwrap{grid-template-columns:minmax(0,1fr) 236px;gap:20px}.frame{gap:0 26px}.cell{padding:3px 3px 6px}.cell .chip{gap:4px;padding:2px 3px;font-size:14.5px}.cell .chip .icon{width:12px;height:12px;margin-top:3px}}
