@@ -37,7 +37,7 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | "Cancel my gym membership" | A letter for you to check and send, using details from any letter you've added. Also refunds, repairs, absences, complaints and invitations | Nothing |
 | "What's on this week?" | A list from your calendar, to-dos and bills | Nothing |
 | "Plan the dinners" | A week that respects your notes on diet and allergies, quick meals on busy evenings, one shopping list | Nothing |
-| A photo or PDF of a letter | The same as a letter, after you've checked the words | Nothing |
+| A photo or PDF of a letter | The same as a letter. You see it underlined, and can edit what was found or fix a misread word on the same screen | Nothing |
 | A question, like "what do we need for Science Day?" | The line that answers it, from your letters, dates, bills and lists, and where it came from. If nothing answers it, Marley says so | Nothing; much better with Pinecone |
 | "Put these in my phone's calendar" | A calendar file, so your phone does the reminding | Nothing |
 | Anything else in your own words | A plan to look over | Gemini or Anthropic |
@@ -97,7 +97,7 @@ A whole-machine rewind creates an odd problem: it erases Marley's record of what
 | Use | How |
 |---|---|
 | Answers questions about your own papers | Full-text and embeddings fused over each passage, then your dates, bills and lists join them and the reranker picks what answers. Nothing is generated, so nothing is made up |
-| Brings a home back if the computer is lost | The hash-linked history and a snapshot of the desk are copied as you go. Your private link finds them from an empty machine, and everything can still be undone |
+| Keeps a backup | The hash-linked history and a snapshot of the desk are copied as you go. If a restore is ever needed, your private link finds them, and everything can still be undone |
 | Knows "raincoat" is like the "waterproof coat" you undid | Embeddings, with a cut-off set from real measurements |
 | Survives a whole-Sprite rewind | The history is sealed and read back before every restore |
 | Matches an error to a fix that worked | Fused search, reranked, weighted by track record |

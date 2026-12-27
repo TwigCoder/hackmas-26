@@ -76,7 +76,7 @@ function drawTour() {
   const end = what => act('tour', async () => { S = await api('tour', { what }); look = () => scrollTo(0, 0); found = null; if (what === 'clear') toast('Examples removed.'); });
   const steps = [
     ['Show me a letter', 'Paste an email, or add a photo or PDF. Here’s one to practice with.', () => [paper(S.you.letter, false), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => landed(await api('practise', {}))) }, busy === 'give' ? 'Reading' : 'Read this letter'), el('button', { class: 'btn', type: 'button', onclick: () => hand() }, 'Use my own'))]],
-    ['Check what I found', 'Untick anything you don’t want, or edit it, then add the rest.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { const b = $('needs').querySelector('.btn.main'); if (view !== 'today') go('today'); $('needs').scrollIntoView(); if (b) b.focus({ preventScroll: true }); } }, 'Show me'))],
+    ['Check what I found', 'Edit anything that’s off, untick what you don’t want, then add the rest.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { const b = $('needs').querySelector('.btn.main'); if (view !== 'today') go('today'); $('needs').scrollIntoView(); if (b) b.focus({ preventScroll: true }); } }, 'Show me'))],
     ['See it on your calendar', 'Dates, to-dos, bills and birthdays all land in one place.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => { store.set('tour-cal', String(S.you.tour.from)); const e = S.desk.event.slice(-1)[0]; if (e) { picked = e.start.slice(0, 10); showing = picked.slice(0, 7); } view === 'calendar' ? draw() : go('calendar'); } }, 'Open the calendar'))],
     ['Ask about the letter', 'I keep every letter, so you can ask instead of digging it out.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { store.set('tour-ask', String(S.you.tour.from)); act('tour', async () => { await api('tour', { what: 'letter' }); found = await api('ask', { question: S.you.question }); look = () => scrollTo(0, 0); }); } }, `“${S.you.question}”`))]];
   const rows = steps.map(([head, text, more], i) => el('li', { class: i < at ? 'done' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, el('i', { 'aria-hidden': 'true' }), el('div', {}, el('h3', {}, head, i < at ? el('span', { class: 'hid' }, ', done') : ''), i === at ? [el('p', {}, text), more()] : '')));
@@ -98,21 +98,54 @@ function placed(text, quote) {
   }
   return null;
 }
-async function reading(p) {
-  if (!p.letter || !p.changes.length) return;
-  const found = new Map();
-  for (const c of p.changes) { const q = /^It says: ([\s\S]+?)(?:\. I |  ?I took | No time |$)/.exec(c.why || ''); if (!q) continue; const at = placed(p.letter.text, q[1]); if (!at) continue; at[1] += /^[.,;:!)]*/.exec(p.letter.text.slice(at[1]))[0].length; const k = at.join(), l = c.kind === 'item' ? 'To bring' : LABEL[c.kind]; if (!found.has(k)) found.set(k, { at, labels: [] }); if (!found.get(k).labels.includes(l)) found.get(k).labels.push(l); }
-  const marks = [...found.values()].sort((a, b) => a.at[0] - b.at[0]).filter((m, i, all) => !i || m.at[0] >= all[i - 1].at[1]); if (!marks.length) return;
-  const d = $('scan'), kids = [], bits = []; let from = 0;
-  for (const m of marks) { kids.push(p.letter.text.slice(from, m.at[0])); const mark = el('mark', {}, p.letter.text.slice(...m.at)), note = el('em', {}, m.labels.join(', ')); bits.push([mark, note]); kids.push(mark, note); from = m.at[1]; if (p.letter.text[from] === '\n') { kids.push(el('span', { class: 'nl' }, '\n')); from++; } }
-  kids.push(p.letter.text.slice(from));
-  $('scanHead').textContent = p.letter.title; $('scanText').replaceChildren(...kids); $('scanSaid').textContent = 'Reading your letter'; d.showModal(); d.scrollTop = 0;
-  let skip = false; const stop = () => { skip = true; }; $('scanSkip').onclick = stop; d.oncancel = e => { e.preventDefault(); stop(); }; d.onclick = e => { if (e.target === d) stop(); };
-  const pause = async ms => { const end = performance.now() + (still.matches ? ms / 3 : ms); while (!skip && performance.now() < end) await new Promise(r => setTimeout(r, 40)); };
-  await pause(900);
-  for (const [i, [mark, note]] of bits.entries()) { mark.classList.add('on'); note.classList.add('on'); mark.scrollIntoView({ block: 'nearest' }); $('scanSaid').textContent = `Found ${words(i + 1, 'thing')} so far`; await pause(Math.max(650, Math.min(1100, 3600 / bits.length))); if (skip) break; }
-  if (!skip) { $('scanSaid').textContent = p.said || ''; await pause(1000); }
-  d.close();
+/* One screen for a letter: it's underlined as it's read, and what was found is listed beside
+   it, ready to edit, untick or add. Closing it early keeps the suggestions on Today. */
+let scan = null;
+function review(p, photo, sure) {
+  const text = p.letter.text, found = new Map();
+  for (const c of p.changes) {
+    const q = /^It says: ([\s\S]+?)(?:\. I |  ?I took | No time |$)/.exec(c.why || ''), at = q && placed(text, q[1]); if (!at) continue;
+    at[1] += /^[.,;:!)]*/.exec(text.slice(at[1]))[0].length; const k = at.join(); if (!found.has(k)) found.set(k, { at, ns: [] }); found.get(k).ns.push(c.n);
+  }
+  const marks = [...found.values()].sort((a, b) => a.at[0] - b.at[0]);
+  for (let n = 1; n < marks.length; n++) if (marks[n].at[0] < marks[n - 1].at[1]) { marks[n - 1].ns.push(...marks[n].ns); marks.splice(n--, 1); }
+  const mine = scan = { id: p.id, p, photo, sure, marks, shown: 0, fixing: false }, kids = []; let from = 0;
+  marks.forEach((m, i) => {
+    const pick_ = () => { if (i >= scan.shown) return; const c = live().changes.find(x => m.ns.includes(x.n) && canEdit(x)); if (c) { editing = `${scan.id}-${c.n}`; draw(); const r = $('scanRows').querySelector('.edit'); if (r) r.scrollIntoView({ block: 'nearest' }); } };
+    m.el = el('mark', { tabindex: '-1', role: 'button', onclick: pick_, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick_(); } } }, text.slice(...m.at));
+    kids.push(text.slice(from, m.at[0]), m.el); from = m.at[1];
+  });
+  kids.push(text.slice(from)); $('scanHead').textContent = p.letter.title; $('scanText').replaceChildren(...kids);
+  const d = $('scan'); d.oncancel = e => { e.preventDefault(); scan && scan.shown < marks.length ? showAll() : shutScan(); }; d.onclick = e => { if (e.target === d && !editing) scan.shown < marks.length ? showAll() : shutScan(); };
+  drawScan(); if (!d.open) d.showModal(); $('scanPaper').scrollTop = 0;
+  const step = () => { if (scan !== mine || mine.shown >= marks.length) return; mine.shown++; drawScan(); marks[mine.shown - 1].el.scrollIntoView({ block: 'nearest' }); setTimeout(step, still.matches ? 150 : Math.max(650, Math.min(1100, 3600 / marks.length))); };
+  setTimeout(step, still.matches ? 200 : 900);
+}
+const live = () => S.proposals.find(p => p.id === scan.id) || scan.p;
+const showAll = () => { scan.shown = scan.marks.length; drawScan(); };
+function shutScan(said) {
+  const p = scan && live(), kept = p && ['waiting', 'partly'].includes(p.status) && left(p).length && said !== false; scan = null; editing = null;
+  $('scan').close(); document.body.append($('toast')); draw();
+  if (kept) toast('I’ve left this on Today for later.');
+}
+function drawScan() {
+  if (!scan) return;
+  const p = live(), { marks, shown } = scan, reading = shown < marks.length, open_ = ['waiting', 'partly'].includes(p.status), set = open_ ? pick(p) : new Set(p.changes.map(c => c.n)), place = c => { const i = marks.findIndex(m => m.ns.includes(c.n)); return i < 0 ? marks.length : i; };
+  const all = (open_ ? left(p) : p.changes).slice().sort((a, b) => place(a) - place(b) || a.n - b.n), rows = all.filter(c => !reading || place(c) < shown), chosen = all.filter(c => set.has(c.n)), n = chosen.length;
+  marks.forEach((m, i) => { m.el.className = (i < shown ? 'on' : '') + (m.ns.some(x => set.has(x)) ? '' : ' off') + (editing && m.ns.some(x => editing === `${p.id}-${x}`) ? ' at' : ''); m.el.tabIndex = i < shown && open_ ? 0 : -1; });
+  $('scanSaid').textContent = reading ? shown ? `Found ${words(rows.length, 'thing')} so far` : scan.photo ? 'Reading your photo' : 'Reading your letter' : p.said || 'There was nothing to add from that.';
+  $('scanNote').textContent = scan.sure < 75 ? 'Parts of this photo were hard to read, so check the dates and amounts.' : ''; $('scanNote').hidden = reading || !(scan.sure < 75);
+  keyed($('scanRows'), rows.map((c, i) => [`s${c.n}`, [c, set.has(c.n), editing === `${p.id}-${c.n}`, busy, full.has(`${p.id}-${c.n}`), open_], () => open_ ? change(p, { ...c, why: '' }, set, null) : el('div', { class: 'row plain' }, el('span', { class: 'app' }, LABEL[c.kind]), el('div', { class: 'body' }, el('b', {}, nameOf(c))))]));
+  const btn = (t, run, main) => el('button', { class: main ? 'btn main' : 'btn', type: 'button', 'data-f': main ? 'go' : t, disabled: !!busy || (main && open_ && (!n || S.stopped)), onclick: run }, t);
+  keyed($('scanFeet'), [['f', [reading, [...set], all.length, busy, open_, S.stopped, p.seal], () => el('div', { class: 'go' }, reading ? btn('Skip ahead', showAll) : open_ && all.length ? [btn(busy === 'commit' ? 'Adding' : !n ? 'Nothing ticked' : n === 1 ? 'Add it' : n === all.length ? `Add all ${n}` : `Add ${n}`, () => approve(p, chosen, 'Add'), true), btn('Decide later', () => shutScan()), el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => act('dismiss', async () => { await api('dismiss', { id: p.id }); shutScan(false); toast('Dismissed.'); }) }, 'Dismiss')] : btn('Done', () => shutScan(false), true))]]);
+  $('scanFeet').hidden = !!editing;  // finish the edit first, so it can't be lost
+  $('scanFix').hidden = reading || scan.fixing || !open_ && p.status !== 'empty'; $('scanText').hidden = scan.fixing; $('scanWords').hidden = !scan.fixing;
+}
+function fixWords() {
+  scan.fixing = true; const b = $('scanWords').querySelector('textarea'); b.value = scan.p.letter.text; drawScan(); b.focus({ preventScroll: true }); b.setSelectionRange(0, 0);
+  $('scanWords').onsubmit = e => { e.preventDefault(); const t = b.value.trim(), was = scan; if (!t) return b.focus(); if (t === was.p.letter.text.trim()) { was.fixing = false; return drawScan(); }
+    act('give', async () => { if (was.id) await api('dismiss', { id: was.id }); if (was.p.paper) await api('paper/drop', { id: was.p.paper }); editing = null; await landed(await api('give', { name: 'Pasted', text: t }), { photo: was.photo }); }); };
+  $('scanBack').onclick = () => { scan.fixing = false; drawScan(); };
 }
 
 // ---- writing a letter
@@ -166,6 +199,8 @@ function hand() {
   handShow('Add a letter', S.readers || S.sees ? 'Paste the words, or choose a photo, PDF, bank statement (CSV) or calendar file.' : 'Paste the words, or choose a bank statement (CSV) or calendar file.');
   $('handText').focus();
 }
+// A camera often sees a full stop as a comma. A long line ending in one, before a line that starts a sentence, was a full stop.
+const stops = t => t.split('\n').map((l, i, all) => /,$/.test(l) && l.split(' ').length > 4 && /^[A-Z][a-z]+ [a-z]/.test(all[i + 1] || '') && !/^(dear|many|thank|kind|best|yours|with|hi|hello)\b/i.test(l) ? l.slice(0, -1) + '.' : l).join('\n');
 let turnNo = 0;
 async function check(file, note) {
   const mine = ++turnNo; $('handSaid').textContent = `Reading ${file.name || 'your photo'}`; $('handBar').value = 0;
@@ -173,10 +208,11 @@ async function check(file, note) {
   try {
     const r = await Reader.read(file, p => { if (mine === turnNo) $('handBar').value = p; }); if (mine !== turnNo) return;
     if (!r.seen) { $('hand').close(); return giveText(r.text); }
-    $('handText').value = r.text; handShow('Is this right?', `${r.sure < 75 ? 'Parts of this were hard to read. ' : ''}Check the dates and amounts, and fix anything I got wrong.`); $('handText').focus({ preventScroll: true }); $('handText').setSelectionRange(0, 0); $('handText').scrollTop = 0;
+    $('hand').close(); giveText(stops(r.text), '', { photo: true, sure: r.sure });
   } catch (e) { if (mine !== turnNo) return; $('handText').value = ''; handShow('Add a letter', 'You can also paste the words in here.'); $('handWrong').textContent = e.message; $('handWrong').hidden = false; }
 }
 function wireHand() {
+  $('scanFix').onclick = fixWords;
   const d = $('hand');
   $('handForm').onsubmit = e => { e.preventDefault(); const t = $('handText').value.trim(); if (!t) { $('handWrong').textContent = 'Paste something first, or choose a file.'; $('handWrong').hidden = false; return $('handText').focus(); } d.close(); giveText(t); };
   $('handFile').onclick = () => { d.close(); $('file').click(); };

@@ -71,11 +71,11 @@ function dayName(iso) {
 }
 
 // ---- doing things
-function trouble(text) { $('say').hidden = !text; $('say').textContent = text || ''; if (text) $('say').scrollIntoView({ block: 'nearest' }); }
+function trouble(text) { if (text && $('scan').open) return toast(text); $('say').hidden = !text; $('say').textContent = text || ''; if (text) $('say').scrollIntoView({ block: 'nearest' }); }
 let toastTimer;
 function toast(text, label, fn) {
   clearTimeout(toastTimer);
-  const t = $('toast'); t.hidden = true; void t.offsetWidth;
+  const t = $('toast'); (document.querySelector('dialog[open]') || document.body).append(t); t.hidden = true; void t.offsetWidth;
   t.replaceChildren(el('span', {}, text), label ? el('button', { type: 'button', onclick: () => { t.hidden = true; fn(); } }, label) : '');
   t.hidden = false;
   const arm = () => { toastTimer = setTimeout(() => { t.hidden = true; }, label ? 9000 : 4500); };
@@ -242,6 +242,12 @@ function lanes(r) {
   return el('div', { class: 'race' }, r.timelines.map(t => el('div', { class: 'lane ' + (t.n === r.winner ? 'won' : t.status === 'worked' ? '' : 'lost') },
     el('h3', {}, t.n === r.winner ? 'Works, and changes least' : { worked: 'Works, but changes more', failed: 'Doesn’t work', refused: 'Refused' }[t.status]), el('code', {}, t.command), el('p', {}, t.note || ''))));
 }
+const approve = (p, chosen, verb) => act('commit', async () => {
+  const d = await api('commit', { id: p.id, chosen: chosen.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done' && r.by === 'you'), bad = d.results.filter(r => r.status !== 'done');
+  fresh = new Set(ok.map(r => r.link)); open.set(p.id, true); picks.delete(p.id); if (scan && scan.id === p.id) shutScan(false); look = () => scrollTo(0, 0);
+  if (bad.length) trouble(`${cap(words(bad.length, 'thing'))} didn’t work. The ${bad.length === 1 ? 'reason is' : 'reasons are'} below.`);
+  else toast(verb === 'Add' ? `Added ${words(ok.length, 'thing')}.` : 'Done.', 'Undo', () => takeBack(ok.map(r => r.link)));
+});
 function card(p) {
   if (p.status === 'question') {
     const send = a => act('answer', () => api('answer', { id: p.id, answer: a })), own = el('input', { type: 'text', 'aria-label': 'Your answer', placeholder: 'Or type an answer' });
@@ -251,12 +257,7 @@ function card(p) {
   const order = ['event', 'bill', 'task', 'item'], set = pick(p), rest = p.given ? left(p).slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.n - b.n) : left(p), chosen = rest.filter(c => set.has(c.n)), n = chosen.length, did = made(p).size, out = rest.length - n, all = n === rest.length;
   const flagged = rest.some(c => c.flags.some(f => !f.soft)), many = rest.some(c => c.flags.some(f => f.kind === 'many')), verb = chosen.every(c => c.op === 'create') ? 'Add' : 'Approve';
   const text = did ? `I did ${words(did, 'thing')} automatically. ${rest.length === 1 ? 'This one needs' : 'These need'} your OK.` : p.said || '';
-  const go = () => act('commit', async () => {
-    const d = await api('commit', { id: p.id, chosen: chosen.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done' && r.by === 'you'), bad = d.results.filter(r => r.status !== 'done');
-    fresh = new Set(ok.map(r => r.link)); open.set(p.id, true); picks.delete(p.id); look = () => scrollTo(0, 0);
-    if (bad.length) trouble(`${cap(words(bad.length, 'thing'))} didn’t work. The ${bad.length === 1 ? 'reason is' : 'reasons are'} below.`);
-    else toast(verb === 'Add' ? `Added ${words(ok.length, 'thing')}.` : 'Done.', 'Undo', () => takeBack(ok.map(r => r.link)));
-  });
+  const go = () => approve(p, chosen, verb);
   const recipe = p.recipe && ['post', 'day'].includes(p.recipe) && !S.routines.some(r => r.recipe === p.recipe);
   return el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, p.goal), text ? el('p', {}, text) : '', many ? el('p', {}, `There are ${p.changes.length} here, so look down the list before you agree.`) : ''), lanes(p.race),
     el('div', { class: 'rows' }, rest.map((c, i) => change(p, c, set, rest[i - 1]))),
@@ -266,7 +267,7 @@ function card(p) {
       recipe ? el('button', { class: 'act end', type: 'button', onclick: () => act('routine', async () => { await api('routines', { name: p.goal, recipe: p.recipe, when: { at: '08:00' } }); toast('I’ll get this ready for you every morning at 8am.'); }) }, 'Do this every morning') : ''));
 }
 function drawNeeds() {
-  const rows = waiting().map(p => [p.id, [p, [...pick(p)], editing && editing.startsWith(p.id) ? editing : '', [...full].filter(f => f.startsWith(p.id)), busy, S.stopped, S.routines.length], () => card(p)]);
+  const rows = waiting().filter(p => !scan || p.id !== scan.id).map(p => [p.id, [p, [...pick(p)], editing && editing.startsWith(p.id) ? editing : '', [...full].filter(f => f.startsWith(p.id)), busy, S.stopped, S.routines.length], () => card(p)]);
   for (const l of S.links.filter(l => l.status === 'unsure')) rows.push([l.id, l, () => el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, 'This may or may not have been sent'), el('p', {}, `“${l.what}” was interrupted while it was being sent. I won’t risk sending it twice, so please check.`)))]);
   if (tourAt() == null) for (const t of S.trust.filter(t => t.offer)) rows.push(['offer-' + t.key, [t.key, busy], () => el('article', { class: 'card' }, el('div', { class: 'ring open' }),
     el('div', { class: 'top' }, el('h2', {}, `Should I ${t.label.charAt(0).toLowerCase() + t.label.slice(1)} without asking?`), el('p', {}, 'You’ve said yes five times in a row. You’d still see everything, and could still undo it.')),
@@ -397,7 +398,7 @@ function drawBrief() {
 function draw() {
   if (!S) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief();
+  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawBrief(); drawScan();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
@@ -420,14 +421,14 @@ async function shrink(file) {
     return [c.toDataURL('image/jpeg', .85).split(',')[1], 'image/jpeg'];
   } catch { return [await read(file), file.type]; }
 }
-const landed = async p => { await reading(p); if (p.money) { go('money'); return p.changes.length ? toast(p.said, 'Check them', () => { bring(p.id); draw(); const f = look; look = null; if (f) f(); }) : toast(p.said); } if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
+const landed = async (p, how = {}) => { if (p.letter && (p.changes.length || how.photo)) { if (p.changes.length) go('today'); return review(p, how.photo, how.sure); } if (p.money) { go('money'); return p.changes.length ? toast(p.said, 'Check them', () => { bring(p.id); draw(); const f = look; look = null; if (f) f(); }) : toast(p.said); } if (p.status === 'empty') return toast(p.said || 'There was nothing to add from that.'); if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); return toast(p.said || 'Done.', 'Undo', () => takeBack(p.results.map(r => r.link))); } bring(p.id); };
 async function giveFiles(files) {
   const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
   if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Copy the words in instead.');
   if (look) return check(look, list.length > 1 ? 'I’ll take these one at a time.' : '');
   act('give', async () => { for (const f of list) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); await landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
 }
-const giveText = (text, name) => act('give', async () => landed(await api('give', { name: name || 'Pasted', text })));
+const giveText = (text, name, how) => act('give', async () => landed(await api('give', { name: name || 'Pasted', text }), how));
 $('give').onclick = () => hand();
 wireHand();
 $('toPhone').onclick = () => act('phone', async () => { const r = await api('calendar', {}); if (!r.count) return toast('There’s nothing coming up to add.'); save(new Blob([r.text], { type: 'text/calendar' }), 'marley.ics'); toast(`Saved a calendar file with ${words(r.count, 'thing')} in it. Open it to add ${r.count === 1 ? 'it' : 'them'} to your calendar, with reminders.`); });
@@ -497,9 +498,9 @@ $('meddle').onclick = () => act('meddle', async () => { const r = await api('med
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox', cmd = mac ? e.metaKey : e.ctrlKey;
   if (cmd && e.key.toLowerCase() === 'k') { e.preventDefault(); $('q').focus(); $('q').select(); }
-  else if (cmd && e.key === 'Enter' && !typing) { const b = $('needs').querySelector('.btn.main:not(:disabled)'); if (b) { e.preventDefault(); b.click(); } }
+  else if (cmd && e.key === 'Enter' && !typing) { const b = $(scan ? 'scanFeet' : 'needs').querySelector('.btn.main:not(:disabled)'); if (b) { e.preventDefault(); b.click(); } }
   else if (cmd && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undoLast(); }
-  else if (e.key === 'Escape' && (undoing || editing)) { undoing = editing = null; draw(); }
+  else if (e.key === 'Escape' && (undoing || editing)) { e.preventDefault(); undoing = editing = null; draw(); }
 });
 $('hint').textContent = mac ? '⌘K' : 'Ctrl K';
 for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => thing(b.dataset.add);

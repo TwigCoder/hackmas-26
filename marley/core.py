@@ -196,7 +196,9 @@ class Marley:
         self.letter = None
         p = self._give(name, text, data, kind)
         if self.letter and keep:
-            papers.keep(self, *self.letter)
+            had = self.journal.names("papers/")
+            kept = papers.keep(self, *self.letter)
+            if f"papers/{kept}" not in had: p["paper"] = kept  # so a misread one can be replaced
         p["given"] = True
         if self.letter: p["letter"] = {"title": self.letter[0], "text": self.letter[1][:8000]}
         self.journal.set(f"proposal/{p['id']}", p)

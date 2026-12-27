@@ -275,11 +275,21 @@ dialog.form::backdrop,#scan::backdrop{background:rgb(10 25 22/.5)}dialog.form h2
 dialog.form .act.red{margin-left:auto}
 .aside{border-left:3px solid var(--brass);padding:4px 0 4px 14px;margin-top:14px}
 #write #wb{min-height:260px}
-/* reading, where you can see it */
-#scan{width:min(620px,calc(100vw - 28px));max-height:calc(100dvh - 32px);border:0;padding:0;background:none;overflow:auto}
-.scanbar{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;gap:16px;background:var(--btn);color:var(--btnink);padding:12px 20px}.scanbar .act{color:inherit}
-#scan .paper{box-shadow:none}#scan mark{border-color:transparent;transition:border-color .25s,background .25s;padding:1px 0}#scan mark.on{border-color:#a1283f;background:#f6e7c1}
-#scan em{display:none}#scan em.on+.nl{display:none}#scan em.on{display:block;animation:rise .22s var(--ease)}
+/* a letter on the left, what was found in it on the right */
+#scan{width:min(1120px,calc(100vw - 28px));max-width:none;height:min(720px,calc(100dvh - 32px));border:0;border-radius:3px;padding:0;background:var(--paper);color:var(--ink);overflow:hidden}
+.scanwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);height:100%}
+#scan .paper{overflow:auto;box-shadow:none;padding:0 28px 34px}#scan .from{position:sticky;top:0;z-index:1;background:#fbfaf3;padding-top:24px;display:flex;gap:16px;justify-content:space-between;align-items:baseline}
+#scan .from .act{font:16px Sans,sans-serif;color:#4a463c;text-decoration-color:#8d8872}
+#scan mark{border-color:transparent;transition:border-color .25s,background .25s;padding:1px 0;border-radius:1px}#scan mark.on{border-color:#a1283f;background:#f6e7c1;cursor:pointer}#scan mark.on.off{background:none;border-color:#c9c4b0}#scan mark.at{background:#eccf80}
+#scan mark:focus-visible{box-shadow:0 0 0 2px #fbfaf3,0 0 0 5px #a1283f}
+#scanWords textarea{display:block;width:100%;height:min(440px,52dvh);padding:12px 14px;font:inherit;color:inherit;background:#fff;border:1px solid #8d8872;border-radius:3px;resize:vertical}
+#scanWords .btn{font-family:Sans,sans-serif;font-size:18px;border-color:#8d8872;color:#26241f}#scanWords .btn.main{background:#17233d;border-color:#17233d;color:#eff4eb}
+.scanside{display:flex;flex-direction:column;min-height:0}.scanside>h2{padding:24px 24px 14px;font-size:25px;line-height:1.2}.scanside>.flag{padding:0 24px 12px}
+#scanRows{flex:1;overflow:auto;min-height:0}#scanRows .row{animation:rise .22s var(--ease)}.row.plain{grid-template-columns:74px minmax(0,1fr)}
+#scanFeet{padding:0 24px 18px;border-top:1px solid var(--strong)}#scanFeet .go{margin-top:16px;gap:10px 14px}
+@media(max-width:820px){#scan .from{padding-top:14px;margin-bottom:10px;padding-bottom:8px;font-size:21px}#scan{height:calc(100dvh - 20px);width:calc(100vw - 20px)}.scanwrap{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,38fr) minmax(0,62fr)}.scanwrap:has(#scanWords:not([hidden])){grid-template-rows:minmax(0,1fr) 0}.scanwrap:has(#scanWords:not([hidden])) .scanside{display:none}
+  #scan .paper{padding:0 18px 20px;border-bottom:1px solid var(--strong)}.scanside>h2{padding:14px 16px 10px;font-size:22px}.scanside>.flag{padding:0 16px 10px}#scanFeet{padding:0 16px 12px}#scanFeet .go{margin-top:12px}#scanFeet .btn.main{flex:1 1 auto}}
+
 /* settings */
 #settings{margin-bottom:34px}#settings summary{font:25px/1.2 Fell,Georgia,serif;cursor:pointer;border-bottom:1px solid var(--strong);padding-bottom:7px;list-style-position:outside}
 #settings h3{font-size:21px;margin-top:22px}#settings .lead{padding:3px 0 6px}
@@ -395,3 +405,4 @@ body[data-tour="3"] .ask>input{border-width:1px;border-color:var(--strong)}
 @media(max-width:900px){.cell .num{justify-self:center}#calKinds{display:grid;grid-template-columns:repeat(4,1fr);width:100%}.kind{flex-direction:column;gap:2px;justify-content:center;font-size:15px;min-height:54px;padding:0}}
 .cell .chip span{overflow-wrap:break-word;hyphens:auto}
 @media(min-width:1181px) and (max-width:1380px){.calwrap{grid-template-columns:minmax(0,1fr) 236px;gap:20px}.frame{gap:0 26px}.cell{padding:3px 3px 6px}.cell .chip{gap:4px;padding:2px 3px;font-size:14.5px}.cell .chip .icon{width:12px;height:12px;margin-top:3px}}
+.scanside:focus-visible{box-shadow:none}

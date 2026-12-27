@@ -109,7 +109,11 @@
   <p class="say" id="handWrong" role="alert" hidden></p>
   <div class="go"><button class="btn main">Read it</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
 </form></dialog>
-<dialog id="scan" aria-labelledby="scanHead"><div class="scanbar"><span id="scanSaid" role="status"></span><button class="act" type="button" id="scanSkip">Skip</button></div><div class="paper"><div class="from" id="scanHead"></div><div class="typed" id="scanText"></div></div></dialog>
+<dialog id="scan" aria-labelledby="scanHead"><div class="scanwrap">
+  <div class="paper" id="scanPaper"><div class="from"><span id="scanHead"></span><button class="act" type="button" id="scanFix">Fix the words</button></div><div class="typed" id="scanText"></div>
+    <form id="scanWords" hidden><textarea aria-label="The words in the letter"></textarea><div class="go"><button class="btn main">Read it again</button><button class="btn" type="button" id="scanBack">Cancel</button></div></form></div>
+  <div class="scanside" tabindex="-1" autofocus><h2><span id="scanSaid" role="status"></span></h2><p class="flag" id="scanNote" hidden></p><div class="rows" id="scanRows"></div><div id="scanFeet"></div></div>
+</div></dialog>
 <dialog id="sheet1" aria-labelledby="paperHead"><div class="paper"><div class="from" id="paperHead"></div><div class="typed" id="paperText"></div></div><div class="go"><button class="btn main" type="button" id="paperShut">Close</button><button class="act red" type="button" id="paperDrop">Delete</button></div></dialog>
 <dialog id="thing" class="form" aria-labelledby="thingHead"></dialog>
 <dialog id="write" class="form" aria-labelledby="writeHead"></dialog>
