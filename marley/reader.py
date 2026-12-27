@@ -61,7 +61,7 @@ SOON = re.compile(rf"\b(?:(?:on|by|before|until|this|next|coming)\s+)*?(?:(this|
 WITHIN = re.compile(r"\bwithin\s+(?:the next\s+)?(\d{1,2}|seven|ten|fourteen|a|one|two)\s+(working\s+)?(day|week)s?\b", re.I)
 COUNT = {"a": 1, "one": 1, "two": 2, "seven": 7, "ten": 10, "fourteen": 14}
 ENDS = re.compile(r"\b(ends?|expires?|runs? out|renews?|renewal|lapses?)\b", re.I)
-VAGUE = re.compile(r"^(photo|image|img|scan|picture|screenshot|letter|something|document|untitled|pasted|reminder|information|update|notice|important|newsletter|dates?|.{0,25}\b(?:dates|diary|calendar|newsletter|school|academy|nursery|college|surgery|council|hospital|clinic|ltd|limited|plc|inc|llc|centre|center|church|university|practice|trust)$)", re.I)
+VAGUE = re.compile(r"^(a letter|photo|image|img|scan|picture|screenshot|letter|something|document|untitled|pasted|reminder|information|update|notice|important|newsletter|dates?|.{0,25}\b(?:dates|diary|calendar|newsletter|school|academy|nursery|college|surgery|council|hospital|clinic|ltd|limited|plc|inc|llc|centre|center|church|university|practice|trust)$)", re.I)
 
 
 def tidy(text: str) -> str:
@@ -130,6 +130,30 @@ def short(s: str, n: int = 70) -> str:
     if len(s) > n:
         s = s[:n].rsplit(" ", 1)[0] + "…"
     return s[:1].upper() + s[1:]
+
+
+STREET = re.compile(r"\b(lane|road|street|avenue|drive|close|way|court|terrace|crescent|square|hill|park|house|floor|suite|unit|box|rd|st|ave|ln|blvd)\b[.,]?(\s|$)|\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\b\d{5}(-\d{4})?$|@|www\.|https?:|\+?\d[\d ()-]{7,}|\b(tel|fax|phone|email|ref|reference|account|page|date)\b\s*[:.\d]", re.I)
+
+
+def subject_of(text: str, today: dt.date, us: bool) -> str:
+    """What to call something that arrived without a title."""
+    lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
+    if len(lines) == 1:
+        return "Something you pasted"
+    hello = next((n for n, l in enumerate(lines[:25]) if HELLO.match(l)), None)
+    def fits(l): return 2 < len(l) < 80 and re.search(r"[A-Za-z]{3}", l) and not STREET.search(l) and not DATES.search(l) and not HELLO.match(l)
+    nice = lambda l: " ".join(w.capitalize() for w in l.split()) if l.isupper() else l
+    about = next((re.sub(r"^(re|subject|regarding)\s*:\s*", "", l, flags=re.I) for l in lines[:25] if re.match(r"(re|subject|regarding)\s*:\s*\S", l, re.I)), "")
+    if not about and hello is not None and hello + 1 < len(lines) and fits(lines[hello + 1]) and len(lines[hello + 1].split()) <= 8 and not re.search(r"[.,;!?]$", lines[hello + 1]) and lines[hello + 1][0].isupper() and hello + 2 < len(lines) and lines[hello + 2][0].isupper():
+        about = lines[hello + 1]  # a heading under "Dear customer"
+    if about: return nice(about)
+    head = next((l for l in (lines[:hello] if hello is not None else lines[:1]) if fits(l)), "")
+    if head: return nice(head)
+    for s in sentences(text):
+        for m in DATES.finditer(s):
+            if (d := date_of(m, today, us)) and d >= today and (own := name_of(s, m.start(), m.end())):
+                return own
+    return "A letter"
 
 
 def is_junk(sender: str, subject: str, text: str) -> bool:

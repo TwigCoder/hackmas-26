@@ -127,7 +127,7 @@ function hand() {
 let reading = 0;
 async function check(file, note) {
   const mine = ++reading; $('handSaid').textContent = `Reading ${file.name || 'your photo'}`; $('handBar').value = 0;
-  handShow('Reading it now', `This happens on your own device. The picture isn’t sent anywhere. ${note || ''}`.trim(), true);
+  handShow('Reading it now', `This happens on your own device. The picture isn’t sent anywhere. The first one takes a little longer. ${note || ''}`.trim(), true);
   try {
     const r = await Reader.read(file, p => { if (mine === reading) $('handBar').value = p; }); if (mine !== reading) return;
     if (!r.seen) { $('hand').close(); return giveText(r.text); }

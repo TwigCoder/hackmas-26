@@ -256,3 +256,11 @@ def test_a_letterhead_is_not_an_event(bare):
     text = "OAKFIELD PRIMARY SCHOOL\nChurch Lane, Oakfield\n12 December 2026\nDear Parent Carer\nOn Thursday 21st January we will be holding our Science Day, from 9.15am to 3pm.\nPlease return the slip below by Monday 18th January.\nA contribution of £4.50 is payable by 15 January 2027."
     got = {c["kind"]: c["fields"] for c in bare.give("Pasted", text)["changes"]}
     assert got["event"]["title"] == "Science Day" and got["event"]["end"] == "2027-01-21 15:00" and got["task"]["due"] == "2027-01-18" and got["bill"]["due"] == "2027-01-15" and got["bill"]["title"] == "Oakfield Primary School"
+
+@pytest.mark.parametrize("text,title", [
+    ("Church Lane, Oakfield\nDear Parent Carer\nOn Thursday 21st January we will be holding our Science Day, from 9.15am to 3pm.", "Science Day"),
+    ("OAKFIELD PRIMARY SCHOOL\nChurch Lane, Oakfield\nDear Parent\nThe trip is on 21 January.", "Oakfield Primary School"),
+    ("Northern Water plc\nPO Box 12, Leeds LS1 4AB\nTel: 0113 496 0000\n20 December 2026\nDear Mr Verma\nWater supply notice\nWe will be working on 12 January.", "Water supply notice"),
+    ("Dear Ms Lee,\nRe: Your lease\nYour lease ends on 31 March 2027.", "Your lease"),
+    ("Hi,\nthanks for coming\nlove Bea", "A letter"), ("Vet\nRex is booked in on 4 March at 10am.", "Vet"), ("Just one line about 4 March", "Something you pasted")])
+def test_what_to_call_a_letter(text, title): assert reader.subject_of(text, NOW.date(), False) == title

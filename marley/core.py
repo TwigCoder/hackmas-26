@@ -215,9 +215,7 @@ class Marley:
             part = m.get_body(preferencelist=("plain", "html"))
             subject, body = m["subject"] or subject, re.sub(r"<(style|script).*?</\1>|<[^>]+>", " ", part.get_content(), flags=re.S | re.I) if part else text
         elif not subject or subject == "Pasted":
-            first = text.strip().splitlines()[0].strip()
-            first = " ".join(w.capitalize() for w in first.split()) if first.isupper() else first
-            subject = first if len(first) < 80 and len(text.strip().splitlines()) > 1 and not first.lower().startswith(("dear", "hi", "hello")) else "Something you pasted"
+            subject = reader.subject_of(text, now.date(), self.us)
         if self.model:
             return self._study(subject, body, [])
         return self.propose(goal=subject, work=lambda w: self._letter(w, subject, body, now))
