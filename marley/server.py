@@ -25,14 +25,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .apps.gateway import connectors, setup_links
+from .apps.gateway import Http, connectors, setup_links
 from .core import Marley
 from .journal import Broken, Journal
 from .machine import here
 from .memory import Memory, MemoryError_
 from .rewind import Agent
 from .world import Refused
-from . import ai, lessons, money, remind, ics, letters, papers, welcome
+from . import ai, lessons, mailbox, money, remind, ics, letters, papers, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -117,7 +117,7 @@ class Homes:
         self.rooms: OrderedDict[str, Marley] = OrderedDict()
         self.lock = threading.Lock()
         self.connected, self.looked = connectors(), time.time()
-        self.engine, self.setup = ai.engine(self.connected), setup_links()
+        self.engine, self.setup, self.mail = ai.engine(self.connected), setup_links(), self.post()
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
         self.made: list[float] = []
         self.erased: dict[str, float] = {}
@@ -174,7 +174,7 @@ class Homes:
                     shelf.set("chain", chain); shelf.set("copied", 0)
             m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{self.name(who)[:12]}/")
             m.model, m.private = None, not pretend
-            m.brain.engine, m.setup = self.engine, self.setup
+            m.brain.engine, m.setup, m.mail = self.engine, self.setup, None if pretend else self.mail
             if new and not pretend and cloud and time.time() - self.erased.get(name, 0) > 900:
                 try:
                     m.back = m.mind.restore()
@@ -209,19 +209,27 @@ class Homes:
         self.get(headers)  # opened first, because it knows what it has copied elsewhere
         with self.lock:
             m = self.rooms.get(name)
+            if m: mailbox.close(m)
             if m and m.mind.cloud:
                 m.mind.forget_all()
             self.shut(name)
             self.erased[name] = time.time()  # Pinecone forgets a moment later; don't bring it back meanwhile
             shutil.rmtree(self.root / name, ignore_errors=True)
 
+    def post(self):
+        c = next((c for p, c in self.connected.items() if "agentmail" in p), None)
+        return Http(c["gateway_base_url"]) if c else None
+
     def look(self) -> None:
         """Whether an AI or Pinecone has been connected since we started."""
         if time.time() - self.looked < 2: return
         self.looked, self.connected = time.time(), connectors() or self.connected
+        self.mail = self.post()
         self.engine, url = ai.engine(self.connected), self.connected.get("pinecone", {}).get("gateway_base_url")
         with self.lock:
-            for m in self.rooms.values(): m.brain.engine = self.engine
+            for m in self.rooms.values():
+                m.brain.engine = self.engine
+                if not m.practice: m.mail = self.mail
             if url != self.url:  # opened again, this time with somewhere to keep a copy
                 self.url = url
                 for name in [n for n in self.rooms if n.startswith("homes/")]: self.shut(name)
@@ -235,10 +243,10 @@ class Homes:
     def clock(self):
         while True:
             time.sleep(20)
-            if (not self.engine or not self.url) and time.time() - self.looked > 120: self.look()
+            if (not self.engine or not self.url or not self.mail) and time.time() - self.looked > 120: self.look()
             for name, m in list(self.rooms.items()):
                 try:
-                    if name.startswith("homes/"): m.tick()
+                    if name.startswith("homes/"): m.tick(); mailbox.tick(m)
                 except Exception:
                     traceback.print_exc()
 
@@ -270,7 +278,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
             allowed = EXAMPLE  # visitors choose to run the example, never what it runs
         return 200, m.propose(**allowed)
     if path == "/api/give":
-        return 200, m.give(str(b.get("name", ""))[:200], str(b.get("text", ""))[:400_000], str(b.get("data", "")), str(b.get("kind", ""))[:80])
+        return 200, m.give(str(b.get("name", ""))[:200], str(b.get("text", ""))[:400_000], str(b.get("data", "")), str(b.get("kind", ""))[:80], first=False if b.get("doubt") else None)
     if path == "/api/welcome":
         m.seen_world = (0, None)
         return 200, welcome.welcome(m, b.get("name", ""), [p for p in b.get("people") or [] if isinstance(p, dict)], list(b.get("food") or []))
@@ -345,6 +353,16 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/undo":
         m.seen_world = (0, None)
         return 200, {"results": m.undo(b["ids"], str(b.get("reason", ""))[:300], bool(b.get("force")))}
+    if path == "/api/first":
+        m.journal.set("first", bool(b.get("on"))); return 200, {}
+    if path.startswith("/api/post/"):
+        do = path.rsplit("/", 1)[1]
+        if do == "open": return 200, mailbox.open_box(m)
+        if do == "email": return 200, mailbox.ask_email(m, str(b.get("to", "")))
+        if do == "code": return 200, mailbox.confirm(m, str(b.get("code", "")))
+        if do == "brief": return 200, mailbox.brief(m, bool(b.get("on")), str(b.get("at", "")))
+        if do == "check": mailbox.check(m, 5); return 200, mailbox.state(m)
+        if do == "gmail": mailbox.put(m, gmail=""); return 200, {}
     if path == "/api/amend":
         m.seen_world = (0, None)
         return 200, lessons.amend(m, str(b["id"]), str(b.get("why", "")))

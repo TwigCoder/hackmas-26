@@ -22,13 +22,13 @@
   <a class="mark" href="/">Marley</a>
   <form class="ask" id="ask" role="search">
     <input id="q" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="menu" aria-autocomplete="list" aria-label="Tell Marley what you need, or search" placeholder="Tell me what you need, or ask a question">
-    <kbd id="hint" aria-hidden="true"></kbd>
+    <button class="clip" id="give" type="button" aria-label="Add a photo, PDF or bank file" title="Add a photo, PDF or bank file"><svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>
     <div class="menu" id="menu" role="listbox" aria-label="Suggestions" hidden></div>
   </form>
-  <button class="give" id="give" type="button">Add a letter</button>
   <input type="file" id="file" multiple hidden accept="image/*,.pdf,.csv,.tsv,.ics,.eml,.txt,.md,text/*,.ofx,.qfx">
   <input type="file" id="snap" hidden accept="image/*" capture="environment">
 </header>
+<section id="coach" aria-label="Tour" hidden></section>
 <div class="frame" id="sheet" hidden>
 <nav id="nav" aria-label="Main"></nav>
 <main>
@@ -39,17 +39,15 @@
   <section id="answer" aria-label="Answer" aria-live="polite"></section>
   <section id="tour" aria-label="Quick tour"></section>
 
-  <section id="reminders" aria-label="Reminders"></section>
-
   <section id="v-today">
     <div class="brief" id="brief"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><p>This is a made-up household, so try anything.</p><a class="act" href="#" id="leave">Start my own</a></div></div>
-    <section id="did" aria-label="What I did for you"></section>
+    <section id="needs" aria-labelledby="needHead" hidden><div class="head"><h2 id="needHead">Needs you</h2><span id="needAll"></span></div><ul id="needList"></ul></section>
     <section id="aiAsk" aria-label="Turn on AI"></section>
-    <section id="needs" aria-label="Suggestions"></section>
+    <section id="did" aria-label="Handled for you"></section>
     <section><div class="head"><h2>Next 7 days</h2><button class="act" type="button" data-add="event">Add date</button></div><ul id="week"></ul></section>
     <div class="trio">
-      <section><div class="head"><h2>To do</h2><span id="moreTasks"></span></div><ul class="list" id="todayTasks"></ul><form class="inline" data-quick="task"><input type="text" autocomplete="off" aria-label="Add a to-do" placeholder="Call the vet Friday at 3"><button class="btn small">Add</button></form></section>
-      <section><div class="head"><h2>Shopping</h2><span id="moreShop"></span></div><ul class="list" id="todayShop"></ul><form class="inline" data-quick="item"><input type="text" autocomplete="off" aria-label="Add to shopping list" placeholder="Eggs, bread"><button class="btn small">Add</button></form></section>
+      <section><div class="head"><h2>To do</h2><span id="moreTasks"></span></div><ul class="list" id="todayTasks"></ul></section>
+      <section><div class="head"><h2>Shopping</h2><span id="moreShop"></span></div><ul class="list" id="todayShop"></ul></section>
       <section><div class="head"><h2>Bills</h2><button class="act" type="button" data-add="bill">Add</button></div><ul class="list" id="todayBills"></ul><div id="todaySpend"></div></section>
     </div>
     <section id="back" aria-label="Your private link"></section>
@@ -98,7 +96,8 @@
     <div class="duo">
       <section id="yours"><div class="head"><h2>Your account</h2></div><ul class="list" id="yourList"></ul></section>
       <section id="aiBox"><div class="head"><h2>AI and memory</h2></div><div id="aiSet"></div></section>
-      <section id="autos"><div class="head"><h2>What I do automatically</h2></div><p class="lead">When you ask for something, I do it. When I find or suggest something, I ask first. Choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div></section>
+      <section id="mailBox"><div class="head"><h2>Mail</h2></div><div id="mailSet"></div></section>
+      <section id="autos"><div class="head"><h2>What I do automatically</h2></div><div class="may" id="firstSet"></div><p class="lead">I always check with you when I’m not sure, or something looks wrong. For ideas of my own, choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div></section>
       <section><div class="head"><h2>Leave alone</h2></div><p class="lead">Name something, and I won’t suggest changes to it.</p><form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something to leave alone" placeholder="Dad’s birthday"><button class="btn small">Add</button></form>
         <div id="learnedBox"><h3>What I’ve learned</h3><ul class="list" id="lessons"></ul></div></section>
       <section id="installBox" hidden><div class="head"><h2>Marley on this device</h2></div><div id="install"></div></section>
@@ -123,7 +122,7 @@
 <dialog id="scan" aria-labelledby="scanHead"><div class="scanwrap">
   <div class="paper" id="scanPaper"><div class="from"><span id="scanHead"></span><button class="act" type="button" id="scanFix">Fix the words</button></div><div class="typed" id="scanText"></div>
     <form id="scanWords" hidden><textarea aria-label="The words in the letter"></textarea><div class="go"><button class="btn main">Read it again</button><button class="btn" type="button" id="scanBack">Cancel</button></div></form></div>
-  <div class="scanside" tabindex="-1" autofocus><h2><span id="scanSaid" role="status"></span></h2><p id="scanGist" hidden></p><p class="flag" id="scanNote" hidden></p><div class="rows" id="scanRows"></div><div id="scanFeet"></div></div>
+  <div class="scanside" tabindex="-1" autofocus><h2><span id="scanSaid" role="status"></span></h2><p id="scanGist" hidden></p><p class="tip" id="scanTip" hidden></p><p class="flag" id="scanNote" hidden></p><div class="rows" id="scanRows"></div><div id="scanFeet"></div></div>
 </div></dialog>
 <dialog id="sheet1" aria-labelledby="paperHead"><div class="paper"><div class="from" id="paperHead"></div><p id="paperGist" hidden></p><div class="typed" id="paperText"></div></div><div class="go"><button class="btn main" type="button" id="paperShut">Close</button><button class="act red" type="button" id="paperDrop">Delete</button></div></dialog>
 <dialog id="thing" class="form" aria-labelledby="thingHead"></dialog>
@@ -133,6 +132,9 @@
 <script src="start.js"></script>
 <script src="app.js"></script>
 <script src="smart.js"></script>
+<script src="today.js"></script>
+<script src="mail.js"></script>
+<script src="tour.js"></script>
 <script src="views.js"></script>
 </body>
 </html>

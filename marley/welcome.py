@@ -10,6 +10,9 @@ from .world import Refused, Rehearsal
 
 SIMPLE = "Remind me to call Grandma tomorrow at 6pm"
 TRY = "The vet is Tuesday at 3, we're out of milk, and remind me to call Grandma tomorrow"  # needs the AI
+def tries(ai: bool) -> list[str]: return [TRY if ai else SIMPLE, "Take the trash out every Tuesday", "Buy eggs, bread and paper towels"]
+
+
 QUESTION = "Are phones allowed on the zoo trip?"
 DOG = "Can the dog be in the kitchen?"
 SPENT = "Example statement"
@@ -134,7 +137,7 @@ def tour(m, what: str) -> dict:
             if SCHOOL in text and "Phones must stay at home." in text or "Hearth and Flue Heating" in text: papers.forget(m, r["id"])
         for f in money.files(m):
             if f["name"].startswith(SPENT): m.journal.drop(f"money/{f['id']}")
-        mine = [p for p in m.proposals() if p.get("sample") or (p["goal"] in (TRY, SIMPLE) and p["at"] >= (m.journal.get("tour") or {}).get("from", 0))]
+        mine = [p for p in m.proposals() if p.get("sample") or (p["goal"] in tries(True) + [SIMPLE] and p["at"] >= (m.journal.get("tour") or {}).get("from", 0))]
         runs = {p["id"] for p in mine}
         for p in mine:
             m.dismiss(p["id"])
@@ -147,6 +150,7 @@ def tour(m, what: str) -> dict:
         for r in m.mind.all("regret"):
             if r.get("link") in gone:
                 m.mind.forget("regret", r["id"])
+        m.journal.set("lessons", [x for x in m.journal.get("lessons") or [] if x.get("link") not in gone])
         now["hide"] = sorted(set(now["hide"]) | runs)
     m.journal.set("tour", now)
     m.mind.wake.set()

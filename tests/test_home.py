@@ -201,7 +201,7 @@ def test_the_practice_letter_always_reads_right(bare, lang, money, day):
 def test_the_tour_leaves_nothing_behind(bare):
     from marley import welcome
     welcome.welcome(bare, "Pat", [], [])
-    p = welcome.practise(bare); done = bare.commit(p["id"])["results"]
+    p = welcome.practise(bare); done = p["results"]; assert p["status"] == "done"
     bare.undo([done[0]["link"]], reason="Just trying")
     bare.commit(bare.propose(welcome.SIMPLE)["id"]); welcome.tour(bare, "statement"); assert bare.state()["money"]["months"] and welcome.tour(bare, "statement")
     keep = bare.commit(bare.propose("buy milk")["id"])["results"][0]["link"]
@@ -305,7 +305,7 @@ def test_nothing_half_formed_is_kept(bare, kind, fields):
     assert not bare.apps["desk"].list(kind)
 
 def test_dates_can_be_corrected_before_agreeing(bare):
-    p = bare.give("Pasted", "Vet\nRex is booked in on 4 March at 10am.")
+    bare.journal.set("first", False); p = bare.give("Pasted", "Vet\nRex is booked in on 4 March at 10am.")
     p = bare.edit(p["id"], 0, {"start": "2027-03-05 11:00", "end": "2027-03-05 11:30", "place": "High Street"})
     with pytest.raises(Refused): bare.edit(p["id"], 0, {"start": "2027-03-05 12:00"})
     bare.commit(p["id"]); e = bare.apps["desk"].list("event")[0]; assert (e["start"], e["place"]) == ("2027-03-05 11:00", "High Street")

@@ -88,15 +88,21 @@ def heed(m, things: list[tuple[str, str]]) -> dict[int, dict]:
     return {n: rules[r] for n, r in said.items() if rules[r]["key"] == things[n][0]}
 
 
+def _renumber(changes: list[dict]) -> list[dict]:
+    """Approvals go by position, so the numbers have to stay in step with the list."""
+    new = {c["n"]: i for i, c in enumerate(changes)}
+    return [{**c, "n": new[c["n"]], "needs": [new[x] for x in c["needs"] if x in new]} for c in changes]
+
+
 def flag(m, changes: list[dict], alone: bool) -> list[dict]:
     """Marks what a rule is against. When Marley is working by himself, it isn't suggested at all."""
     old = m.journal.get("corrected") or []
-    if old: changes = [c for c in changes if c["op"] != "create" or c["needs"] or _mark(c["kind"], c["fields"]) not in old]
+    if old: changes = [c for c in changes if c["op"] != "create" or c["needs"] or _mark(c["kind"], c["fields"]) not in old or any(c["n"] in x["needs"] for x in changes)]; changes = _renumber(changes)
     hit = heed(m, [(trust.key(c), f"{c['text']}\n{c['why']}") for c in changes])
     if not hit: return changes
     gone = {changes[n]["n"] for n in hit}
     for c in changes:
         if any(x in gone for x in c["needs"]): gone.add(c["n"])
-    if alone: return [c for c in changes if c["n"] not in gone]
+    if alone: return _renumber([c for c in changes if c["n"] not in gone])
     for n, r in hit.items(): changes[n]["flags"].append({"kind": "lesson", "text": f"You told me: {r['say']}"})
     return changes

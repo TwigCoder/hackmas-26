@@ -15,7 +15,7 @@ You only need Python 3.10 or later:
 ```
 
 1. Marley asks your name, then for any birthdays to remember and foods to avoid. Both are optional.
-2. A four-step tour uses the real thing: read a letter, check what was found, see it on your calendar, and ask about it. One button removes the examples afterwards.
+2. A hands-on tour points at the real page. You drag in a letter, correct something, find it on the calendar, tell Marley a few things, drop in a bank statement and ask a question. One button removes the examples afterwards.
 3. Paste a real letter onto the page, or type `take the trash out every Tuesday` in the box at the top.
 4. To see a busier household, choose **See an example first**. It has an inbox, a calendar and a partner who edits things. It never mixes with your own.
 
@@ -44,7 +44,8 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | "Help me plan Mia's birthday party on the 16th" | A dated checklist to look over | Gemini |
 | "Write to my neighbor about the hedge" | A message, with gaps marked for you to fill. Ask for it shorter, friendlier or firmer | Gemini |
 | Your Gmail and Google Calendar | Goes through the morning mail, archives adverts, adds events | Google Workspace |
-| A forwarded email, from any phone | Reads it like a letter | AgentMail |
+| A letter forwarded to Marley's own email address | Reads it, along with its attachments. The first one from someone new waits for you | AgentMail |
+| Your email address | A short email on mornings when there's something on, even while the Sprite sleeps | AgentMail |
 
 Each suggestion quotes the words it came from, so you can check it.
 
@@ -71,20 +72,26 @@ It works without a signal too. The page and your lists stay on the phone, and an
 
 ### When it gets something wrong
 
-**What I did for you** lists what Marley did without asking, and why. Press **Amend** and say why it was wrong ("I'm waiting on a sofa from them"). Marley undoes it, or corrects the detail you mentioned, and keeps your reason as a rule (`lessons.py`). It checks those rules before it does or suggests anything by itself. You can read and remove them under **What I've learned** in Settings. Something you ask for yourself is never blocked by a rule.
+Clear things from a letter are added straight away. Anything unsure waits for you, such as a date it had to work out or a bill far above the last one. To see everything first, choose **Show me first** in Settings.
+
+Each thing it added has an **Amend** button, beside the letter and under **Handled for you** on Today. Press it and say why it was wrong ("I'm waiting on a sofa from them"). Marley undoes it, or corrects the detail you mentioned, and keeps your reason as a rule (`lessons.py`). It checks those rules before it does or suggests anything by itself. You can read and remove them under **What I've learned** in Settings. Something you ask for yourself is never blocked by a rule.
 
 ## The page
 
-One box at the top takes requests and questions (`Ctrl K` or `⌘K`). Everything else has a place:
+One box at the top takes requests, questions, pasted letters, photos, PDFs and bank files (`Ctrl K` or `⌘K`). Everything else has a place:
 
-- **Today.** What needs you, the next seven days, and what to do, buy and pay.
+- **Today.** One list of what needs you, one line for what's been handled, then the next seven days, and what to do, buy and pay.
 - **Calendar.** Dates, to-dos, bills and birthdays together, each with its own colour and icon. Repeats show on every day they fall. Drag something to move it, or use the arrow keys to walk through the days.
 - **Lists.** To-dos by when they're due, shopping (in shop order once it's long), birthdays and notes.
 - **Money.** Spending by month and category, a budget, and the bills to come. Move a shop to another category once and it stays there. Paying a bill counts as spending, unless a statement already covers that day.
 - **Letters.** Everything you've added, kept so you can ask about it.
 - **Settings.** What happens automatically, a pause button, recent changes, and your account.
 
-When you ask for something clear, like `move the dentist to Friday`, it's done at once. Anything Marley finds, guesses or would delete waits for you, and any detail can be edited first. Your approval covers exactly what was on screen. Every change can be undone from the message that follows it, or later from Settings.
+When you ask for something clear, like `move the dentist to Friday`, it's done at once. Anything Marley guesses, suggests or would delete waits for you, and any detail can be edited first. Your approval covers exactly what was on screen. Every change can be undone from the message that follows it, or later from Settings.
+
+### Mail
+
+**Settings, Mail** gives Marley an address through AgentMail (`mailbox.py`). New mail is sorted when somebody has Marley open, because the Sprite sleeps and its site is private. The morning emails are written up to ten days ahead and left with AgentMail as scheduled drafts, then rewritten when your plans change. They only go to an address confirmed with an emailed code. Mail counts as yours only if it passes DKIM or DMARC.
 
 ## How it works
 

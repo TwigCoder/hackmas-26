@@ -35,7 +35,7 @@ function firstPage() {
     try {
       const who = skip ? [] : peopleIn(people); b.disabled = true;
       S = await api('welcome', { name: name.value, people: who, food: skip ? [] : [...diets, ...avoid].filter(x => x.getAttribute('aria-pressed') === 'true').map(x => x.textContent) });
-      first = null; await refresh(); scrollTo(0, 0); const h = document.querySelector('#tour .btn.main'); if (h) h.focus({ preventScroll: true });
+      first = null; await refresh(); scrollTo(0, 0); const h = document.querySelector('#tour .btn.main, #tour .lift'); if (h) h.focus({ preventScroll: true });
     } catch (e) { fail(e.message); b.disabled = false; }
   };
   const ai = el('div', { class: 'step', hidden: true }), brain = again => {
@@ -68,43 +68,6 @@ function arrival(id) {
     el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => { store.set('visitor-before', store.get('visitor') || ''); store.set('visitor', id); store.set('kept', '1'); back(); } }, 'Open it'), el('button', { class: 'btn', type: 'button', onclick: back }, 'Cancel')))));
 }
 
-// ---- the tour: each step is done when you have really done it
-const TOUR_END = 6;
-function tourAt() {
-  const t = S.you.tour; if (t.over || S.practice) return null;
-  const given = S.proposals.filter(p => p.given && p.at >= t.from), made = S.links.filter(l => l.at >= t.from && given.some(p => p.id === l.run));
-  if (!given.some(p => p.changes.length && p.status !== 'dismissed') && !made.length) return 0;
-  if (!made.length) return 1;
-  const n = ['tour-cal', 'tour-say', 'tour-money', 'tour-ask'].findIndex(k => store.get(k) !== String(t.from));
-  return n < 0 ? TOUR_END : n + 2;
-}
-// What the practice letter turned into, by the page it's on.
-function wentTo() {
-  const runs = new Set(S.proposals.filter(p => p.given && p.at >= S.you.tour.from).map(p => p.id)), refs = new Set(S.links.filter(l => runs.has(l.run) && l.status === 'done').map(l => l.ref)), mine = k => S.desk[k].filter(x => refs.has(x.ref));
-  const e = mine('event')[0], b = mine('bill')[0], t = mine('task')[0], i = mine('item');
-  return [e && ['calendar', 'Calendar', `${e.title}, ${longDay(e.start)}`], b && ['money', 'Money', `${b.title}, ${cash(b)} due ${longDay(b.due)}`], t && ['lists', 'To-dos', `${t.title}${t.due ? `, by ${longDay(t.due)}` : ''}`], i.length && ['lists', 'Shopping', i.map(x => x.title).join(', ')]].filter(Boolean);
-}
-let tourWas = null;
-function drawTour() {
-  const at = tourAt(), box = $('tour');
-  document.body.dataset.tour = at == null ? '' : at;
-  if (at == null) { tourWas = null; return keyed(box, []); }
-  const mark = k => { store.set(k, String(S.you.tour.from)); $('toast').hidden = true; };
-  const end = what => act('tour', async () => { S = await api('tour', { what }); look = () => scrollTo(0, 0); found = null; if (what === 'clear') toast('Examples removed.'); });
-  const steps = [
-    ['Show me a letter', 'Paste an email, or add a photo or PDF. Here’s one to practice with.', () => [paper(S.you.letter, false), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => landed(await api('practise', {}))) }, busy === 'give' ? 'Reading' : 'Read this letter'), el('button', { class: 'btn', type: 'button', onclick: () => hand() }, 'Use my own'))]],
-    ['Check what I found', 'Edit anything that’s off, untick what you don’t want, then add the rest.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { const b = $('needs').querySelector('.btn.main'); if (view !== 'today') go('today'); $('needs').scrollIntoView(); if (b) b.focus({ preventScroll: true }); } }, 'Show me'))],
-    ['See where it all went', 'One letter, and everything’s in its place. Tap one to look.', () => [el('ul', { class: 'went' }, wentTo().map(([v, where, what]) => el('li', {}, el('button', { class: 'act', type: 'button', onclick: () => go(v) }, where), el('span', {}, what)))), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => { mark('tour-cal'); draw(); } }, 'Next'))]],
-    ['Just say it', S.ai.on ? 'Put it however you like, several things at once. The AI sorts it out.' : 'Type it in the box at the top, whatever it is.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { mark('tour-say'); ask({ goal: S.you.try }); } }, `“${S.you.try}”`))],
-    ['See where your money goes', 'Add a statement from your bank, and I’ll sort the spending and spot the regular bills. Here’s a made-up one.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => { S = await api('tour', { what: 'statement' }); mark('tour-money'); go('money'); }) }, 'Add the example statement'))],
-    ['Ask about the letter', 'I keep every letter, so you can ask instead of digging it out.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { mark('tour-ask'); act('tour', async () => { await api('tour', { what: 'letter' }); found = await api('ask', { question: S.you.question }); look = () => scrollTo(0, 0); }); } }, `“${S.you.question}”`))]];
-  const rows = steps.map(([head, text, more], i) => el('li', { class: i < at ? 'done' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, el('i', { 'aria-hidden': 'true' }), el('div', {}, el('h3', {}, head, i < at ? el('span', { class: 'hid' }, ', done') : ''), i === at ? [el('p', {}, text), more()] : '')));
-  keyed(box, [['card', [at, busy], () => el('article', { class: 'tour' }, el('div', { class: 'title' }, el('h2', {}, at === TOUR_END ? 'You’re set' : 'Quick tour'), at === TOUR_END ? '' : el('button', { class: 'act', type: 'button', onclick: () => end('over') }, 'Skip')),
-    at === TOUR_END ? [el('p', {}, 'Now try it with your own mail. Remove the examples and start fresh?'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => end('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => end('over') }, 'Keep them'))] : el('ol', {}, rows))]]);
-  if (tourWas !== null && at > tourWas && at === 2) look = () => scrollTo(0, 0);
-  tourWas = at;
-}
-
 // ---- reading a letter where you can see it
 const still = matchMedia('(prefers-reduced-motion:reduce)');
 function placed(text, quote) {
@@ -130,7 +93,7 @@ function review(p, photo, sure) {
   for (let n = 1; n < marks.length; n++) if (marks[n].at[0] < marks[n - 1].at[1]) { marks[n - 1].ns.push(...marks[n].ns); marks.splice(n--, 1); }
   const mine = scan = { id: p.id, p, photo, sure, marks, shown: 0, fixing: false }, kids = []; let from = 0;
   marks.forEach((m, i) => {
-    const pick_ = () => { if (i >= scan.shown) return; const c = live().changes.find(x => m.ns.includes(x.n) && canEdit(x)); if (c) { editing = `${scan.id}-${c.n}`; draw(); const r = $('scanRows').querySelector('.edit'); if (r) r.scrollIntoView({ block: 'nearest' }); } };
+    const pick_ = () => { if (i >= scan.shown) return; const l = m.ns.map(n => gotLink(live(), n)).find(l => l && canUndo(l)); if (l) return amend(l); const c = live().changes.find(x => m.ns.includes(x.n) && canEdit(x)); if (c) { editing = `${scan.id}-${c.n}`; draw(); const r = $('scanRows').querySelector('.edit'); if (r) r.scrollIntoView({ block: 'nearest' }); } };
     m.el = el('mark', { tabindex: '-1', role: 'button', onclick: pick_, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick_(); } } }, text.slice(...m.at));
     kids.push(text.slice(from, m.at[0]), m.el); from = m.at[1];
   });
@@ -143,23 +106,9 @@ function review(p, photo, sure) {
 const live = () => S.proposals.find(p => p.id === scan.id) || scan.p;
 const showAll = () => { scan.shown = scan.marks.length; drawScan(); };
 function shutScan(said) {
-  const p = scan && live(), kept = p && ['waiting', 'partly'].includes(p.status) && left(p).length && said !== false; scan = null; editing = null;
+  const p = scan && live(), kept = p && ['waiting', 'partly'].includes(p.status) && left(p).length && said !== false; scan = null; editing = amending = null; tick('fix');
   $('scan').close(); document.body.append($('toast')); draw();
   if (kept) toast('I’ve left this on Today for later.');
-}
-function drawScan() {
-  if (!scan) return;
-  const p = live(), { marks, shown } = scan, reading = shown < marks.length, open_ = ['waiting', 'partly'].includes(p.status), set = open_ ? pick(p) : new Set(p.changes.map(c => c.n)), place = c => { const i = marks.findIndex(m => m.ns.includes(c.n)); return i < 0 ? marks.length : i; };
-  const all = (open_ ? left(p) : p.changes).slice().sort((a, b) => place(a) - place(b) || a.n - b.n), rows = all.filter(c => !reading || place(c) < shown), chosen = all.filter(c => set.has(c.n)), n = chosen.length;
-  marks.forEach((m, i) => { m.el.className = (i < shown ? 'on' : '') + (m.ns.some(x => set.has(x)) ? '' : ' off') + (editing && m.ns.some(x => editing === `${p.id}-${x}`) ? ' at' : ''); m.el.tabIndex = i < shown && open_ ? 0 : -1; });
-  $('scanSaid').textContent = reading ? shown ? `Found ${words(rows.length, 'thing')} so far` : scan.photo ? 'Reading your photo' : 'Reading your letter' : p.said || 'There was nothing to add from that.';
-  $('scanGist').textContent = reading ? '' : p.letter && p.letter.gist || ''; $('scanGist').hidden = !$('scanGist').textContent;
-  $('scanNote').textContent = scan.sure < 75 ? 'Parts of this photo were hard to read, so check the dates and amounts.' : ''; $('scanNote').hidden = reading || !(scan.sure < 75);
-  keyed($('scanRows'), rows.map((c, i) => [`s${c.n}`, [c, set.has(c.n), editing === `${p.id}-${c.n}`, busy, full.has(`${p.id}-${c.n}`), open_], () => open_ ? change(p, { ...c, why: '' }, set, null) : el('div', { class: 'row plain' }, el('span', { class: 'app' }, LABEL[c.kind]), el('div', { class: 'body' }, el('b', {}, nameOf(c))))]));
-  const btn = (t, run, main) => el('button', { class: main ? 'btn main' : 'btn', type: 'button', 'data-f': main ? 'go' : t, disabled: !!busy || (main && open_ && (!n || S.stopped)), onclick: run }, t);
-  keyed($('scanFeet'), [['f', [reading, [...set], all.length, busy, open_, S.stopped, p.seal], () => el('div', { class: 'go' }, reading ? btn('Skip ahead', showAll) : open_ && all.length ? [btn(busy === 'commit' ? 'Adding' : !n ? 'Nothing ticked' : n === 1 ? 'Add it' : n === all.length ? `Add all ${n}` : `Add ${n}`, () => approve(p, chosen, 'Add'), true), btn('Decide later', () => shutScan()), el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => act('dismiss', async () => { await api('dismiss', { id: p.id }); shutScan(false); toast('Dismissed.'); }) }, 'Dismiss')] : btn('Done', () => shutScan(false), true))]]);
-  $('scanFeet').hidden = !!editing;  // finish the edit first, so it can't be lost
-  $('scanFix').hidden = reading || scan.fixing || !open_ && p.status !== 'empty'; $('scanText').hidden = scan.fixing; $('scanWords').hidden = !scan.fixing;
 }
 function fixWords() {
   scan.fixing = true; const b = $('scanWords').querySelector('textarea'); b.value = scan.p.letter.text; drawScan(); b.focus({ preventScroll: true }); b.setSelectionRange(0, 0);
@@ -198,8 +147,9 @@ function write(kind, about, ready) {
 const told0 = l => l.goal === 'What you told me';
 const say = t => { $('q').value = t; $('q').focus(); $('q').select(); show(true); };
 function drawIdeas() {
-  const runsSoFar = new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size, quiet = tourAt() == null && !S.practice && !$('needs').children.length && runsSoFar < 6, has = k => S.desk[k].length;
+  const runsSoFar = new Set(S.links.filter(l => !told0(l)).map(l => l.run)).size, quiet = tourAt() == null && !S.practice && !askCount() && runsSoFar < 6, has = k => S.desk[k].length;
   const all = [
+    ...(S.home && S.post.there && !S.post.inbox ? [['Get your mail sorted for you', 'I’ll have my own email address you can forward to', 'Set it up', () => go('settings', () => $('mailBox').scrollIntoView({ block: 'center' })), false]] : []),
     ['Read a letter', S.readers ? 'Paste it, or add a photo or PDF' : 'Paste it, or add a file', 'Add a letter', () => hand(), S.papers.length > 1],
     ['Remind you of things', 'Once, or every Tuesday', 'Try it', () => say('Take the trash out every Tuesday'), S.desk.task.some(t => t.every)],
     ['Write a letter for you', 'Cancel something, ask for a refund, report a problem', 'Write one', () => write(), false],
@@ -260,7 +210,7 @@ function drawYours() {
 // ---- questions
 const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(what|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
 let found = null;
-const find = q => act('find', async () => { found = await api('ask', { question: q }); look = () => scrollTo(0, 0); });
+const find = q => act('find', async () => { if (tourAt() === TOUR.indexOf('ask')) await api('tour', { what: 'letter' }); tick('ask'); found = await api('ask', { question: q }); look = () => scrollTo(0, 0); });
 const onDay = at => { const d = new Date(at * 1000); return dayOf(d) === dayOf(now()) ? 'Today' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 const source = a => a.kind === 'paper' ? el('button', { class: 'act', type: 'button', onclick: () => openPaper(a.paper) }, `From “${a.title}”`) : el('span', { class: 'none' }, { date: 'From your calendar', task: 'From your to-dos', bill: 'From your bills', birthday: 'From your birthdays', note: 'From your notes', money: 'Added up from your spending', list: 'From your shopping list' }[a.kind]);
 function agendaList(f) {
@@ -288,6 +238,6 @@ function drawStart() {
   if ($('first').firstChild) $('first').replaceChildren();
   drawTour(); drawIdeas(); drawYours();
   $('done').hidden = !S.links.some(l => !told0(l));
-  $('learnedBox').hidden = !S.rules.length && !S.regrets.length;
+  $('learnedBox').hidden = !S.rules.length && !S.regrets.length && !S.lessons.length;
   return false;
 }

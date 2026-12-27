@@ -16,7 +16,7 @@ function go(v, then) {
 }
 addEventListener('popstate', () => { view = viewOf(); if (S) { draw(); scrollTo(0, 0); } });
 function drawNav() {
-  const t = dayOf(now()), counts = { today: waiting().length, lists: S.desk.task.filter(x => !x.done && x.due && x.due <= t).length, money: S.desk.bill.filter(b => !b.paid && b.due && b.due <= t).length }, say = { today: 'to check', lists: 'due', money: 'due' };
+  const t = dayOf(now()), counts = { today: askCount(), lists: S.desk.task.filter(x => !x.done && x.due && x.due <= t).length, money: S.desk.bill.filter(b => !b.paid && b.due && b.due <= t).length }, say = { today: 'to check', lists: 'due', money: 'due' };
   keyed($('nav'), VIEWS.map(([v, name]) => [v, [v === view, counts[v]], () => el('a', { href: v === 'today' ? base || '#' : world ? `#pretend/${v}` : `#${v}`, 'aria-current': v === view ? 'page' : null, onclick: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(v); } }, icon(v), el('span', {}, name), counts[v] ? el('b', {}, String(counts[v]), el('span', { class: 'hid' }, ` ${say[v]}`)) : '')]));
   for (const [v] of VIEWS) $(`v-${v}`).hidden = v !== view;
 }
@@ -87,16 +87,6 @@ function byAisle(list) {
   return [...AISLES.map(a => a[0]), 'Everything else'].flatMap(h => headed(h, (g[h] || []).map(i => itemRow(i, true))));
 }
 const whole = n => cash({ currency: S.money.symbol, amount: Math.round(n) }).replace(/\.00$/, '');
-
-// ---- reminders: worked out from your things on the server, so they're never out of date
-function drawReminders() {
-  const list = tourAt() == null && view === 'today' ? S.reminders : [], done = (keys, later) => act('told', async () => { await api('reminded', { keys, later }); if (later) toast('I’ll remind you again tomorrow.'); });
-  const rowOf = r => S.desk[r.kind].find(x => x.ref === r.ref);
-  const line = r => { const x = rowOf(r), b = (t, run, main) => el('button', { class: `btn small${main ? ' main' : ''}`, type: 'button', disabled: !!busy, 'aria-label': `${t}: ${r.text}`, onclick: run }, t);
-    const tick = x && r.kind !== 'person' && r.kind !== 'event' && r.stage !== 'soon' ? b(r.kind === 'bill' ? 'Paid' : 'Done', () => act('tick', async () => { const d = await api('do', { op: 'update', target: x.ref, fields: r.kind === 'bill' ? { paid: true } : { done: true } }); toast(d.next ? `Done. Next one ${inText(d.next)}.` : 'Done.', 'Undo', () => takeBack(d.links || [d.link])); }), true) : '';
-    return el('li', { class: `k-${r.kind}` }, icon(r.kind), el('div', {}, x ? el('button', { class: 'open', type: 'button', onclick: () => thing(r.kind, x) }, r.text) : el('span', {}, r.text), r.note ? el('small', {}, r.note) : ''), el('div', { class: 'side' }, tick, r.kind === 'task' && x && !x.every && r.stage !== 'soon' ? b('Tomorrow', () => act('tick', async () => { const d = await api('do', { op: 'update', target: x.ref, fields: { due: plus(dayOf(now()), 1) } }); toast(`Moved “${x.title}” to tomorrow.`, 'Undo', () => takeBack([d.link])); })) : r.stage === 'late' && r.kind !== 'person' ? b('Tomorrow', () => done([r.key], true)) : '', b('Got it', () => done([r.key])))); };
-  keyed($('reminders'), list.length ? [['r', [list, busy], () => el('article', { class: 'remind' }, el('div', { class: 'title' }, el('h2', {}, list.length === 1 ? 'A reminder' : 'Reminders'), list.length > 1 ? el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => done(list.map(r => r.key)) }, 'Got it, all of them') : ''), el('ul', {}, list.slice(0, 8).map(line)), list.length > 8 ? el('p', { class: 'none' }, `And ${list.length - 8} more once you’ve been through these.`) : '')]] : []);
-}
 
 // ---- today
 function drawToday() {
@@ -188,7 +178,7 @@ function drawMoney() {
   $('spendHead').textContent = `Where it went in ${name}`;
   if (groupOn && !m.groups[groupOn]) groupOn = null; if (groupOn) loadPays();
   keyed($('spend'), groups.map(([g, v]) => { const was = b ? b.groups[g] || 0 : 0, on = groupOn === g, list = on && pays.rows ? pays.rows.filter(r => r.group === g) : [];
-    return [g, [v, high, was, on, list, busy, monthOn], () => el('li', { class: on ? 'on' : '' }, el('button', { type: 'button', class: 'bar-row', 'data-f': g, 'aria-expanded': String(on), title: b ? `${monthName(before)}: ${whole(was)}` : null, onclick: () => { groupOn = on ? null : g; draw(); } }, el('span', {}, g), el('span', { class: 'sum' }, whole(v)), el('span', { class: 'track' }, el('i', { style: `width:${v / high * 100}%` }))),
+    return [g, [v, high, was, on, list, busy, monthOn], () => el('li', { class: on ? 'on' : '' }, el('button', { type: 'button', class: 'bar-row', 'data-f': g, 'aria-expanded': String(on), title: b ? `${monthName(before)}: ${whole(was)}` : null, onclick: () => { groupOn = on ? null : g; if (!on) tick('pay'); draw(); } }, el('span', {}, g), el('span', { class: 'sum' }, whole(v)), el('span', { class: 'track' }, el('i', { style: `width:${v / high * 100}%` }))),
       on ? el('ul', { class: 'pays' }, list.length ? list.slice(0, 60).map(r => el('li', {}, el('span', { class: 'none' }, longPast(r.date)), r.ref ? opens('spend', r, r.title) : el('span', {}, r.title), el('span', { class: 'sum' }, cash(r)),
         r.shop ? el('select', { 'aria-label': `Category for ${r.title}`, onchange: e => { const to = e.target.value; act('group', async () => { await api('money/group', { shop: r.shop, group: to }); toast(`${r.title} now counts as ${to.toLowerCase()}.`); }); } }, M.groups.map(x => el('option', { value: x, selected: x === g }, x))) : '')) : el('li', { class: 'none' }, 'Loading')) : '')]; }));
   const per = { day: 30.4, week: 4.35, '2 weeks': 2.17, month: 1, quarter: 1 / 3, year: 1 / 12 }, regular = bills.filter(x => x.every), sum = regular.reduce((n, x) => n + x.amount * (per[x.every] || 0), 0);

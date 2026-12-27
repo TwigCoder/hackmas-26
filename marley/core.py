@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ai, errors, lessons, guard, plain, planner, reader, recipes, trust, welcome
+from . import ai, errors, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
 from . import money, remind, letters, papers, say
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -54,6 +54,8 @@ class Marley:
         self.trust = trust.Trust(self.journal, self.apps)
         self.model = planner.pick(self.connected)
         self.setup: dict[str, str] = {}  # where the owner connects what is missing
+        self.posting = threading.RLock()
+        self.mail = None  # AgentMail, when it's connected
         self.private = False  # a home of someone else's, where the model is only used if they say so
         self.brain = ai.Brain(self, ai.engine(self.connected))
         self.lock = threading.RLock()
@@ -228,7 +230,8 @@ class Marley:
         """Ties an approval to exactly what was on the screen."""
         return hashlib.sha256(canon([[c["n"], c["op"], c["target"], c["fields"]] for c in p["changes"]]).encode()).hexdigest()[:16]
 
-    def give(self, name: str, text: str = "", data: str = "", kind: str = "", keep: bool = True) -> dict:
+    def give(self, name: str, text: str = "", data: str = "", kind: str = "", keep: bool = True, first: bool | None = None, mail: str = "") -> dict:
+        """first: whether to add the clear things straight away. None means as you've chosen in Settings."""
         self.letter = None
         p = self._give(name, text, data, kind)
         gist = p.pop("gist", "")
@@ -239,8 +242,29 @@ class Marley:
         p["given"] = True
         if self.letter: p["letter"] = {"title": self.letter[0], "text": self.letter[1][:8000], "gist": gist}
         if gist and p.get("paper") and (kept := self.journal.get(f"papers/{p['paper']}")): self.journal.set(f"papers/{p['paper']}", {**kept, "gist": gist})
+        if mail: p["mail"] = mail
+        self.doubt(p)
         self.journal.set(f"proposal/{p['id']}", p)
+        if self.letter and p["status"] == "waiting" and first is not False and (first or self.journal.get("first") is not False) and not self.stopped and "trick an assistant" not in gist:
+            if clear := [c["n"] for c in p["changes"] if not c.get("unsure") and not c["flags"]]:
+                return self.commit(p["id"], clear, by="marley")
         return p
+
+    def doubt(self, p: dict) -> None:
+        """What I'd rather you looked at before it's added."""
+        bills = [b for b in self.apps["desk"].list("bill")]
+        for c in p["changes"]:
+            f, why = c["fields"], c.get("why") or ""
+            if c["op"] != "create" or c["app"] != "desk": c["unsure"] = "Have a look first."
+            elif re.search(r"check it against the letter|I took |No time was", why): c["unsure"] = "I had to work this one out, so check it against the letter."
+            elif c["kind"] == "bill":
+                was = [b["amount"] for b in bills if b["title"].lower() == f["title"].lower() and b["amount"] > 0]
+                if was and f["amount"] > 1.6 * max(was) and f["amount"] - max(was) > 10: c["unsure"] = f"That’s a lot more than last time, which was {f['currency']}{max(was):,.2f}."
+        hold = {c["n"] for c in p["changes"] if c.get("unsure") or c["flags"]}
+        for c in p["changes"]:
+            if c["n"] not in hold and any(x in hold for x in c["needs"]): c["unsure"] = "This goes with something above."; hold.add(c["n"])
+        if len(p["changes"]) > 15:
+            for c in p["changes"]: c.setdefault("unsure", "There’s a lot in this one, so look down the list first.")
 
     def _give(self, name: str, text: str, data: str, kind: str) -> dict:
         """A letter, email, statement, calendar file or photo, from you."""
@@ -428,6 +452,8 @@ class Marley:
             # Marley doing his share leaves the rest waiting. You choosing settles it.
             p["status"] = "done" if not left else "partly" if by == "marley" or bad else "done"
             self.journal.set(f"proposal/{pid}", p)
+            if by == "you" and p.get("mail") and any(r["status"] == "done" for r in got):  # you've said yes to this sender once
+                post = mailbox.get(self); mailbox.put(self, known=sorted({*post.get("known", []), p["mail"]})[:300])
             return p
 
     @property
@@ -607,7 +633,7 @@ class Marley:
             l["url"] = app.link(l["ref"]) if app and l["ref"] and not self.practice else None
         return {"apps": [{"name": a.name, "title": a.title, "kinds": a.kinds, "local": a.local} for a in self.apps.values()],
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True)},
-                        "us": self.us, "letter": welcome.service(now, self.us) if self.practice else welcome.sample(now, self.us), "try": welcome.TRY if self.brain.on else welcome.SIMPLE, "question": welcome.DOG if self.practice else welcome.QUESTION, "food": welcome.FOOD},
+                        "us": self.us, "letter": welcome.service(now, self.us) if self.practice else welcome.sample(now, self.us), "try": welcome.TRY if self.brain.on else welcome.SIMPLE, "tries": welcome.tries(self.brain.on), "question": welcome.DOG if self.practice else welcome.QUESTION, "food": welcome.FOOD},
                 "practice": bool(self.practice), "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
                 "papers": papers.listed(self), "ai": {"there": bool(self.brain.engine), "name": getattr(self.brain.engine, "name", ""), "options": [{"name": n, "about": a, "url": self.setup.get(p, "")} for p, n, a in ai.CHOICES], "memory": self.setup.get("pinecone", ""), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
@@ -615,4 +641,4 @@ class Marley:
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": remind.due(self), "connections": self.connections(),
-                "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
+                "post": mailbox.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
