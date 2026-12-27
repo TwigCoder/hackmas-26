@@ -4,24 +4,26 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from . import papers, say
+from . import papers, plain, say
 
 KINDS = {
     "cancel": "Cancel something", "refund": "Ask for a refund", "repair": "Report a problem at home",
     "absence": "Tell school or work about an absence", "decline": "Turn down an invitation", "accept": "Accept an invitation", "complain": "Make a complaint"}
 ASK = [
     ("cancel", re.compile(r"^(?:please\s+)?(?:help me\s+)?(?:write (?:a letter |an email )?to )?cancel(?:ling)?\s+(?:my|our|the)?\s*(.+)$", re.I)),
-    ("refund", re.compile(r"^(?:please\s+)?(?:ask|write)?\s*(?:for\s+)?(?:a\s+)?refund\s+(?:for|on|from)\s+(?:my|our|the|a|an)?\s*(.+)$|^(?:ask for|get|request|write for) a refund (?:for|on|from)\s+(?:my|our|the|a|an)?\s*(.+)$", re.I)),
-    ("repair", re.compile(r"^(?:please\s+)?(?:report|tell (?:my|our|the) landlord about|write to (?:my|our|the) landlord about)\s+(?:the|a|our|my)?\s*(.+)$", re.I)),
-    ("absence", re.compile(r"^(?:please\s+)?(?:tell|let|write to|email)\s+(?:the\s+|my\s+)?(?:school|work|boss|nursery|teacher)\s+(?:know\s+)?(?:that\s+)?(.+)$|^(.+?\b(?:is|am|'m|’m) (?:ill|sick|off sick|unwell|poorly)\b.*)$", re.I)),
+    ("refund", re.compile(r"^(?:please\s+)?(?:ask|write)?\s*(?:for\s+)?(?:a\s+)?refund\s+(?:for|on|from)\s+(?:my|our|the|a|an)?\s*(.+)$|^(?:i(?:'d| would)? (?:want|need|like)|ask for|get|request|write for) (?:to get )?(?:a|my) refund (?:for|on|from)\s+(?:my|our|the|a|an)?\s*(.+)$", re.I)),
+    ("repair", re.compile(r"^(?:please\s+)?(?:report|tell (?:my|our|the) landlord about|write to (?:my|our|the) landlord about|(?:tell|let|email|text|ask) (?:my|our|the) (?:landlord|super|building manager|property manager|agent) (?:know )?(?:that |about |to fix )?)\s*(?:the|a|our|my)?\s*(.+)$", re.I)),
+    ("absence", re.compile(r"^(?:please\s+)?(?:tell|let|write (?:a (?:note|letter) )?to|email|(?:a )?note (?:to|for))\s+(?:the\s+|my\s+)?(?:school|work|boss|nursery|teacher)[,:]?\s+(?:know\s+)?(?:that\s+)?(.+)$|^(.+?\b(?:is|am|'m|’m) (?:ill|sick|off sick|unwell|poorly)\b.*)$", re.I)),
     ("complain", re.compile(r"^(?:please\s+)?(?:complain|make a complaint|write a complaint)\s+(?:to .+? )?about\s+(?:the|my|our)?\s*(.+)$", re.I)),
     ("decline", re.compile(r"^(?:please\s+)?(?:decline|turn down|say no to)\s+(?:the|my|our)?\s*(?:invitation to\s+)?(.+)$", re.I)),
     ("accept", re.compile(r"^(?:please\s+)?(?:accept|say yes to|rsvp (?:yes )?to)\s+(?:the|my|our)?\s*(?:invitation to\s+)?(.+)$", re.I))]
+SERVICES = r"gym|netflix|hulu|spotify|disney(?: plus|\+)?|hbo(?: max)?|max|amazon prime|prime|audible|youtube(?: premium| tv)?|apple (?:music|tv)|paramount(?: plus|\+)?|peacock|adobe|dropbox|icloud|xbox|playstation(?: plus)?|new york times|hellofresh"
+NAMED = {"hbo": "HBO", "youtube": "YouTube", "icloud": "iCloud", "tv": "TV", "playstation": "PlayStation", "hellofresh": "HelloFresh"}
 NUMBER = re.compile(r"\b(account|reference|ref|policy|membership|customer|order|booking)\s*(?:no\.?|number|id|ref(?:erence)?)?\s*[:#]?\s*([A-Z]{0,4}[ -]?\d[A-Z0-9-]{3,17})\b", re.I)
 
 
 def match(goal: str) -> tuple[str, str] | None:
-    g = goal.strip().rstrip(".!")
+    g = plain.tidy(goal)
     if len(g) > 160 or "\n" in g:
         return None
     for kind, pattern in ASK:
@@ -49,6 +51,10 @@ def known(m, about: str) -> dict:
 
 def draft(m, kind: str, about: str) -> dict:
     about = re.sub(r"\s+", " ", about).strip()[:160]
+    about = re.sub(r"\s+(?:that )?i (?:bought|ordered|got)\b", "", about, flags=re.I) if kind == "refund" else about
+    if kind == "cancel" and re.fullmatch(SERVICES, about, re.I):
+        about = about if about.lower() == "gym" else " ".join(NAMED.get(w.lower(), w[:1].upper() + w[1:]) for w in about.split())
+        about += " membership" if about.lower() == "gym" else " subscription"
     me, us, today = m.journal.get("name", "") or "[Your name]", m.us, m.clock().date()
     facts = known(m, about) if kind in ("cancel", "refund", "complain") else {}
     quote = f"\n\nMy {facts['label']} number is {facts['number']}." if facts.get("number") else ""
@@ -61,7 +67,7 @@ def draft(m, kind: str, about: str) -> dict:
         extra = next((a["said"] for a in got if a["kind"] == "paper" and re.search(r"cancel|notice", a["said"], re.I)), "")
     elif kind == "refund":
         subject = f"Refund for {about}"
-        body = f"I bought {about} on [date] and I'd like a refund, because [what went wrong].{quote}\n\nPlease let me know how you'd like it returned, and when the money will be back with me."
+        body = f"I bought {re.sub(r"^(?:my|our)\\b", "the", about) if re.match(r"(?:my|our|the|a|an|some) ", about) else "the " + about} on [date] and I'd like a refund, because [what went wrong].{quote}\n\nPlease let me know how you'd like it returned, and when the money will be back with me."
     elif kind == "repair":
         about = re.sub(r"\s+to (?:my|our|the) landlord$", "", about, flags=re.I)
         subject = f"Repair needed: {about}"

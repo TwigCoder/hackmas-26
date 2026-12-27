@@ -25,7 +25,7 @@ function firstPage() {
   const name = el('input', { type: 'text', id: 'myname', autocomplete: 'given-name', maxlength: '40' });
   const one = el('form', { class: 'step', onsubmit: e => { e.preventDefault(); go(1); } }, step(0),
     el('h1', {}, 'Hi, I’m Marley. I keep track of the small stuff at home.'),
-    el('p', { class: 'big' }, 'Show me a letter and I’ll pick out the dates, bills and things to do. You approve everything, and you can undo anything.'),
+    el('p', { class: 'big' }, 'Show me a letter and I’ll pick out the dates, bills and things to do. I check with you before adding anything I find, and you can always undo it.'),
     el('label', { class: 'field' }, el('span', {}, 'What’s your first name?'), name), el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Get started'), el('button', { class: 'act', type: 'button', onclick: () => { location.hash = 'pretend'; } }, 'See an example first')),
     el('p', { class: 'fine' }, `Only this browser can open your account. ${S.pinecone.connected ? 'What you add is saved here and backed up to the owner’s Pinecone database.' : 'What you add is saved on the computer running Marley.'} I never spend money or send anything myself.`));
   const people = el('div', { class: 'people' }, personRow()), chip = f => el('button', { type: 'button', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); } }, f);
@@ -79,7 +79,7 @@ function drawTour() {
     ['Show me a letter', 'Paste an email, or add a photo or PDF. Here’s one to practice with.', () => [paper(S.you.letter, false), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => act('give', async () => landed(await api('practise', {}))) }, busy === 'give' ? 'Reading' : 'Read this letter'), el('button', { class: 'btn', type: 'button', onclick: () => hand() }, 'Use my own'))]],
     ['Check what I found', 'Nothing is saved yet. Untick anything you don’t want, or edit it, then add the rest.', () => ''],
     ['Undo something', 'Everything I add is listed under History. Press Undo next to any of them.', () => ''],
-    ['Tell me what you need', 'Type it the way you’d say it. Try this one, then add it.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { say(S.you.try); toast('Now press Return.'); } }, S.you.try))]];
+    ['Tell me what you need', 'Type it the way you’d say it, and I’ll do it right away. Try this one.', () => el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => { say(S.you.try); toast('Now press Return.'); } }, S.you.try))]];
   const rows = steps.map(([head, text, more], i) => el('li', { class: i < at ? 'done' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, el('i', { 'aria-hidden': 'true' }), el('div', {}, el('h3', {}, head, i < at ? el('span', { class: 'hid' }, ', done') : ''), i === at ? [el('p', {}, text), more()] : '')));
   keyed(box, [['card', [at, busy], () => el('article', { class: 'tour' }, el('div', { class: 'title' }, el('h2', {}, at === 4 ? 'That’s the tour' : 'Quick tour'), at === 4 ? '' : el('button', { class: 'act', type: 'button', onclick: () => end('over') }, 'Skip')),
     at === 4 ? [el('p', {}, 'Do you want to remove the examples and start fresh?'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: () => end('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => end('over') }, 'Keep them'))] : el('ol', {}, rows))]]);
@@ -201,7 +201,7 @@ function drawYours() {
 }
 
 // ---- questions
-const asking = q => q.length > 5 && (/\?\s*$/.test(q) || /^(what|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
+const asking = q => q.length > 5 && !/^what (should|can|could) (i|we) (cook|make|eat)\b/i.test(q) && !/^(can|could|would|will) you\b.*\b(remind|add|buy|get|put|book|cancel|write|delete|remove|move|plan|save|note|mark|draft|tell)\b/i.test(q) && (/\?\s*$/.test(q) || /^(what|when|where|who|whats|whens|wheres|whos|which|how|why|did|does|do we|do i|is|are|am i|was|has|have|can|could|should)\b/i.test(q));
 let found = null;
 const find = q => act('find', async () => { found = await api('ask', { question: q }); look = () => $('answer').scrollIntoView({ block: 'center' }); });
 const onDay = at => { const d = new Date(at * 1000); return dayOf(d) === dayOf(now()) ? 'Today' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };

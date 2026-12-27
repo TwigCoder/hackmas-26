@@ -132,7 +132,8 @@ class Marley:
     def propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
                 check: str = "", folder: str = "", origin: str = "you", work=None) -> dict:
         goal = goal.strip()
-        goal = goal[:1].upper() + goal[1:]
+        typed, goal = goal, goal[:1].upper() + goal[1:]
+        if re.match(r"what (?:should|can|do|could) (?:i|we) (?:cook|make|eat|have for dinner)\b", typed, re.I): recipe, goal = "dinners", ""
         world, extra, said = Rehearsal(self.apps, goal), {}, ""
         if work:
             said = work(world) or ""
@@ -145,9 +146,9 @@ class Marley:
         else:
             # With a model connected, only the simplest requests skip it.
             simple = not recipe and (not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal)
-            said = plain.understand(goal, world, self.clock(), self.us) or "" if simple else ""
+            said = plain.understand(typed, world, self.clock(), self.us) or "" if simple else ""
             r = None if said else self.recipe(recipe) if recipe else self._match(goal)
-            if not said and not recipe and origin == "you" and not self.model and (hit := letters.match(goal)):
+            if not said and not recipe and origin == "you" and not self.model and (hit := letters.match(typed)):
                 return {"id": "", "status": "draft", "goal": goal, "changes": [], "draft": letters.draft(self, *hit)}
             if said:
                 extra = {"plain": True}
@@ -162,14 +163,22 @@ class Marley:
                 said, extra = box.summary or "", {"steps": box.steps, "model": self.model.name}
                 if box.question:
                     extra["question"] = box.question
+            elif origin == "you" and (hi := plain.chat(typed)):
+                return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": hi}
+            elif said := plain.guess(typed, world, self.clock(), self.us):
+                extra = {"plain": True, "guess": any(c["kind"] != "item" for c in world.changes)}
+            elif origin == "you" and goal:
+                return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "I’m not sure what to do with that."}
             else:
-                raise Refused("I didn't understand that. I do understand things like “remind me to call Sam on Friday”, “buy milk and eggs”, "
-                              "“take the trash out every Tuesday”, “my passport expires on 3 May 2029” or “cancel my gym membership”.")
+                raise Refused("Tell me what you need first.")
         guard.check(world.changes, self.mind, self.rules(), typed=bool(extra.get("plain")) and origin == "you")
         for c in world.changes:
             c["trust"] = trust.key(c)
         p = {"id": new_id("p-"), "goal": goal, "at": time.time(), "origin": origin, "said": said, "changes": world.changes, "past": {}, "results": [],
              "read": len(world.reads), "status": "question" if extra.get("question") else "waiting" if world.changes else "empty", **extra}
+        # Your own clear request, on your own lists: asking you to approve it again would be busywork.
+        p["sure"] = bool(extra.get("plain") and not extra.get("guess") and origin == "you" and p["status"] == "waiting" and len(p["changes"]) <= 8 and "overlaps" not in said
+                         and all(c["app"] == "desk" and c["op"] != "remove" and not any(not f.get("soft") for f in c["flags"]) for c in p["changes"]))
         p["seal"] = self.seal_of(p)
         self.journal.set(f"proposal/{p['id']}", p)
         alone = self.trust.alone(p["changes"]) if p["status"] == "waiting" and not self.stopped else []

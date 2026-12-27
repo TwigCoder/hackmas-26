@@ -2,7 +2,7 @@
 
 **A personal agent you can undo.**
 
-Marley keeps track of the small stuff at home. Give it a school letter and it finds the date, the form that's due back and what to pack. Give it a bank statement and it finds the regular payments and what went up. You see each change before it's made, and you can undo any single one.
+Marley keeps track of the small stuff at home. Give it a school letter and it finds the date, the form that's due back and what to pack. Give it a bank statement and it finds the regular payments and what went up. It checks with you before adding what it finds, and you can undo any single thing.
 
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol*, Marley's ghost drags the chain he forged in life, link by link. This Marley lets you break a link.
 
@@ -30,7 +30,8 @@ Every visitor gets a separate account, kept between visits and opened only by a 
 | A letter or email, pasted or as text | Dates, deadlines, bills, things to bring | Nothing |
 | A bank statement (CSV) | Regular payments, the monthly total, price rises | Nothing |
 | A calendar file (.ics) | Its events | Nothing |
-| A few words | Reminders (once or repeating), shopping, appointments, birthdays, notes | Nothing |
+| A few words, typed any old way | Reminders (once, repeating or "in 20 minutes"), shopping, appointments, bills, birthdays, notes | Nothing |
+| "I paid the electric bill", "move the dentist to Friday", "got the milk" | Changes what's already there | Nothing |
 | "My passport expires on May 3, 2029" | A reminder early enough to renew it | Nothing |
 | "Cancel my gym membership" | A letter for you to check and send, using details from any letter you've added. Also refunds, repairs, absences, complaints and invitations | Nothing |
 | "What's on this week?" | A list from your calendar, to-dos and bills | Nothing |
@@ -56,7 +57,7 @@ Everything is on one page, in the order you need it.
 
 - **Today.** One sentence: what was done, what needs you, what's next.
 - **One box** to ask for something or find anything (`Ctrl K` or `⌘K`), and **Add a letter** for letters, photos and files.
-- **Suggestions.** Edit any detail before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
+- **Suggestions.** When you ask for something clear, like `move the dentist to Friday`, it's done at once and one press undoes it. Anything Marley finds, guesses or would delete waits for you. Edit any detail before you agree. Your approval covers exactly what was on screen, and is refused if the proposal has changed.
 - **Your lists.** Dates, to-dos, shopping, bills, birthdays and notes. Click any of them to edit it, or add your own.
 - **History.** Undo one thing, a whole job, or everything since a point in time.
 - **What happens automatically**, set for each kind of action in Settings. Approve something five times without undoing it and Marley offers to stop asking. Undo something automatic and it goes back to asking. What can't be fully undone always needs you.

@@ -93,6 +93,12 @@ const bring = id => { look = () => { const c = document.querySelector(`[data-key
 const ask = (body, label) => act(label || 'ask', async () => {
   const p = await api('propose', body);
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
+  if (p.status === 'unsure') return void (look = () => unsure(p.goal));
+  if (p.sure && !S.stopped) {  // you asked for exactly this, so it's done, and one press undoes it
+    const d = await api('commit', { id: p.id, chosen: p.changes.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done').map(r => r.link), bad = d.results.find(r => r.status !== 'done');
+    fresh = new Set(ok); if (bad) return trouble(bad.error);
+    return toast(p.said || 'Done.', 'Undo', () => act('undo', async () => { await api('undo', { ids: ok }); toast('Undone.'); }));
+  }
   if (p.status === 'empty') toast(p.said || 'Nothing needs changing.');
   else if (p.status === 'done') { fresh = new Set(p.results.map(r => r.link)); toast(p.said || 'Done.', 'Undo', () => plan(p.results.map(r => r.link))); }
   else bring(p.id);
@@ -143,8 +149,15 @@ function fieldset(kind, v = {}, only) {
 }
 const changed = (kind, before, after) => Object.fromEntries(Object.entries(after).filter(([f, x]) => x !== (before[f] ?? (typeof x === 'number' ? 0 : ''))));
 
-function thing(kind, row) {
-  const d = $('thing'), form = fieldset(kind, row || {}),  wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
+// Never a dead end: say so, and offer the likeliest places for it.
+function unsure(text) {
+  const d = $('thing'), go = (label, run, main) => el('button', { class: main ? 'btn main' : 'btn', type: 'button', onclick: () => { d.close(); run(); } }, label);
+  d.replaceChildren(el('div', {}, el('h2', { id: 'thingHead' }, 'What should I do with this?'), el('p', { class: 'aside' }, text),
+    el('div', { class: 'go' }, go('Make it a to-do', () => thing('task', null, { title: text }), true), go('Save as a note', () => thing('note', null, { title: text.slice(0, 70), text })), go('Add to shopping list', () => thing('item', null, { title: text })), go('Search for it', () => find(text)), el('button', { class: 'act', type: 'button', onclick: () => d.close() }, 'Cancel'))));
+  d.onclick = e => { if (e.target === d) d.close(); }; d.showModal();
+}
+function thing(kind, row, start) {
+  const d = $('thing'), form = fieldset(kind, row || start || {}),  wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
   const save = async e => { e.preventDefault(); fail(''); try {
     const v = form.read(); if (row) { const c = changed(kind, row, v); if (Object.keys(c).length) await api('do', { op: 'update', target: row.ref, fields: c }); } else await api('do', { op: 'create', target: `desk:${kind}`, fields: v });
     d.close(); await refresh(); toast(row ? 'Saved.' : 'Added.'); } catch (x) { fail(x.message); } };
@@ -176,7 +189,7 @@ function details(p, c) {
   if (c.kind === 'thread') return out;
   if (c.op === 'remove') return out;
   if (mine(c)) {
-    if (c.kind === 'event') { const same = f.start.slice(0, 10) === f.end.slice(0, 10); add(same ? `${longDay(f.start)}, ${clock(f.start.slice(11))} to ${clock(f.end.slice(11))}` : `${longDay(f.start)} to ${longDay(f.end)}`, f.place ? `, ${f.place}` : ''); }
+    if (c.kind === 'event') { const same = f.start.slice(0, 10) === f.end.slice(0, 10); if (c.op === 'update' && c.before && c.before.start !== f.start) out.push(el('div', {}, el('del', {}, `${longDay(c.before.start)}, ${clock(c.before.start.slice(11))}`))); add(same ? `${longDay(f.start)}, ${clock(f.start.slice(11))} to ${clock(f.end.slice(11))}` : `${longDay(f.start)} to ${longDay(f.end)}`, f.place ? `, ${f.place}` : ''); }
     else if (c.kind === 'task') { const t = [f.due && (longDay(f.due) === 'Overdue' ? 'Overdue' : f.every ? `Starts ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}` : `Due ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}`), f.time && `at ${clock(f.time)}`].filter(Boolean).join(' '), e = often(f.every); if (t || e) add([t, e].filter(Boolean).join(', ')); if (f.notes && !/^For: /.test(f.notes)) add(f.notes); }
     else if (c.kind === 'bill') add([cash(f), often(f.every), f.due && `due ${longDay(f.due).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}`].filter(Boolean).join(', '));
     else if (c.kind === 'item') { if (f.for && f.for !== p.goal) add(`For ${f.for}`); }
@@ -215,7 +228,7 @@ function change(p, c, set, prev) {
       draw();
     } }),
     el('span', { class: 'app' }, c.kind === 'item' && (p.given || p.recipe === 'post') ? 'To bring' : LABEL[c.kind] || c.title),
-    el('div', { class: 'body' + (full.has(id) ? ' full' : '') }, el('label', { for: id }, c.op === 'remove' ? 'Delete ' : c.kind === 'thread' ? (c.fields.inbox === false ? 'Archive ' : 'File ') : c.op === 'update' ? 'Change ' : '', el('b', {}, nameOf(c))),
+    el('div', { class: 'body' + (full.has(id) ? ' full' : '') }, el('label', { for: id }, c.op === 'remove' ? 'Delete ' : c.kind === 'thread' ? (c.fields.inbox === false ? 'Archive ' : 'File ') : c.op === 'update' ? (c.fields.paid ? 'Mark as paid: ' : c.fields.done || c.fields.got ? 'Tick off ' : 'Change ') : '', el('b', {}, nameOf(c))),
       isEdit ? editor(p, c) : d.length ? el('div', { class: 'diff' }, d) : '', c.why && !isEdit && (prev || {}).why !== c.why && reason(c) ? el('div', { class: 'why' }, reason(c)) : '',
       c.flags.filter(f => f.kind !== 'many').map(f => el('div', { class: 'flag' }, f.text)), r && r.status !== 'done' ? el('div', { class: 'flag' }, r.error) : ''),
     el('div', { class: 'side' }, long && !isEdit ? el('button', { class: 'act', type: 'button', onclick: () => { full.has(id) ? full.delete(id) : full.add(id); draw(); } }, full.has(id) ? 'Less' : 'More') : '',
@@ -277,7 +290,7 @@ function linkRow(l, falls, i) {
 function runBlock(g, first) {
   const all = g.links, isOpen = open.has(g.id + all[0].id) ? open.get(g.id + all[0].id) : open.get(g.id) || first || all.length === 1 || (undoing && undoing.plan.links.some(x => all.some(l => l.id === x.id)));
   const falls = new Set(undoing ? undoing.plan.links.map(l => l.id) : []), live = all.filter(canUndo), last = all[all.length - 1], undone = all.filter(l => l.status === 'undone').length;
-  const later = S.links.filter(l => l.seq >= all[0].seq && canUndo(l)), who = g.id === 'you' || told0(all[0]) ? '' : all.every(l => l.by === 'marley') ? 'Automatic, ' : 'You approved this ';
+  const later = S.links.filter(l => l.seq >= all[0].seq && canUndo(l)), who = g.id === 'you' || told0(all[0]) ? '' : all.every(l => l.by === 'marley') ? 'Automatic, ' : (S.proposals.find(p => p.id === g.id) || {}).sure ? 'You asked for this ' : 'You approved this ';
   return el('div', { class: 'run' }, el('div', { class: 'runhead' }, el('h3', {}, all[0].goal || 'Untitled'), el('span', { class: 'who' }, cap(`${who}${ago(last.at)}`)),
     el('div', { class: 'acts' }, live.length > 1 ? el('button', { class: 'act', 'data-f': 'all', type: 'button', disabled: !!busy, onclick: () => plan(live.map(l => l.id)) }, 'Undo all') : '',
       later.length > live.length && live.length && S.links.length > 5 ? el('button', { class: 'act', 'data-f': 'back', type: 'button', disabled: !!busy, onclick: () => plan(later.map(l => l.id), 'Undo this and everything after it?') }, 'Undo back to here') : '')),

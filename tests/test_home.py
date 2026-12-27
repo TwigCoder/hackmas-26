@@ -277,11 +277,11 @@ def test_a_line_that_lost_its_ending_does_not_swallow_the_next(bare):
 
 @pytest.mark.parametrize("said,title,due,every,time", [
     ("take the trash out every Tuesday", "Take the trash out", "2026-12-29", "week", ""),
-    ("remind me to take my pills every day at 8am", "Take my pills", "2026-12-26", "day", "08:00"),
+    ("remind me to take my pills every day at 8am", "Take my pills", "2026-12-27", "day", "08:00"),
     ("water the plants every 3 days", "Water the plants", "2026-12-26", "3 days", ""),
     ("change the sheets every other week", "Change the sheets", "2026-12-26", "2 weeks", ""),
     ("pay the rent on the 1st of every month", "Pay the rent", "2027-01-01", "month", ""),
-    ("walk the dog every morning", "Walk the dog", "2026-12-26", "day", "08:00"),
+    ("walk the dog every morning", "Walk the dog", "2026-12-27", "day", "08:00"),
     ("clean the filter monthly", "Clean the filter", "2026-12-26", "month", ""),
     ("my passport expires on 3 May 2029", "Renew passport", "2028-11-04", "", ""),
     ("our car registration runs out on 20 March", "Renew car registration", "2027-02-18", "", "")])
@@ -331,3 +331,55 @@ def test_whats_on(bare):
     ask = lambda q: [r["title"] for r in papers.ask(bare, q)["agenda"]]
     assert ask("What's on tomorrow?") == ["Dentist", "Power"] and ask("what bills are due tomorrow?") == ["Power"] and ask("what do I have to do today?") == ["Late thing"]
     assert "agenda" not in papers.ask(bare, "what is on the shopping list?")
+
+
+SAYS = [  # (what people type, what it should do) at 2pm on Saturday 26 December 2026
+    ("milk", "create item Milk"), ("eggs, milk & 2 loaves of bread", "create item Eggs|create item Milk|create item 2 loaves of bread"),
+    ("pick up dry cleaning tmrw", "create task Pick up dry cleaning 2026-12-27"), ("pick up some milk", "create item Milk"),
+    ("don't forget trash tonight", "create task Trash 2026-12-26 19:00"), ("remind me in 20 minutes to check the oven", "create task Check the oven 2026-12-26 14:20"),
+    ("remind me in half an hour to call Bob", "create task Call Bob 2026-12-26 14:30"), ("can you remind me tomorrow morning to email Bob?", "create task Email Bob 2026-12-27 09:00"),
+    ("Remind me in 2 weeks to call the doctor", "create task Call the doctor 2027-01-09"), ("remind me in a month to book the dentist", "create task Book the dentist 2027-01-26"),
+    ("i need to wash the car fri", "create task Wash the car 2027-01-01"), ("book flights for vacation", "create task Book flights for vacation"),
+    ("netflix is $15.49 a month", "create bill Netflix 15.49 month"), ("i pay $1,200 rent on the 1st of every month", "create bill Rent 1200.0 2027-01-01 month"),
+    ("car insurance renews on feb 20", "create task Renew car insurance 2027-01-21"), ("picnic saturday", "create event Picnic 2027-01-02 09:00"),
+    ("Mia's recital march 4 at 6", "create event Mia's recital 2027-03-04 18:00"), ("the spare key is under the blue pot", "create note The spare key is under the blue pot"),
+    ("move the dentist to friday", "update event 2027-01-08 14:00>2027-01-01 14:00"), ("push the dentist to 4pm", "update event 2027-01-08 14:00>2027-01-08 16:00"),
+    ("cancel the dentist", "remove event"), ("delete call mom", "remove task"), ("I paid the electric bill", "update bill paid"), ("got the batteries", "update item got"),
+    ("just finished calling mom", "unsure"), ("called mom", "unsure"), ("done: call mom", "update task done"), ("paid rent", "update bill 2027-02-01"), ("help", "unsure"),
+    ("add bananas to the list", "create item Bananas"), ("library books due jan 5", "create task Library books 2027-01-05"), ("spotify 11.99/month", "create bill Spotify 11.99 month"),
+    ("owe Dave $20", "create task Pay Dave $20"), ("remember that Ana is allergic to peanuts", "create note Ana is allergic to peanuts"), ("change electric bill to $70", "update bill 70.0"),
+    ("order new glasses next week", "create task Order new glasses 2026-12-28"), ("6pm yoga", "create event Yoga 2026-12-26 18:00"), ("the plumber is coming thursday between 9 and 12", "create event Plumber 2026-12-31 09:00"),
+    ("clean the garage this weekend", "create task Clean the garage 2026-12-26"), ("bake cookies by new year's eve", "create task Bake cookies 2026-12-31"), ("great aunt visits friday", "create event Great aunt visits 2027-01-01 09:00"),
+    ("take vitamins twice a day", "create task Take vitamins 2026-12-27 09:00 day|create task Take vitamins 2026-12-27 21:00 day"), ("rename batteries to AA batteries", "update item AA batteries"), ("clear my shopping list", "remove item"),
+    ("Leo has a haircut tuesday 3-4pm", "create event Leo's haircut 2026-12-29 15:00"), ("cancel netflix", "draft cancel Netflix subscription"), ("tell the landlord the sink is leaking", "draft repair sink is leaking"), ("i want a refund for the shoes i bought", "draft refund shoes")]
+@pytest.mark.parametrize("said,does", SAYS)
+def test_the_way_people_really_type(bare, said, does):
+    d = bare.apps["desk"]
+    for kind, f in (("event", {"title": "Dentist", "start": "2027-01-08 14:00", "end": "2027-01-08 15:00"}), ("task", {"title": "Call Mom"}), ("bill", {"title": "Electric bill", "amount": 84}), ("bill", {"title": "Rent for the flat", "amount": 900, "due": "2027-01-01", "every": "month"}), ("item", {"title": "Batteries"})): d.create(kind, f, kind + f["title"][:3])
+    bare.clock = lambda: dt.datetime(2026, 12, 26, 14, 0); bare.journal.set("locale", "en-US")
+    p, got = bare.propose(goal=said), []
+    if p["status"] in ("draft", "unsure"): got = [" ".join(x for x in (p["status"], *(p.get("draft") or {}).values()) if isinstance(x, str))[:90]]
+    for c in p["changes"]:
+        n, b = c.get("fields") or {}, c.get("before") or {}
+        if c["op"] == "update": v = [f"{b['start']}>{n['start']}"] if "start" in n else [k if x is True else str(x) for k, x in n.items()]
+        elif c["op"] == "remove": v = []
+        else: v = [str(n[k]) for k in ("title", "amount", "due", "start", "time", "every") if n.get(k)]
+        got.append(" ".join([c["op"], c["kind"], *v]))
+    assert "|".join(got).startswith(does) if p["status"] in ("draft", "unsure") else "|".join(got) == does
+
+def test_it_asks_when_two_things_match(bare):
+    d = bare.apps["desk"]
+    for n in ("Dentist for Mia", "Dentist for Leo"): d.create("event", {"title": n, "start": "2027-01-08 14:00", "end": "2027-01-08 15:00"}, n[-3:])
+    with pytest.raises(Refused, match="Leo.*Mia"): bare.propose(goal="move the dentist to friday")
+    assert bare.propose(goal="move Leo's dentist to friday")["changes"][0]["target"].endswith("Leo")
+
+def test_small_talk_and_limits(bare):
+    assert "welcome" in bare.propose(goal="thanks!")["said"]; assert "alarm" in bare.propose(goal="set an alarm for 6am")["said"]
+    with pytest.raises(Refused, match="Settings"): bare.propose(goal="delete everything")
+    assert bare.propose(goal="what should I cook this week?")["recipe"] == "dinners"
+
+def test_a_clear_request_needs_no_second_yes(bare):
+    assert bare.propose(goal="buy milk")["sure"] and bare.propose(goal="milk")["sure"] and bare.propose(goal="remind me to call Bob tomorrow")["sure"]
+    for guess in ("picnic saturday", "book flights for vacation"): assert not bare.propose(goal=guess)["sure"], guess
+    bare.apps["desk"].create("task", {"title": "Call Mom"}, "t1"); assert not bare.propose(goal="delete call mom")["sure"]
+    g = bare.give("Pasted", text="Dear all\nSports day is on Tuesday 12 January 2027 at 10am.\nThanks"); assert not g.get("sure")

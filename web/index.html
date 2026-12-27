@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#e3ebdd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#192a26" media="(prefers-color-scheme: dark)">
 <title>Marley</title>
-<meta name="description" content="Marley keeps track of the small stuff at home. You approve everything, and can undo anything.">
+<meta name="description" content="Marley keeps track of the small stuff at home. It checks with you before adding what it finds, and anything can be undone.">
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="fell.woff2" as="font" type="font/woff2" crossorigin>
@@ -48,7 +48,7 @@
     <section id="notes" hidden><div class="head"><h2>Notes</h2><button class="act" type="button" data-add="note">Add</button></div><ul class="list" id="noteList"></ul></section>
     <section id="plugs"><div class="head"><h2>Connections</h2></div><ul class="list" id="connections"></ul></section>
     <details id="settings"><summary>Settings</summary>
-      <h3>What I do automatically</h3><p class="lead">I ask before every change. Choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div>
+      <h3>What I do automatically</h3><p class="lead">When you ask for something, I do it. When I find or suggest something, I ask first. Choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div>
       <h3>Leave alone</h3><p class="lead">Name something, and I won’t suggest changes to it.</p><form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something to leave alone" placeholder="For example, Dad’s birthday"><button class="btn small">Add</button></form>
       <div id="learnedBox"><h3>What I’ve learned</h3><ul class="list" id="lessons"></ul></div>
       <div id="yours"><h3>Your account</h3><ul class="list" id="yourList"></ul></div>
