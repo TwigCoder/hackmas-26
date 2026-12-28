@@ -27,13 +27,15 @@ from urllib.parse import urlparse
 
 from .apps.gateway import Http, connectors, setup_links
 from .core import Marley
-from .journal import Broken, Journal
+from .journal import Broken, Journal, plain
 from .machine import here
-from .memory import Memory, MemoryError_
+from .memory import MemoryError_
 from .rewind import Agent
 from .world import Refused
 from .accounts import COOKIE, LASTS, Accounts
-from . import ahead, ai, alert, doorstep, family, fit, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
+from .sealed import Rings, Sealed
+from .vault import SECRETS, Key, Locked, from_secret
+from . import ownai, proof, ahead, ai, alert, doorstep, family, fit, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -125,6 +127,7 @@ class Homes:
         self.connected, self.looked = connectors(), time.time()
         self.engine, self.setup, self.mail = ai.engine(self.connected), setup_links(), self.post()
         self.url = self.connected.get("pinecone", {}).get("gateway_base_url")
+        self.accounts.rings = Rings(self.url) if self.url else None; self.here: dict[str, float] = {}; self.met: set[str] = set()
         self.spare = mailbox.Spare(root)
         self.wake = wake.Wake(root, int(os.environ.get("PORT", "8080"))); self.stir, self.quiet = threading.Event(), {}
         self.made: list[float] = []
@@ -156,7 +159,7 @@ class Homes:
     def account(self, headers) -> dict:
         """What the page needs to know about their account."""
         got = self.accounts.home(self.token(headers))
-        return {"email": got[1] if got else "", "devices": self.accounts.devices(got[1]) if got else 0, "resets": bool(self.mail and self.spare.address())}
+        return {"email": got[1] if got else "", "only": bool(got and self.accounts.locked(got[0]) and not self.accounts.away(got[0])), "devices": self.accounts.devices(got[1]) if got else 0, "resets": bool(self.mail and self.spare.address())}
 
     def folder(self, who: str, world: str) -> str: return {"pretend": "practice/", "tour": "practice/t-"}.get(world, "homes/") + who
 
@@ -168,6 +171,18 @@ class Homes:
             if old.made_up:
                 shutil.rmtree(old.root, ignore_errors=True)
 
+    def cloud(self, key: Key | None) -> Sealed | None: return Sealed(self.url, key) if self.url and key else None
+
+    def unlock(self, who: str, headers) -> tuple[Key, bool]:
+        """The key to a home, for whoever is asking, and whether it was here before. A new one gets its own, unless Pinecone remembers it."""
+        a, token, visitor = self.accounts, self.token(headers), headers.get("X-Marley-Visitor") or ""
+        if a.locked(who):
+            try: return a.key(who, token, "" if token else visitor), False
+            except Locked: raise SignIn("Your home is locked. Sign in to open it.")
+        if not token and self.url and not (self.root / "homes" / who).exists() and time.time() - self.erased.get(f"homes/{who}", 0) > 900 and (back := a.found(from_secret(visitor, "ring"))) and back[0] == who:
+            return a.new_key(who, who=visitor, key=back[1]), True
+        return a.new_key(who, token, "" if token else visitor), False
+
     def get(self, headers) -> Marley | None:
         asked = self.who(headers)
         if not asked:
@@ -176,8 +191,10 @@ class Homes:
         name, pretend, trial, spare = self.folder(who, world), world == "pretend", world == "tour", bool(world)
         own = self.get({k: headers.get(k, "") for k in ("X-Marley-Visitor", "Cookie", "X-Marley-Zone", "X-Marley-Lang")}) if trial and name not in self.rooms else None  # opened first: it says who you are
         with self.lock:
+            self.here[name] = time.time()
             if name in self.rooms:
                 self.rooms.move_to_end(name)
+                if not spare: self.greet(who, headers, self.rooms[name])
                 return self.rooms[name]
             path = self.root / name
             if not path.exists():
@@ -191,15 +208,14 @@ class Homes:
                         raise Refused("There's no room for another home on this computer.")
             while len(self.rooms) >= VISITORS:
                 self.shut(next(iter(self.rooms)))
-            cloud = Memory(self.url, "homes") if self.url and not spare else None
-            new = not path.exists()
+            new = not path.exists(); key = None if spare else self.unlock(who, headers)[0]; cloud = self.cloud(key)
             path.mkdir(parents=True, exist_ok=True)
             if not spare:
                 # Named after the home, so the same one finds its copy from any computer.
-                chain, shelf = "h-" + who, Journal(path / "journal.db")
+                chain, shelf = "h-" + who, self.shelf(path, key)
                 if shelf.get("chain") != chain:
                     shelf.set("chain", chain); shelf.set("copied", 0)
-            m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{who[:12]}/")
+            m = Marley(path, practice="home" if pretend else False, connected={}, cloud=cloud, scope=f"{who[:12]}/", key=key)
             m.model, m.private, m.trial = None, not pretend, trial
             m.brain.engine, m.setup, m.mail = self.engine, self.setup, None if spare else self.mail
             m.spare = None if spare else self.spare
@@ -222,7 +238,24 @@ class Homes:
                 m.practice.furnish_home(m)
             if trial: family.start(m, own.journal.get("name", ""), a if (a := own.journal.get("ai")) is not None else not own.journal.get("welcomed"))
             self.rooms[name] = m
+            if not spare: self.greet(who, headers, m)
             return m
+
+    def greet(self, who: str, headers, m: Marley) -> None:
+        """The first time someone without an account is here: their private link can open their home, and its key goes to Pinecone, locked with that link."""
+        visitor, key = headers.get("X-Marley-Visitor") or "", m.journal.key
+        if self.token(headers) or who in self.met or not key: return
+        self.met.add(who); self.accounts.seat(who, visitor, key)
+        if self.url and not self.accounts._where(who, key): threading.Thread(target=self.accounts.guest_ring, args=(who, visitor, key), daemon=True).start()
+
+    def shelf(self, path: Path, key: Key) -> Journal:
+        """Its history file. One from before homes were locked is locked here, and its readable copy in Pinecone is replaced by a locked one."""
+        old = (path / "journal.db").exists() and plain(path / "journal.db"); j = Journal(path / "journal.db", key)
+        if old:
+            for k in ("regret", "remedy", "note", "paper", "fact"):
+                for n in j.names(f"mind/{k}/"): row = j.get(n); j.set(f"sync/{row['id']}", row)
+            j.set("copied", 0); j.drop("snap"); j.set("moving", True)
+        return j
 
     def own(self, folder: str) -> Marley:
         """Someone's home, opened with nobody there. The folder already says everything needed but the key."""
@@ -230,7 +263,8 @@ class Homes:
             name = f"homes/{folder}"
             if name in self.rooms: return self.rooms[name]
             while len(self.rooms) >= VISITORS: self.shut(next(iter(self.rooms)))
-            m = Marley(self.root / name, practice=False, connected={}, cloud=Memory(self.url, "homes") if self.url else None, scope=f"{folder[:12]}/")
+            key = self.accounts.key(folder) if self.accounts.locked(folder) else self.accounts.new_key(folder); self.shelf(self.root / name, key).db.close()
+            m = Marley(self.root / name, practice=False, connected={}, cloud=self.cloud(key), scope=f"{folder[:12]}/", key=key)
             m.model, m.private = None, True
             m.brain.engine, m.setup, m.mail, m.spare, m.wakes = self.engine, self.setup, self.mail, self.spare, self.wake.can
             m.start(); self.rooms[name] = m; self.rooms.move_to_end(name, last=False)  # first to make way for someone who's really here
@@ -243,7 +277,9 @@ class Homes:
             m = self.rooms.get(f"homes/{d.name}"); when = max((f.stat().st_mtime for f in d.glob("journal.db*")), default=0)
             if not m and self.quiet.get(d.name) == when: continue  # looked before, and nothing has changed
             try:
-                post = m.journal.get("post") if m else Journal(d / "journal.db").get("post") if (d / "journal.db").exists() else None
+                if not m and not self.accounts.locked(d.name): m = self.own(d.name)  # from before homes were locked, so it's locked now
+                if not m and not self.accounts.away(d.name): continue  # locked while they're away, by their own choice
+                post = m.journal.get("post") if m else Journal(d / "journal.db", self.accounts.key(d.name)).get("post") if (d / "journal.db").exists() else None
                 if post and post.get("to") and post.get("inbox"): out.append(m or self.own(d.name))
                 elif not m: self.quiet[d.name] = max((f.stat().st_mtime for f in d.glob("journal.db*")), default=0)
             except Exception: traceback.print_exc()
@@ -276,8 +312,9 @@ class Homes:
             m = self.rooms.get(name)
             if m and m.mind.cloud:
                 m.mind.forget_all()
-            self.shut(name)
+            self.shut(name); self.met.discard(name[6:])
             self.erased[name] = time.time()  # Pinecone forgets a moment later; don't bring it back meanwhile
+            if name.startswith("homes/") and m: self.accounts.unring(name[6:], m.journal.key)
             shutil.rmtree(self.root / name, ignore_errors=True)
         self.accounts.drop(name.rsplit("/", 1)[1]) if name.startswith("homes/") else None
 
@@ -296,14 +333,19 @@ class Homes:
                 m.brain.engine = self.engine
                 if not m.made_up: m.mail = self.mail
             if url != self.url:  # opened again, this time with somewhere to keep a copy
-                self.url = url
+                self.url = url; self.accounts.rings = Rings(url) if url else None
                 for name in [n for n in self.rooms if n.startswith("homes/")]: self.shut(name)
 
     def sweep(self) -> None:
         """Homes nobody ever moved into. Never one that someone has used."""
         for d in (self.root / "homes").iterdir():
-            if f"homes/{d.name}" not in self.rooms and time.time() - d.stat().st_mtime > 86400 and not self.accounts.taken(d.name) and not Journal(d / "journal.db").get("welcomed"):
-                shutil.rmtree(d, ignore_errors=True)
+            if f"homes/{d.name}" not in self.rooms and time.time() - d.stat().st_mtime > 86400 and not self.accounts.taken(d.name) and self.accounts.away(d.name) and not Journal(d / "journal.db", self.accounts.key(d.name)).get("welcomed"):
+                shutil.rmtree(d, ignore_errors=True); self.accounts.drop(d.name)
+
+    def doze(self) -> None:
+        """A home only its person can open is shut again a quarter of an hour after they leave, and its key leaves memory with it."""
+        with self.lock:
+            for name in [n for n in self.rooms if n.startswith("homes/") and time.time() - self.here.get(n, 0) > 900 and self.accounts.locked(n[6:]) and not self.accounts.away(n[6:])]: self.shut(name)
 
     def clock(self):
         while True:
@@ -314,7 +356,7 @@ class Homes:
                     if name.startswith("homes/"): m.tick(); ahead.tick(m); mailbox.tick(m)
                 except Exception:
                     traceback.print_exc()
-            try: self.wake.set(self.written_to())
+            try: self.doze(); self.wake.set(self.written_to())
             except Exception: traceback.print_exc()
 
 
@@ -335,8 +377,14 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
                     out.setdefault("trouble", {})[app] = str(e)[:200]
         m.seen_world = (time.time(), out)
         return 200, out
+    if method == "GET" and path == "/api/sealed": return 200, proof.show(m)
     if method != "POST":
         return 404, {"error": "Not found"}
+    if path != "/api/ai/own" and (typed := next((v for k in ("goal", "text", "question", "said", "why", "q") if isinstance(v := b.get(k), str) and SECRETS.search(v)), None)):
+        raise Refused("That has a key or a secret code in it, so I haven’t kept it or sent it anywhere. If it’s your own Gemini key, add it in Settings.")
+    if path == "/api/ai/own":
+        if m.made_up: raise Refused("Do that in your own home.")
+        return 200, ownai.save(m, b.get("key")) if b.get("key") else ownai.drop(m)
     if path == "/api/propose":
         allowed = {k: b[k] for k in ("goal", "recipe", "params", "commands", "check", "folder") if b.get(k)}
         if room.practice and ("commands" in allowed or "check" in allowed or "folder" in allowed):
@@ -518,13 +566,17 @@ def account(room: Homes, headers, do: str, b: dict) -> tuple[dict, str | None]:
     if do == "up":
         if here: raise Refused("You already have an account.")
         if not (who := room.who({k: headers.get(k) or "" for k in ("X-Marley-Visitor", "Cookie")})): raise Refused("Reload the page and try again.")
-        room.get({k: headers.get(k) or "" for k in ("X-Marley-Visitor", "Cookie", "X-Marley-Zone", "X-Marley-Lang")}); return {}, a.make(b.get("email"), b.get("password"), who[0])
+        m = room.get({k: headers.get(k) or "" for k in ("X-Marley-Visitor", "Cookie", "X-Marley-Zone", "X-Marley-Lang")})
+        key = m.journal.key; return {}, a.make(b.get("email"), b.get("password"), who[0], key)
     if do == "in": return {}, a.enter(b.get("email"), b.get("password"))
     if do == "out": a.leave(token); return {}, ""
     if do == "forgot": a.forgot(b.get("email"), room.mail, room.spare.address()); return {}, None
-    if do == "reset": return {}, a.reset(b.get("email"), b.get("code"), b.get("password"))
+    if do == "reset": return {}, a.reset(b.get("email"), b.get("code"), b.get("password"), b.get("spare") or "")
     if not here: raise SignIn("Sign in first.")
     if do == "password": a.change(token, b.get("old"), b.get("password")); return {}, None
+    if do == "only":
+        on = b.get("on") is True; room.get(headers)
+        return {"code": a.only_me(token, on)}, None
     if do == "others": a.leave_others(token); return {}, None
     raise Refused("I don’t know how to do that.")
 

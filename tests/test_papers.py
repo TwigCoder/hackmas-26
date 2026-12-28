@@ -10,7 +10,7 @@ LETTER = "Oakfield Primary\nDear parents\nScience Day is on Thursday 21 January 
 class Cloud:
     """Finds by shared letters and ranks by a table, so each path can be driven."""
     def __init__(self, rank): self.rank, self.asked = rank, 0
-    def like(self, kind, q): return []
+    def like(self, kind, q, n=14): return []
     def rerank(self, q, docs): self.asked += 1; return self.rank(q, docs) if self.rank else None
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def test_a_lost_computer_comes_back_from_the_link(tmp_path):
         go("/api/welcome", {"name": "Pat", "people": [{"name": "Leo", "birthday": "05-04"}]})
         g = go("/api/give", {"name": "Pasted", "text": LETTER})[1]; go("/api/commit", {"id": g["id"]}); waiting = go("/api/propose", {"goal": "buy milk"})[1]
         before = synced(); time.sleep(1)
-        p.kill(); p.wait(); shutil.rmtree(tmp_path); tmp_path.mkdir()  # the computer is gone
+        p.kill(); p.wait(); shutil.rmtree(tmp_path); tmp_path.mkdir(); (tmp_path.parent / f".{tmp_path.name}-key").unlink()  # the computer is gone, and its key with it
         p = serve(tmp_path, 8127, **env); s = go("/api/state")[1]
         assert s["back"] and s["you"]["name"] == "Pat" and s["you"]["welcomed"]
         for k in before["desk"]: assert s["desk"][k] == before["desk"][k], k

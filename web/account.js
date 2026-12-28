@@ -17,17 +17,18 @@ function signForm(kind, after, other = [], note = '') {
   const t = SIGN[kind], id = n => `acc-${n}`, say = el('p', { class: 'say', role: 'alert', hidden: !note }, note);
   const box = (n, label, type, auto, more = {}) => el('label', { class: 'field', for: id(n) }, el('span', {}, label), el('input', { id: id(n), name: n, type, autocomplete: auto, required: true, maxlength: '200', ...more }));
   const mail = box('email', 'Email', 'email', 'username', { inputmode: 'email', autocapitalize: 'none', spellcheck: 'false' }), code = box('code', 'Code from the email', 'text', 'one-time-code', { inputmode: 'numeric', maxlength: '10' });
+  const spare = box('spare', 'Recovery code', 'text', 'off', { autocapitalize: 'characters', spellcheck: 'false', maxlength: '40' }); spare.hidden = true; spare.querySelector('input').required = false;
   const old = box('old', 'Current password', 'password', 'current-password'), word = box('password', kind === 'in' || kind === 'up' ? 'Password' : 'New password', 'password', kind === 'in' ? 'current-password' : 'new-password', kind === 'in' ? {} : { minlength: '8', 'aria-describedby': id('rule') });
   mail.querySelector('input').value = typedEmail || store.get('account') || '';
   const show = el('button', { class: 'act', type: 'button', 'aria-pressed': 'false', onclick: () => { const on = show.getAttribute('aria-pressed') !== 'true'; show.setAttribute('aria-pressed', String(on)); show.textContent = on ? 'Hide password' : 'Show password'; form.querySelectorAll('#acc-password,#acc-old').forEach(i => { i.type = on ? 'text' : 'password'; }); } }, 'Show password');
-  const parts = { in: [mail, word, show], up: [mail, word, el('p', { class: 'hint', id: id('rule') }, 'At least 8 characters.'), show], forgot: [mail], reset: [code, word, el('p', { class: 'hint', id: id('rule') }, 'At least 8 characters.'), show], password: [old, word, el('p', { class: 'hint', id: id('rule') }, 'At least 8 characters.'), show] }[kind];
+  const parts = { in: [mail, word, show], up: [mail, word, el('p', { class: 'hint', id: id('rule') }, 'At least 8 characters.'), show], forgot: [mail], reset: [code, spare, word, el('p', { class: 'hint', id: id('rule') }, 'At least 8 characters.'), show], password: [old, word, el('p', { class: 'hint', id: id('rule') }, 'At least 8 characters.'), show] }[kind];
   const main = el('button', { class: 'btn main' }, t.go);
   const form = el('form', { class: 'step sign', novalidate: true, onsubmit: async e => {
     e.preventDefault(); const v = Object.fromEntries(new FormData(form)); say.hidden = true;
-    const gap = [...form.querySelectorAll('input')].find(i => !i.value.trim()); if (gap) { say.textContent = `Fill in ${({ email: 'your email', password: 'a password', old: 'your current password', code: 'the code' })[gap.name]}.`; say.hidden = false; return gap.focus(); }
+    const gap = [...form.querySelectorAll('input')].find(i => !i.value.trim() && !i.closest('[hidden]')); if (gap) { say.textContent = `Fill in ${({ email: 'your email', password: 'a password', old: 'your current password', code: 'the code', spare: 'your recovery code' })[gap.name]}.`; say.hidden = false; return gap.focus(); }
     if (v.email) typedEmail = v.email.trim(); main.disabled = true; main.textContent = t.busy;
     try { await api(`account/${kind}`, { ...v, email: v.email || typedEmail }); if (kind === 'in' || kind === 'up' || kind === 'reset') store.set('account', typedEmail.toLowerCase()); await after(); }
-    catch (err) { say.textContent = err.message; say.hidden = false; }
+    catch (err) { if (/recovery code too/.test(err.message)) spare.hidden = false; say.textContent = err.message; say.hidden = false; }
     main.disabled = false; main.textContent = t.go;
   } }, el('h1', { tabindex: '-1' }, t.head), t.big ? el('p', { class: 'big' }, t.big) : '', parts, say, el('div', { class: 'go' }, main, other));
   return form;
@@ -60,4 +61,17 @@ function accountRows() {
   return [row('who', a.email + a.devices, () => el('li', { class: 'acc' }, el('p', {}, el('b', {}, a.email)), el('p', { class: 'hint' }, a.devices > 1 ? `Signed in on ${a.devices} devices.` : 'Signed in on this device.'))),
     row('word', '', () => btn('Change password', () => openSign('password'))), ...(a.devices > 1 ? [row('others', '', () => btn('Sign out everywhere else', () => act('others', async () => { await api('account/others', {}); toast('Signed out everywhere else.'); })))] : []),
     row('out', '', () => btn('Sign out', () => leaveHere()))];
+}
+
+// The lock on everything they keep, and what Pinecone is given.
+let spare_ = '', seen_ = null;
+function lockRows() {
+  if (world || !S.home) return [];
+  const a = S.account || {}, row = (k, sig, make) => [`lock${k}`, [sig, busy], make];
+  const flip = on => act('only', async () => { const r = await api('account/only', { on }); spare_ = r.code; toast(on ? 'Only your password opens your home now.' : 'I can work while you’re away again.'); });
+  return [row('how', [a.only, spare_, a.email], () => el('li', { class: 'acc' }, el('p', {}, el('b', {}, 'Everything here is encrypted with your own key.'), ' ', !a.email ? 'Create an account and your password opens it on any device.' : a.only ? 'Only your password or your recovery code can open it. I can’t send alerts or read your email while you’re away.' : 'Your password opens it. I can open it too, so alerts and email work while you’re away.'),
+    spare_ ? el('div', { class: 'spare' }, el('p', {}, 'Your recovery code. Write it down now, because I can’t show it again. Without it, forgetting your password means losing everything here.'), el('code', {}, spare_), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(spare_); toast('Copied.'); } catch { toast('Select the code and copy it.'); } } }, 'Copy'), plain_('I’ve saved it', () => { spare_ = ''; draw(); }))) : '',
+    a.email ? el('div', { class: 'go' }, a.only ? el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => flip(false) }, 'Let Marley work while I’m away') : el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => flip(true) }, 'Only let my password open it')) : '')),
+    ...(S.pinecone.sealed ? [row('see', [seen_ && seen_.id], () => el('li', { class: 'acc' }, seen_ ? el('div', { class: 'proof' }, el('h3', {}, 'What you see'), el('p', {}, seen_.yours), el('h3', {}, 'What Pinecone holds'), el('p', { class: 'raw' }, seen_.box + '…'), el('p', { class: 'raw' }, `words ${seen_.words}`), el('p', { class: 'raw' }, `meaning ${seen_.meaning.join(', ')}…`),
+      el('p', { class: 'hint' }, `I just fetched that from Pinecone and opened it with your key. ${seen_.other ? '' : 'A different key couldn’t open it. '}${seen_.count.toLocaleString()} pieces of yours are there, all locked.`), plain_('Close', () => { seen_ = null; draw(); })) : el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => act('sealed', async () => { seen_ = await api('sealed'); }) }, 'See what Pinecone holds')))] : [])];
 }

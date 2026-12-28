@@ -19,7 +19,7 @@ from . import errors
 from .journal import Broken, Journal, canon, new_id
 from .memory import Memory, MemoryError_
 
-PART = 30000
+PART = 20000
 NEAR = float(os.environ.get("MARLEY_NEAR", "0.34"))  # measured: "raincoat" and "waterproof coat" are 0.39, unrelated things under 0.23
 STOP = set("a an the to of in on for and or is it this that with set add drop change create remove by from as at".split())
 
@@ -50,6 +50,15 @@ def similar(a: str, corpus: list[str]) -> list[float]:
     return [sum(q[w] * d[w] * idf[w] ** 2 for w in q if w in d) / (norm(q) * norm(d)) for d in docs]
 
 
+def thing(name: str, row: dict | None) -> str:
+    """Something on the desk, in a line that says what it is. "Dentist, appointment, 3 March"."""
+    if not row: return ""
+    kind, title = name.split("/")[1], str(row.get("title") or row.get("name") or "")
+    day = str(row.get("start") or row.get("due") or row.get("date") or "")[:10]
+    more = {"event": ["on the calendar", row.get("place", "")], "task": ["to do"], "bill": ["a bill to pay"], "item": ["shopping"], "spend": ["spent", row.get("group", "")], "person": ["birthday"] if row.get("birthday") else ["a person"], "note": ["a note"]}.get(kind, [])
+    return errors.redact(". ".join(str(x) for x in [title, *more, day, row.get("notes", ""), row.get("text", "")] if x))[:600] if title else ""
+
+
 class Mind:
     def __init__(self, journal: Journal, cloud: Memory | None, scope: str = ""):
         self.journal, self.cloud, self.scope = journal, cloud, scope
@@ -73,9 +82,59 @@ class Mind:
         """Take every trace of this home out of Pinecone. Fails loudly, so nothing is left by accident."""
         ids = [r["id"] for k in ("regret", "remedy", "note", "paper", "fact") for r in self.all(k)] + [f"snap-{self.chain}-{t}-{n}" for t in (0, 1) for n in range(20)] + [d["_id"] for e in self.journal.events() for d in self._event_docs(e)]
         with self.pushing:
-            for i in range(0, len(ids), 200):
-                self.cloud._ns("delete", {"ids": ids[i:i + 200]})
+            if self.sealed: self.cloud.wipe()
+            if not self.sealed or self.journal.get("moving"): self._scrub(ids)
             self.cloud = None  # so nothing is sent again behind our back
+
+    @property
+    def sealed(self) -> bool: return bool(getattr(self.cloud, "sealed", False))
+
+    def _scrub(self, ids: list[str]) -> None:
+        old = Memory(self.cloud._base, "homes") if self.sealed else self.cloud
+        for i in range(0, len(ids), 200):
+            try: old._ns("delete", {"ids": ids[i:i + 200]})
+            except MemoryError_ as e:
+                if "404" not in str(e): raise
+
+    def moved(self) -> None:
+        """The readable copy from before homes were locked goes, once the locked one is safely there."""
+        if not self.sealed or not self.journal.get("moving"): return
+        seq = self.journal.head()[0]
+        if seq and not self.cloud.fetch([f"ev-{self.chain}-{seq}-0"]): return  # not there yet, so another day
+        self._scrub([r["id"] for k in ("regret", "remedy", "note", "paper", "fact") for r in self.all(k)] + [f"snap-{self.chain}-{t}-{n}" for t in (0, 1) for n in range(20)] + [d["_id"] for e in self.journal.events() for d in self._event_docs(e)])
+        self.journal.drop("moving")
+
+    def forget_paper(self, paper: str) -> None:
+        """Every line of a letter, in one request."""
+        rows = [r for r in self.all("paper") if r["paper"] == paper]
+        for r in rows: self.journal.drop(f"mind/paper/{r['id']}"); self.journal.drop(f"sync/{r['id']}")
+        if self.online and rows: self.cloud.drop_group(paper) if self.sealed else self.cloud._ns("delete", {"ids": [r["id"] for r in rows]})
+
+    def find(self, kind: str, text: str, top_k: int = 14) -> list[dict]:
+        """What's closest, by meaning and by words together. Empty when Pinecone isn't here, so callers use the words alone."""
+        if not self.cloud or not self.online: return []
+        try: return self.cloud.like(self.scope + kind, text, top_k)
+        except MemoryError_ as e: self.trouble = str(e); return []
+
+    # -- everything on the desk, so it can be found by meaning too
+    def _things(self) -> int:
+        """A line for each date, to-do, bill, note, person and receipt. Only what changed is sent, and what's gone goes there too."""
+        if not self.sealed: return 0
+        now = {}
+        for n in self.journal.names("desk/"):
+            row = self.journal.get(n)
+            if text := thing(n, row): now[n] = text
+        had = self.journal.get("things") or {}; mark = {n: hashlib.sha256(t.encode()).hexdigest()[:16] for n, t in now.items()}
+        new, gone = [n for n in now if had.get(n) != mark[n]], [n for n in had if n not in now]
+        for i in range(0, len(new), 50): self.cloud.put(*[{"_id": f"th-{n}", "kind": self.scope + "thing", "error": now[n], "ref": n} for n in new[i:i + 50]])
+        if gone: self.cloud.drop([f"th-{n}" for n in gone])
+        if new or gone: self.journal.set("things", mark)
+        return len(new)
+
+    def things_like(self, text: str) -> list[tuple[float, str]]:
+        """Things on the desk that mean something like this, closest first."""
+        try: return [(d["score"], d["ref"].replace("/", ":", 1)) for d in self.cloud.near(self.scope + "thing", text, 6)]
+        except MemoryError_ as e: self.trouble = str(e); return []
 
     def forget(self, kind: str, _id: str) -> None:
         self.journal.drop(f"mind/{kind}/{_id}")
@@ -120,15 +179,15 @@ class Mind:
                 if row:
                     about = gist(row["text"]) if row["kind"] == "regret" else row["text"]
                     self.cloud.put({"_id": row["id"], "kind": self.scope + row["kind"], "error": about, "signature": about,
-                                    "row": canon(row), "at": int(row["at"])})
+                                    "row": canon(row), "at": int(row["at"]), **({"of": row["paper"]} if self.sealed and row.get("paper") else {})})
                     self.journal.drop(name)
                     sent += 1
-            sent += self._snapshot()
+            sent += self._snapshot() + self._things()
             while True:
                 events = self.journal.events(after=self.journal.get("copied", 0))[:40]
                 if not events:
                     # Something may have landed on the desk while its history was being sent.
-                    return sent + self._snapshot()
+                    sent += self._snapshot(); self.moved(); return sent
                 docs = [d for e in events for d in self._event_docs(e)]
                 for i in range(0, len(docs), 50):
                     self.cloud.put(*docs[i:i + 50])
@@ -139,7 +198,7 @@ class Mind:
     def _snapshot(self) -> int:
         """What's on the desk right now, so a lost computer costs nothing. Two copies take
         turns, so one is always whole."""
-        shelf = {n: self.journal.get(n) for n in self.journal.names("") if not n.startswith(("sync/", "snap", "copied", "proposal/"))}
+        shelf = {n: self.journal.get(n) for n in self.journal.names("") if not n.startswith(("sync/", "snap", "copied", "proposal/", "things", "moving", "secret/"))}
         for n in self.journal.names("proposal/"):
             p = self.journal.get(n)
             if p and p["status"] in ("waiting", "partly"): shelf[n] = p

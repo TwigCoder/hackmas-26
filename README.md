@@ -198,26 +198,68 @@ Marley needs a computer that keeps its disk, can be checkpointed and restored fr
 
 A whole-machine rewind creates an odd problem: it erases Marley's record of what it did elsewhere, and your calendar doesn't rewind. So before restoring, it seals the chain in Pinecone and waits until it can read it back. When it wakes, it recovers the missing events, checks every hash, and sorts out what went back with the disk from what is still out there. If that can't be guaranteed, it refuses to rewind.
 
+## The lock
+
+Every home has its own random 256-bit key, and everything it keeps is encrypted with it (AES-256-GCM), on the Sprite and in Pinecone. The key is only ever stored inside boxes that need something else to open:
+
+| Box | Opens with |
+|---|---|
+| Your password | A key made from your email and password with scrypt |
+| Your device | The sign-in your browser holds |
+| Marley, while you're away | The server's own key, kept in a file outside the data folder. This is what lets alerts and email work |
+| Your recovery code | Twenty characters, shown once |
+
+In Settings, **Only let my password open it** deletes the third box. Then nobody can open that home while its person is away, including whoever runs the server. Alerts and email stop working for it, and forgetting the password without the recovery code loses everything in it.
+
+If the Sprite is lost completely, signing in on a new one with the same email and password finds the locked key in Pinecone, opens it and brings the whole home back. Nothing but the email and password is needed, and the wrong password finds nothing.
+
+**Settings → See what Pinecone holds** fetches one of your lines from Pinecone there and then, and shows it beside what you see.
+
+You can add your own Gemini key, so you don't share the free allowance. It's tried once, encrypted with your home's key, left out of the backup and the download, and never shown again. If you paste a key into the main box by mistake, Marley doesn't keep it or send it anywhere.
+
+What this doesn't do:
+
+- Someone in full control of the running server could read a home while it's open. Unless **Only let my password open it** is on, they could open it when it's closed too.
+- Pinecone's embedding and reranking models, and Gemini when it's on, are sent the words for the moment they need them.
+- Pinecone can see how many pieces a home has, when they change, and that the same tag came up twice.
+- The rotation hides what a vector means from someone who only has the database. It isn't encryption, and enough known pairs of text and vector would undo it.
+- Someone with the database could still guess at a weak password, slowly.
+
 ## What Pinecone does
+
+Pinecone searches things it can't read. Each line is sent as four fields:
+
+| Field | What it is | What Pinecone does with it |
+|---|---|---|
+| `box` | The words, encrypted with the home's key | Keeps it |
+| `meaning` | A dense vector, turned by a secret rotation that keeps every distance the same | Searches by meaning |
+| `terms` | A sparse vector, with its public word numbers swapped for secret ones | Searches by the words a model would expect |
+| `words` | Each word as a keyed tag | Ranks exact words with BM25, and filters on policy or invoice numbers |
+
+One request runs all three searches, and Pinecone fuses the rankings by weight. It also says how each way scored, so Marley can tell you when it found something by its meaning alone. Each home has its own namespace, and IDs are keyed tags as well.
 
 | Use | How |
 |---|---|
-| Answers questions about your own papers | Full-text and embeddings fused over each passage, then your dates, bills and lists join them and the reranker picks what answers. With AI on, Gemini puts the answer in a sentence from those lines, and you can see them |
-| Keeps a backup | The hash-linked history and a snapshot of the desk are copied as you go. If a restore is ever needed, signing in finds them, and everything can still be undone |
-| Knows "raincoat" is like the "waterproof coat" you undid | Embeddings, with a cut-off set from real measurements |
+| Answers questions about your own papers | The three searches together, then your dates, bills and lists join them and the reranker picks what answers. With AI on, Gemini puts the answer in a sentence from those lines, and you can see them |
+| Knows what you mean when you use the wrong word | "Cancel the braces appointment" finds the orthodontist, and asks before touching it. Only when one thing is clearly closest |
+| Picks what matters in a busy home | When there's more on your lists than fits in a question, the closest in meaning go first |
+| Remembers people | Facts such as "Leo can't eat nuts" are found when a plan needs them, whatever words it uses |
+| Knows "raincoat" is like the "waterproof coat" you undid | The dense search alone, with a cut-off set from real measurements |
+| Keeps a locked backup | The hash-linked history and a snapshot of the desk go to a second index as you go, and everything can still be undone after a restore |
+| Keeps the locked key | So a password is enough to bring a home back on a new computer |
+| Forgets properly | A letter's lines go in one request, by filter. Deleting everything empties the home's namespace and its key |
 | Survives a whole-Sprite rewind | The history is sealed and read back before every restore |
-| Matches an error to a fix that worked | Fused search, reranked, weighted by track record |
 
-Four questions asked on the live index on December 28, over the same four letters:
+Checked on the live index on December 28, over four short letters, with everything locked:
 
-| Question | Letter with the answer | Matching words alone | Pinecone |
-|---|---|---|---|
-| "Can I throw a party at midnight" | Lease: quiet hours are 10pm to 7am | Found nothing | Found it |
-| "How early do I have to tell my landlord I'm leaving" | Lease: 60 days written notice | Found nothing | Found it |
-| "I dropped my new phone, does anyone pay" | Card benefits: accidental damage, 90 days | Found the wrong letter | Found it |
-| "Is Dana's food safe for Leo" | Dana's message: PB&J | Found it | Found it |
+| Question | Letter with the answer | Gemini's answer from what was found |
+|---|---|---|
+| "Can I throw a party at midnight" | Lease: quiet hours are 10pm to 7am | "No. Quiet hours run from 10pm to 7am." |
+| "How early do I have to tell my landlord I'm leaving" | Lease: 60 days written notice | "You must give 60 days written notice before you move out." |
+| "I dropped my new phone, does anyone pay" | Card benefits: accidental damage, 90 days | "Your card covers accidental damage to a new phone for 90 days after you buy it." |
+| "Is Dana's food safe for Leo" | Dana's message and the school's allergy rule | "No. Dana is bringing peanut butter sandwiches for everyone, but Leo must not be given peanut butter at lunch." |
 
-Gemini then answered all four correctly from what was found.
+A search takes about a third of a second, embedding included. In the same run the whole data folder and the server's key were deleted, and signing in on an empty one brought everything back. Four letters is a small test, and with so few, every search returns most of them. It shows that searching locked data works. It isn't a benchmark.
 
 Without Pinecone everything else still works: questions fall back to matching words, and there's no backup. **Delete everything** removes a home from Pinecone too.
 
@@ -228,7 +270,7 @@ Without Pinecone everything else still works: questions fall back to matching wo
 - Visitors can't run commands, and are limited in how fast they can act.
 - A link that opens someone's home on another device always asks before switching.
 - File contents never leave the machine. The copied chain has only their hashes.
-- The chain does include text from your apps, such as email subjects and event names, and it's copied to your own Pinecone project. Don't connect Pinecone if you don't want that.
+- What's kept on the Sprite and in Pinecone is encrypted for each home. See [The lock](#the-lock) for what that covers. The owner's own Marley (`./scripts/try.sh mine`) and the command-line tools aren't encrypted.
 - Commands get a minimal environment and are refused if they look like something undo can't reach, such as `git push`. This is a pattern list and not a sandbox. Use the Sprite's network policy for a hard limit.
 
 **What can't be undone:** sent emails, Discord messages and MCP tool calls. They are marked, and never ticked for you. GitHub issues can't be deleted through this API, so undoing one closes it.
@@ -269,7 +311,7 @@ The tests run against stand-ins for every outside service. Marley also runs on a
 
 ## Test
 
-Marley uses only the Python standard library, version 3.10 or later. The tests need `pip install pinecone pytest`.
+Marley needs Python 3.10 or later and one package, for the encryption: `python3 -m pip install cryptography`. The tests also need `pinecone` and `pytest`.
 
 ```sh
 python3 -m pytest tests

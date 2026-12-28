@@ -30,6 +30,7 @@ on "mkdir -p $DIR $STATE && base64 -d /tmp/marley.b64 | tar xz -C $DIR && rm /tm
 [ "$MODE" = practice ] && FLAG=1 || FLAG=0
 on "touch $STATE/settings.env && sed -i '/^MARLEY_PRACTICE=/d' $STATE/settings.env && echo MARLEY_PRACTICE=$FLAG >> $STATE/settings.env"
 
+on "python3 -m pip install -q cryptography"
 on "cd $DIR && python3 scripts/readers.py" || true
 
 echo "Checking the connections"

@@ -138,8 +138,7 @@ def likely(m, q: str, n: int = 4) -> list[str]:
     for s, r in zip(marks, rows): best[r["paper"]] = max(best.get(r["paper"], 0), s)
     ids = [k for k, v in sorted(best.items(), key=lambda x: -x[1]) if v > .05][:n]
     if m.mind.cloud and m.mind.online:  # by meaning too: "my screen smashed" is "accidental damage"
-        try: ids += [r["paper"] for d in m.mind.cloud.like(m.mind.scope + "paper", q) if (r := next((x for x in rows if x["id"] == d["_id"]), None))]
-        except Exception: pass
+        by = {x["id"]: x["paper"] for x in rows}; ids += [by[d["_id"]] for d in m.mind.find("paper", q) if d["_id"] in by]
     # An agreement about money is worth a look whatever words were used.
     if CLAIM.search(q): ids += [r["paper"] for r in rows if re.search(r"(?i)\b(?:warrant\w*|policy|cover\w*|deductible|excess|guide to benefits|benefits guide|refund\w*|accidental)\b", r["text"])]
     return list(dict.fromkeys(ids))[:n + 2]

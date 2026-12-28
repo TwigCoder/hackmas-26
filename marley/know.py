@@ -114,9 +114,7 @@ def about(m, text: str = "", who: list[str] | None = None) -> list[dict]:
     first = [r for r in all_ if r["who"].lower() in want or r["who"] == YOU]
     if who is None:
         close = {r["id"] for s, r in sorted(zip(similar(text, [r["text"] for r in all_]), all_), key=lambda x: -x[0])[:8] if s > .05}
-        if m.mind.cloud and m.mind.online:
-            try: close |= {d["_id"] for d in m.mind.cloud.like(m.mind.scope + "fact", text, 8)}
-            except Exception: pass
+        close |= {d["_id"] for d in m.mind.find("fact", text, 8)}
         first += [r for r in all_ if r["id"] in close and r not in first]
     return first[-40:]
 

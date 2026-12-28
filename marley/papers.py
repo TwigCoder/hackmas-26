@@ -52,8 +52,7 @@ def listed(m) -> list[dict]:
 
 
 def forget(m, _id: str) -> None:
-    for r in m.mind.all("paper"):
-        if r["paper"] == _id: m.mind.forget("paper", r["id"])
+    m.mind.forget_paper(_id)
     m.journal.drop(f"papers/{_id}")
 
 
@@ -250,15 +249,14 @@ def _ask(m, q: str) -> dict:
         return sums
     if plan := agenda(m, q):
         return plan
-    papers = {r["id"]: {"text": r["text"], "said": r["said"], "kind": "paper", "title": r["title"], "paper": r["paper"], "at": r["at"]} for r in m.mind.all("paper")}
+    papers = {r["id"]: {"text": r["text"], "said": r["said"], "kind": "paper", "title": r["title"], "paper": r["paper"], "at": r["at"], "id": r["id"]} for r in m.mind.all("paper")}
     picked = {i for s, i in sorted(zip(_plain(q, [p["text"] for p in papers.values()]), papers), reverse=True)[:10] if s > 0}
     how, cloud = "words", m.mind.cloud if m.mind.online else None
-    if cloud and papers:
-        try:
-            picked |= {d["_id"] for d in cloud.like(m.mind.scope + "paper", q) if d["_id"] in papers}
-        except MemoryError_ as e:
-            m.mind.trouble = str(e)
-    rows = yours(m)[:60] + [papers[i] for i in picked]
+    found = {d["_id"]: d.get("by", "") for d in m.mind.find("paper", q)} if cloud and papers else {}; picked |= set(found) & set(papers)
+    mine = yours(m); close = {d["ref"].replace("/", ":", 1) for d in m.mind.find("thing", q, 12) if d.get("ref")} if cloud and len(mine) > 60 else set()  # a busy home has more than fits, so the closest come first
+    for i, by in found.items():
+        if i in papers and by == "meaning" and not _plain(q, [papers[i]["text"]])[0]: papers[i]["by"] = "meaning"
+    rows = sorted(mine, key=lambda r: r.get("ref") not in close)[:60] + [papers[i] for i in picked]
     scores, today = None, m.clock().date().isoformat()
     spent = m.journal.get("asked") or {}
     if cloud and len(rows) > 1 and spent.get(today, 0) < A_DAY:

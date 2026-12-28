@@ -130,6 +130,17 @@ def pick(world: Rehearsal, kinds: list[str], said: str, calendar: str = "desk", 
     return min(hits, key=lambda x: x.get("start") or x.get("due") or "9") if hits else None
 
 
+def meant(world: Rehearsal, kinds: list[str], said: str, calendar: str = "desk", live=lambda r: True) -> dict | None:
+    """When nothing has that name: "the braces appointment" is the orthodontist. Found by meaning in Pinecone, only when
+    one thing is clearly closer than the rest, and always checked with you first."""
+    if calendar != "desk" or not getattr(world, "near", None): return None
+    rows = {x["ref"]: {**x, "kind": k} for k in kinds for x in world.list("desk", k) if live(x)}
+    close = [(s, rows[r]) for s, r in world.near(said) if r in rows]
+    if not close or close[0][0] < CLOSE or len(close) > 1 and close[0][0] - close[1][0] < CLEAR and close[0][1].get("title") != close[1][1].get("title"): return None
+    world.meant = close[0][1].get("title") or close[0][1].get("name"); return close[0][1]
+
+
+CLOSE, CLEAR = .15, .05  # how near in meaning, and how much nearer than the next. Measured: right ones .16 to .36, things that aren’t there under .11
 RISES = re.compile(r"(?i)^(?:(?:my |the |our )?\w+(?: company)?\s+(?:just )?(?:e?mailed|says?|said|told|wrote|texted)\s*(?:me)?\s*(?:that)?[:,]?\s*)?(?:my |the |our )?(?P<what>[a-z][\w ]{1,30}?)\s+(?:is going|goes|will go|went|is|will be|changes?|increases?)\s*(?:up|down)?\s*(?:to)?\s*(?P<sym>[£$€])?\s?(?P<n>\d[\d,]*(?:\.\d\d?)?)\s*(?:a month|/month|per month)?\s+(?:starting|from|in|beginning|as of|effective)\s+(?P<when>.+)$")
 
 
@@ -267,6 +278,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
             if rows and all(rows):
                 for row in rows: tick(world, row, now, us)
                 return "Off the shopping list."
+        if verb not in ("got", "bought", "picked up") and (row := meant(world, order, m.group(2), calendar, live)): return tick(world, row, now, us)
         if verb in ("paid", "got", "bought", "picked up", "tick off", "check off", "cross off"): raise Refused(f"I couldn't find “{m.group(2)}” on your lists.")
     if m := re.match(r"(\w+) (?:has |just |finally )*(?:paid|payed) (?:me|us) back\b", g, re.I):
         if owed := next((n for n in world.list("desk", "note") if m[1].lower() in f"{n['title']} {n.get('text', '')}".lower() and re.search(r"(?i)\bowes?\b|\blent\b|\bborrowed\b", f"{n['title']} {n.get('text', '')}")), None): world.change("remove", owed["ref"], None, "They paid you back"); return f"Settled. I took off “{owed['title']}”."
@@ -296,7 +308,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
     if not m and (x := re.match(r"(?:my |the |our )?(.+?)\s+(?:got|was|has been|is|has)\s+(?:pushed|moved|changed|rescheduled|postponed)(?: back)?\s+to\s+(.+)$", g, re.I)) and pick(world, ["event", "task", "bill"], x[1], calendar, live): m = x
     if m:
         _, day, clock = when(m.group(2), now, us)
-        row = pick(world, ["event", "task", "bill"], m.group(1), calendar, live) if day or clock else None
+        row = pick(world, ["event", "task", "bill"], m.group(1), calendar, live) or meant(world, ["event", "task", "bill"], m.group(1), calendar, live) if day or clock else None
         if not (day or clock): return None
         if not row: raise Refused(f"I couldn't find “{m.group(1)}” in your calendar or lists.")
         if row["kind"] == "event":
@@ -309,7 +321,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
     m = re.match(r"(delete|remove|cancel|get rid of|take off|forget(?: about)?|scrap)\s+(.+?)(?:\s+(?:from|off)\s+(?:the |my |our )?(?:calendar|list|shopping list|shopping|lists?))?$", g, re.I)
     if m:
         cancel = m.group(1).lower() == "cancel"  # "cancel my gym membership" is a letter, unless it's on the calendar
-        row = pick(world, ["event"] if cancel else ["event", "task", "item", "bill", "note", "person"], m.group(2), calendar, live)
+        row = pick(world, ["event"] if cancel else ["event", "task", "item", "bill", "note", "person"], m.group(2), calendar, live) or meant(world, ["event"] if cancel else ["event", "task", "item", "bill", "note"], m.group(2), calendar, live)
         if row:
             world.change("remove", row["ref"], None, "You asked me to")
             return "I'll take it off your calendar. I won't tell anyone else, so let them know." if cancel else "I'll delete it. You can undo this."

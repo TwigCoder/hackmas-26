@@ -13,8 +13,8 @@ WORD = "three blue kettles"
 
 
 class Site:
-    def __init__(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("MARLEY_CONNECTORS", "{}"); self.room = server.Homes(tmp_path); self.root = tmp_path
+    def __init__(self, tmp_path, monkeypatch, connected="{}"):
+        monkeypatch.setenv("MARLEY_CONNECTORS", connected); self.room = server.Homes(tmp_path); self.root = tmp_path
         self.web = ThreadingHTTPServer(("127.0.0.1", 0), server.handler(self.room)); threading.Thread(target=self.web.serve_forever, daemon=True).start()
 
     def __call__(self, path, body=None, key=GUEST, cookie="", **extra):

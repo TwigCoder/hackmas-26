@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ahead, ai, alert, doorstep, errors, family, fit, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
+from . import ownai, ahead, ai, alert, doorstep, errors, family, fit, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
 from . import know, meals, meet, money, receipts, remind, letters, papers, say, ties
 from .apps import desk, gateway
 from .apps.desk import Desk
@@ -44,10 +44,10 @@ PLANS = re.compile(r"(?i)\b(?:plan(?!s\b| b\b)|organi[sz]e|arrange|prepare (?:me
 
 
 class Marley:
-    def __init__(self, root: Path, practice: bool | str = False, connected: dict | None = None, cloud: Memory | None = None, scope: str = ""):
+    def __init__(self, root: Path, practice: bool | str = False, connected: dict | None = None, cloud: Memory | None = None, scope: str = "", key=None):
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
-        self.journal = Journal(self.root / "journal.db")
+        self.journal = Journal(self.root / "journal.db", key)
         self.connected = gateway.connectors() if connected is None else connected
         self.practice = Practice(self.journal, home=practice == "home") if practice else None
         self.apps = {a.name: a for a in self._apps()}
@@ -65,7 +65,7 @@ class Marley:
         self.wakes = False  # whether the Sprite can wake itself, so I can write to you at the right minute
         self.mail = None  # AgentMail, when it's connected
         self.private = False  # a home of someone else's, where the model is only used if they say so
-        self.brain = ai.Brain(self, ai.engine(self.connected))
+        self.brain = ai.Brain(self, ai.engine(self.connected)); ownai.load(self)
         self.lock = threading.RLock()
 
     def _apps(self):
@@ -242,7 +242,7 @@ class Marley:
             v = money.budget(self, hit.group(1).replace(",", ""))
             return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": f"Your monthly budget is {money.symbol(self)}{v:,.0f}."}
         if re.match(r"what (?:should|can|do|could) (?:i|we) (?:cook|make|eat|have for dinner)\b", typed, re.I) and not (self.brain.on and not self.trial): recipe, goal = "dinners", ""
-        world, extra, said = Rehearsal(self.apps, goal), {}, ""
+        world, extra, said = Rehearsal(self.apps, goal), {}, ""; world.near = self.mind.things_like if self.mind.sealed and self.mind.online else None
         if work:
             said = work(world) or ""
         elif check:
@@ -319,6 +319,7 @@ class Marley:
         if not extra.get("plain"): world.changes[:] = lessons.flag(self, world.changes, alone=origin != "you")
         for c in world.changes:
             c["trust"] = trust.key(c)
+        if name := getattr(world, "meant", ""): extra["guess"] = True; said = f"I think you mean {name}. {said}"
         p = {"id": new_id("p-"), "goal": goal.split("\n\nDetails:\n")[0], "at": time.time(), "origin": origin, "said": said, "changes": world.changes, "past": {}, "results": [],
              "read": len(world.reads), "status": "question" if extra.get("question") else "waiting" if world.changes else "empty", **extra}
         # Your own clear request, on your own lists: asking you to approve it again would be busywork.
@@ -552,7 +553,7 @@ class Marley:
             return {"race": {"check": check, "error": error, "timelines": [], "winner": None}}, "I don't know a remedy for this yet. Give me some to try."
         result = {**race(world, check, plan, folder), "error": error}
         for t in result["timelines"]:
-            if t["status"] != "refused" and self.mind.online:
+            if t["status"] != "refused" and self.mind.online and not getattr(self.mind.cloud, "sealed", False):
                 try:
                     self.mind.cloud.learn(error=error, remedy=t["command"], project=folder or "workspace", command=check, trial=new_id("race-"), worked=t["status"] == "worked")
                 except MemoryError_ as e:
@@ -788,8 +789,8 @@ class Marley:
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True), "samples": not trip.get("over", True) and any(p.get("sample") and p["status"] != "dismissed" for p in self.proposals())},
                         "us": self.us, "letter": welcome.service(now, self.us) if self.practice else welcome.sample(now, self.us), "try": welcome.TRY if self.brain.on else welcome.SIMPLE, "tries": welcome.tries(self.brain.on), "question": welcome.DOG if self.practice else welcome.QUESTION, "food": welcome.FOOD},
                 "practice": bool(self.practice), "trial": family.state(self) if self.trial else None, "sees": bool(self.model and self.model.sees), "hears": self.brain.hears, "model": self.model.name if self.model else None,
-                "papers": papers.listed(self), "ai": {"there": bool(self.brain.engine), "name": getattr(self.brain.engine, "name", ""), "options": [{"name": n, "about": a, "url": self.setup.get(p, "")} for p, n, a in ai.CHOICES], "memory": self.setup.get("pinecone", ""), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
-                "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
+                "papers": papers.listed(self), "ai": {"own": ownai.state(self), "there": bool(self.brain.engine), "name": getattr(self.brain.engine, "name", ""), "options": [{"name": n, "about": a, "url": self.setup.get(p, "")} for p, n, a in ai.CHOICES], "memory": self.setup.get("pinecone", ""), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
+                "pinecone": {"sealed": self.mind.sealed, "connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
