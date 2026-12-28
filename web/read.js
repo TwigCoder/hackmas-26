@@ -30,16 +30,26 @@ const Reader = (() => {
     }
     g.putImageData(img, 0, 0); return c;
   }
-  async function look(canvas) {
+  async function look(canvas, till) {
     const { data } = await (await eyes()).recognize(canvas, {}, { text: false, blocks: true }), out = []; let n = 0, sum = 0;
     // Keep only the words it was sure of. The table behind the page is full of things that nearly look like letters.
     for (const b of data.blocks || []) for (const p of b.paragraphs) {
-      const lines = p.lines.map(l => { const w = l.words.filter(x => (x.confidence >= 55 || (x.confidence >= 20 && l.confidence >= 60 && /^[\p{L}'’-]{3,}[.,;:!?)]*$/u.test(x.text)) || (x.confidence >= 30 && l.confidence >= 45 && /^\p{L}{4,}$/u.test(x.text))) && /[\p{L}\p{N}£$€]/u.test(x.text)), all = l.words.length, good = w.reduce((t, x) => t + x.confidence, 0) / (w.length || 1), letters = w.map(x => x.text).join('').length;
+      const lines = p.lines.map(l => { const w = l.words.filter(x => (x.confidence >= 55 || (till && x.confidence >= 15 && /^\W*\d{1,5}[.,]\d\d\W*$/.test(x.text)) || (x.confidence >= 20 && l.confidence >= 60 && /^[\p{L}'’-]{3,}[.,;:!?)]*$/u.test(x.text)) || (x.confidence >= 30 && l.confidence >= 45 && /^\p{L}{4,}$/u.test(x.text))) && /[\p{L}\p{N}£$€]/u.test(x.text)), all = l.words.length, good = w.reduce((t, x) => t + x.confidence, 0) / (w.length || 1), letters = w.map(x => x.text).join('').length;
         while (w.length > 1 && w.at(-1).confidence < 60 && (/[.!?,]$/.test(w.at(-2).text) || w.at(-2).confidence < 60)) w.pop();  // specks past the end of the line
-        if (!w.length || w.length < all * .5 || (letters < 6 && good < 80)) return ''; w.forEach(x => { n++; sum += x.confidence; }); return w.map(x => x.text).join(' '); }).filter(Boolean);
+        if (!w.length || (w.length < all * .5 && !(till && PRICED.test(w.map(x => x.text).join(' ')))) || (letters < 6 && good < 80)) return ''; w.forEach(x => { n++; sum += x.confidence; }); return w.map(x => x.text).join(' '); }).filter(Boolean);
       if (lines.length) out.push(lines.join('\n'));
     }
     return { text: out.join('\n\n').replace(/[|¦]/g, 'I').trim(), sure: n < 3 ? 0 : sum / n * Math.min(1, n / 8) };
+  }
+  // A receipt is all short lines and figures, so it's read more than one way, and the way that finds the most prices is kept.
+  const TILL = /\b(?:sub ?-?total|total|summe|change|r[uü]ckgeld|cash|cashier|visa|debit|qty|gst|vat|mwst|tax|receipt)\b/gi, PRICED = /\d[.,]\s?\d\d\b/, SUM = /\b(?:total|summe|amount|balance)\b/i;
+  const prices = t => t.split('\n').reduce((n, l) => n + (PRICED.test(l) && /[a-z]{2}/i.test(l) ? (SUM.test(l) ? 4 : 1) : 0), 0);
+  async function till(canvas, first) {
+    if (new Set((first.text.match(TILL) || []).map(x => x.toLowerCase())).size < 2) return first;
+    const w = await eyes(); let best = first;
+    try { for (const mode of ['6', '3', '4']) { await w.setParameters({ tessedit_pageseg_mode: mode }); const r = await look(canvas, true); if (prices(r.text) > prices(best.text)) best = { ...r, sure: Math.max(r.sure, first.sure - 10) }; } }
+    finally { await w.setParameters({ tessedit_pageseg_mode: '6' }); }
+    return best;
   }
   async function photo(file) {
     let b; try { b = await createImageBitmap(file); } catch { throw Error(/hei[cf]/i.test(file.type + file.name) ? 'This browser can’t open iPhone photos in that format. Take a screenshot of the photo and use that.' : 'That picture couldn’t be opened.'); }
@@ -48,7 +58,7 @@ const Reader = (() => {
     // A quick look tells which way up it is. Then one proper read.
     let best = { sure: -1, turn: 0 }; const say = telling;
     for (const turn of [0, 90, 270, 180]) { telling = p => say(.05 + p * .1); const c = turned(turn), glance = await look(clean(c, c.width, c.height, 1200)); if (glance.sure > best.sure) best = { sure: glance.sure, turn }; if (best.sure > 68) break; }
-    telling = say; const c = turned(best.turn), r = await look(clean(c, c.width, c.height));
+    telling = say; const c = turned(best.turn), k = clean(c, c.width, c.height), r = await till(k, await look(k));
     return { ...r, seen: true };
   }
   async function pdf(file, most) {

@@ -6,6 +6,7 @@ The match is worked out each time it's needed, so it doesn't matter which one yo
 from __future__ import annotations
 
 import datetime as dt
+import difflib
 import hashlib
 import re
 
@@ -18,11 +19,51 @@ TOTAL = re.compile(r"(?im)^\s*(?:grand |order |purchase )?(?:total|amount (?:pai
 TILL = re.compile(r"(?i)\b(?:receipt|sub ?-?total|sales? tax|vat|change due|cash(?:ier)?|visa|master ?card|debit|auth(?:orization)?|approval|thank you for (?:shopping|your (?:order|purchase))|order total|items? sold)\b")
 
 
+# What a till prints and a letter doesn't. Three of these and it's a receipt, whatever it calls its total.
+SIGNS = [re.compile(x, re.I) for x in (r"\bchange\b|\br\w{1,3}ckgeld", r"\bcashier\b|\bkasse\b|\bregister\b|\bterminal\b|\bterm(?:inal)? ?id\b", r"\bqty\b|\bitems?\s*(?:count|sold|\(s\))|\bitems?\s*:", r"\bcash\b|\bbar\b|\btender", r"\bvisa\b|master ?card|\bamex\b|\bdebit\b|\bcredit\b|card no", r"\brounding\b",
+         r"come again|thank you for (?:shopping|your (?:order|purchase))|vielen dank|wir danken|ihren einkauf|diesen einkauf", r"tax invoice|\breceipt\b|\bbon-?nr|\bslip no|\btrans(?:action)?\b", r"\bgst\b|\bvat\b|\bmwst\b|\bsteuer\b|sales tax|\btax\b", r"\bsub ?-?total\b|\bgrand total\b|\bsumme\b|total sales", r"\b(?:exchanges?|returns?|refunds?)\b")]
+SUM = re.compile(r"(?i)^\W*(?:\w{1,3}\W+)?(?P<w>(?:grand |order |purchase |net )?\w?otal\b.*?|amount (?:paid|due|charged)\b.*?|balance due\b.*?|s\s?u\s?m\s?m\s?\w?\s?e\b.*?|(?:zu zahlen|gesamt)\b.*?|\w?ounding\b.*?)[\s:.]*(?:RM|RH|EUR|USD|GBP)?[\s£$€]*(?P<v>\d{1,3}(?:,\d{3})+\.\d\d|\d{1,5}\s?[.,]\s?\d\d)\W*\w?\W*$")
+NOT = re.compile(r"(?i)\b(?:savings?|saved|saving|items?|qty|discount|coupon|points|adj\w*|excl\w*|excluding|promotional)\b|otal (?:sales )?(?:tax|gst|vat|mwst)\b")
+_V = r"(\d{1,5}\s?[.,:]\s?\d\d)"; EVERY = re.compile(r"(?<![\d.,:/-])(\d{1,5}[.,]\s?\d\d)(?![\d%:/-])")
+GAVE = re.compile(rf"(?i)\b(?:cash(?!ier)|bar|tender(?:ed)?|geg\.?|payment)\b[^\d\n]*{_V}"); BACK = re.compile(rf"(?i)\b(?:change|r\w{{1,3}}ckgeld)\b[^\d\n]*{_V}"); CARD = re.compile(rf"(?i)\b(?:visa|master ?card|amex|debit|credit|ec-?cash|girocard)\b[^\d\n]*{_V}\W*$", re.M)
+
+
+def _n(v: str) -> float:
+    v = re.sub(r"\s", "", v).replace(":", "."); return round(float(v.replace(",", "") if re.search(r",\d{3}\.", v) else v.replace(",", ".")), 2)
+
+
+def total_of(text: str) -> float:
+    """What was paid, or 0. Tills print several totals and a camera misreads figures, so the one that fits the cash and the change, or the card, wins."""
+    seen, subs = [], []
+    for l in text.splitlines():
+        if (x := SUM.match(l := " ".join(l.split()))) and not NOT.search(x["w"]) and (v := _n(x["v"])) > 0: (subs if re.match(r"(?i)\W*sub", l) else seen).append((x["w"].lower(), v))
+    every, gave, back, card = [_n(v) for v in EVERY.findall(text)], [_n(v) for v in GAVE.findall(text)], [_n(v) for v in BACK.findall(text)], [_n(v) for v in CARD.findall(text)]
+    if hit := next((v for _, v in reversed(seen) if v in card or any(abs(g - b - v) < .005 for g in gave for b in back)), 0): return hit
+    round_ = lambda w: re.match(r"\w?ounding", w); named = [(w, v) for w, v in seen if not round_(w)]
+    if near := [v for w, v in seen if round_(w) and named and abs(v - named[-1][1]) <= .05]: return near[-1]
+    fits = {round(g - b, 2) for g in gave for b in back if g - b > 0}
+    if any(abs(a[1] - b[1]) <= .05 for n, a in enumerate(named) for b in named[n + 1:]): fits = set()  # two of them agree, so it's the cash that was misread
+    if named and any(0 < abs(v - named[-1][1]) <= .05 for v in every): fits = set()
+    if len(fits) == 1 and (not named or sum(a != b for a, b in zip(f"{named[-1][1]:.2f}", f"{next(iter(fits)):.2f}")) == 1): return next(iter(fits))
+    if not named and (x := {v for v in every for b in back if b > 0 and round(v + b, 2) in every and v != b}): return max(x)  # 15.95, 20.00 and 4.05 can only mean one thing
+    return next((v for w, v in named if w.startswith(("grand", "amount")) or re.match(r"s\s?u", w)), named[-1][1] if named else card[-1] if card else subs[-1][1] if subs else 0)
+
+
+def day_of(text: str, today: dt.date, us: bool) -> list[dt.date]:
+    """The dates on it, newest style first: 07-02-17 is a date here, though it wouldn't be in a letter."""
+    out = [d for g in reader.DATES.finditer(text) if (d := reader.date_of(g, today, us))]
+    for x in re.finditer(r"(?<![\d./-])(\d{1,2})([-./])(\d{1,2})\2(\d{2}|\d{4})(?![\d./-])", text):
+        for d, m_ in ((x[3], x[1]), (x[1], x[3])) if us else ((x[1], x[3]), (x[3], x[1])):
+            try: out.append(dt.date(int(x[4]) + 2000 * (len(x[4]) == 2), int(m_), int(d)))
+            except ValueError: pass
+    return [d for d in dict.fromkeys(out) if today - dt.timedelta(days=800) < d <= today + dt.timedelta(days=1)]
+
+
 def _rows(text: str) -> list[dict]:
     out = []
     for l in text.splitlines():
         m = PRICE.match(" ".join(l.split()))
-        if not m or SKIP.search(m["what"]): continue
+        if not m or SKIP.search(m["what"]) or SUM.match(l := " ".join(l.split())) or any(x.search(l) for x in (GAVE, BACK, CARD, NOT)) or re.search(r"(?i)\b\w?isc\b|\bincl\b|^[\d.,\s]*(?:kg|g|lb|oz|stk)\b|\b(?:EUR|EURO)\s*$|\bmwst\b|\bsteuer\b|\bges\w*betrag|\baverage\b|\bgst\b|%", m["what"]) or not re.search(r"[1-9]", m["v"]): continue
         what = re.sub(r"^\d{4,}\s*|\s+\d{6,}\b|\s*@.*$", "", m["what"]).strip(" .-:*"); n = re.match(r"(\d{1,2})\s*[xX]?\s+(?=[A-Za-z])", what)
         if len(re.sub(r"[^A-Za-z]", "", what)) > 1: out.append({"name": (what[n.end():] if n else what)[:60], "price": round(float(m["v"].replace(",", ".")), 2), "n": int(n[1]) if n else 1})
     return out
@@ -30,18 +71,33 @@ def _rows(text: str) -> list[dict]:
 
 def looks(text: str) -> bool:
     """A till receipt or an order, not a bill or a letter that mentions a price."""
-    return bool(TOTAL.search(text) and TILL.search(text) and _rows(text)) and not re.search(r"(?i)\b(?:amount due by|due date|payment due|please pay|statement balance|minimum payment)\b", text) and len(text) < 12_000
+    return bool(TOTAL.search(text) and TILL.search(text) and _rows(text) or sum(bool(x.search(text)) for x in SIGNS) >= 3 and len(re.findall(r"(?<![\d.,])\d{1,5}[.,]\d\d(?!\d)", text)) >= 2) and not re.search(r"(?i)\b(?:amount due by|due date|payment due|please pay|statement balance|minimum payment)\b", text) and len(text) < 12_000
+
+
+def _checks(text: str, v: float) -> bool:
+    """The cash less the change, or the card, says the same."""
+    return v > 0 and (v in [_n(x) for x in CARD.findall(text)] or any(abs(_n(g) - _n(b) - v) < .005 for g in GAVE.findall(text) for b in BACK.findall(text)))
+
+
+def _by_total(text: str, v: float) -> bool: return bool(re.search(rf"(?is)\b(?:total|summe|paid|charged)\b[^\d]{{0,40}}{int(v)}\s?[.,]\s?{round(v % 1 * 100):02d}\b", text))
+
+
+def _on_it(name: str, text: str) -> bool:
+    """A shop has to be on the receipt, give or take a misread letter."""
+    words = set(re.findall(r"[a-z0-9]{2,}", text.lower())); flat = re.sub(r"[^a-z0-9]", "", text.lower()); mine = [w for w in re.findall(r"[a-z0-9]{2,}", name.lower()) if w not in ("the", "store", "shop", "market")]
+    return re.sub(r"[^a-z0-9]", "", name.lower()) in flat or any(len(w) > 3 and difflib.get_close_matches(w, words, 1, .7) or w in words for w in mine)
 
 
 def read(m, text: str) -> dict | None:
     """{shop, date, total, items}, every figure of it on the receipt."""
-    today = m.clock().date(); x = TOTAL.search(text); items = _rows(text); figures = ai.numbers(text); shop = next((l.strip(" *-=") for l in text.splitlines() if len(re.sub(r"[^A-Za-z]", "", l)) > 2), "Receipt")[:50]
-    dates = [d for g in reader.DATES.finditer(text) if (d := reader.date_of(g, today, m.us)) and today - dt.timedelta(days=800) < d <= today + dt.timedelta(days=1)]; total = float(x[1].replace(",", "") if re.search(r",\d{3}", x[1]) or "." in x[1] else x[1].replace(",", ".")) if x else 0
+    today = m.clock().date(); items = _rows(text); figures = ai.numbers(text); shop = next((l.strip(" *-=") for l in text.splitlines() if len(re.sub(r"[^A-Za-z]", "", l)) > 2 and not re.fullmatch(r"(?i)\W*(?:(?:simplified )?tax invoice|(?:sales )?receipt|welcome(?: to)?)\W*", l)), "Receipt")[:50]
+    dates = day_of(text, today, m.us); total = total_of(text)
     if m.brain.on:
         try:
             got = m.brain.receipt(text); real = lambda v: isinstance(v, (int, float)) and f"{abs(v):.2f}".rstrip("0").rstrip(".") in figures
-            if real(got.get("total")): total = round(float(got["total"]), 2)
-            shop = ai._clean(got.get("shop"), 50) or shop; day = ai._date(got.get("date")); dates = [day] if day and (not dates or day in dates) and day <= today + dt.timedelta(days=1) else dates
+            if real(got.get("total")) and not _checks(text, total) and (total or _by_total(text, float(got["total"]))): total = round(float(got["total"]), 2)
+            shop = name if (name := ai._clean(got.get("shop"), 50)) and _on_it(name, text) else shop; day = ai._date(got.get("date")); nums = {int(x) for x in re.findall(r"\d+", text) if len(x) < 5}
+            dates = [day] if day and (day in dates or not dates and day.day in nums and nums & {day.year, day.year % 100}) and day <= today + dt.timedelta(days=1) else dates
             if good := [{"name": n, "price": round(float(i["price"]), 2), "n": max(1, min(99, i.get("n") if isinstance(i.get("n"), int) else 1))} for i in got.get("items") or [] if isinstance(i, dict) and (n := ai._clean(i.get("name"), 60)) and real(i.get("price"))]: items = good
         except Away: pass
     if total <= 0: return None

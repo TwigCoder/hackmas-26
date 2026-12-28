@@ -55,16 +55,44 @@ function drawTown() {
 // ---- talking instead of typing
 const Hearing = window.SpeechRecognition || window.webkitSpeechRecognition;
 let ear = null;
+const said_ = t => { t = t.trim(); $('q').value = ''; if (t) { const c = cap(t); asking(c) ? find(c) : ask({ goal: c }); } };
+const canRecord = () => !!(S && S.hears && window.MediaRecorder && navigator.mediaDevices);
+let own = false; const deaf = () => own || store.get('mic-own') === '1' || !Hearing;  // this browser has no speech service that works, so Gemini writes it down
+// 16 thousand samples a second, one channel: all a voice needs, and every phone can make it.
+async function wav(blob) {
+  const C = window.AudioContext || window.webkitAudioContext, c = new C(), b = await c.decodeAudioData(await blob.arrayBuffer()); c.close();
+  const o = new OfflineAudioContext(1, Math.max(1, Math.ceil(b.duration * 16000)), 16000), n = o.createBufferSource(); n.buffer = b; n.connect(o.destination); n.start(); const x = (await o.startRendering()).getChannelData(0);
+  const v = new DataView(new ArrayBuffer(44 + x.length * 2)), put = (at, t) => [...t].forEach((l, i) => v.setUint8(at + i, l.charCodeAt(0)));
+  put(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); put(36, 'data'); v.setUint32(40, x.length * 2, true);
+  let loud = 0; for (let i = 0; i < x.length; i++) { const y = Math.max(-1, Math.min(1, x[i])); loud = Math.max(loud, Math.abs(y)); v.setInt16(44 + i * 2, y * 32767, true); }
+  let t = ''; const u = new Uint8Array(v.buffer); for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode(...u.subarray(i, i + 32768)); return { sound: btoa(t), loud, long: b.duration };
+}
+async function record() {
+  let mic; const done = () => { ear = null; $('mic').setAttribute('aria-pressed', 'false'); $('q').placeholder = holder; };
+  ear = { stop() {} }; $('mic').setAttribute('aria-pressed', 'true');
+  try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { done(); return toast(e.name === 'NotFoundError' ? 'I couldn’t find a microphone.' : 'I can’t hear you until you allow the microphone in your browser.'); }
+  if (!store.get('mic-told2')) { store.set('mic-told2', '1'); toast('Gemini writes down what you say. The sound isn’t kept here.'); }
+  const bits = [], r = new MediaRecorder(mic); r.ondataavailable = e => e.data.size && bits.push(e.data);
+  r.onstop = async () => {
+    clearTimeout(limit); mic.getTracks().forEach(t => t.stop()); $('q').placeholder = 'Writing it down';
+    try {
+      const w = await wav(new Blob(bits, { type: r.mimeType })); if (w.long < .4 || w.loud < .01) { done(); return toast('I didn’t hear anything. Try again.'); }
+      const { said } = await api('hear', { sound: w.sound }); done(); said ? said_(said) : toast('I didn’t catch that. Try again.');
+    } catch (e) { done(); toast(/decode/i.test(e.name + e.message) ? 'That didn’t record. Try again.' : e.message); }
+  };
+  const limit = setTimeout(() => r.state !== 'inactive' && r.stop(), 40000); r.start(); $('q').value = ''; $('q').placeholder = 'Tap again when you’re done'; ear = { stop: () => r.state !== 'inactive' && r.stop() };
+}
 function listen() {
   if (ear) return ear.stop();
+  if (deaf()) return canRecord() ? record() : toast('This browser can’t listen on its own. Turn on Gemini in Settings, or type it.');
   let said = '', went = ''; ear = new Hearing(); ear.lang = navigator.language; ear.interimResults = true; $('mic').setAttribute('aria-pressed', 'true'); $('q').value = ''; $('q').placeholder = 'Listening';
   if (!store.get('mic-told')) { store.set('mic-told', '1'); toast('Your browser turns speech into words, and may send the sound to the company that makes it.'); }
   ear.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(''); $('q').value = said; };
-  ear.onerror = e => { went = { 'not-allowed': 'I can’t hear you until you allow the microphone in your browser.', 'no-speech': 'I didn’t hear anything. Try again.', network: 'Your browser needs a connection to hear you.' }[e.error] || (e.error === 'aborted' ? '' : 'That didn’t work. Try typing it.'); };
-  ear.onend = () => { ear = null; $('mic').setAttribute('aria-pressed', 'false'); $('q').placeholder = holder; const t = said.trim(); $('q').value = ''; if (went && !t) return toast(went); if (t) { const c = cap(t); asking(c) ? find(c) : ask({ goal: c }); } };
+  ear.onerror = e => { if (/network|service-not-allowed|language-not-supported/.test(e.error) && navigator.onLine && canRecord()) { own = true; if (e.error !== 'network') store.set('mic-own', '1'); went = 'Your browser couldn’t listen, so I will. Press the microphone and say it again.'; return; } went = { 'not-allowed': 'I can’t hear you until you allow the microphone in your browser.', 'no-speech': 'I didn’t hear anything. Try again.', network: 'Your browser needs a connection to hear you.' }[e.error] || (e.error === 'aborted' ? '' : 'That didn’t work. Try typing it.'); };
+  ear.onend = () => { ear = null; $('mic').setAttribute('aria-pressed', 'false'); $('q').placeholder = holder; if (went && !said.trim()) { $('q').value = ''; return toast(went); } said_(said); };
   try { ear.start(); } catch { ear.onend(); }
 }
-if (Hearing) { $('mic').hidden = false; $('ask').classList.add('hears'); $('mic').onclick = listen; }
+if (Hearing || (window.MediaRecorder && navigator.mediaDevices)) { $('mic').hidden = false; $('ask').classList.add('hears'); $('mic').onclick = listen; }
 
 // ---- no signal: show what we had, and keep what you do until we're back
 const KEPT = 'kept-state', TODO = 'to-send';

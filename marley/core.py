@@ -364,7 +364,7 @@ class Marley:
     def _taken(self, name, text, data, kind, keep, first, mail, real=False) -> dict:
         self.letter = None
         p = self._give(name, text, data, kind, mail, real)
-        if p.get("receipt"): return p
+        if p.get("receipt") or not p.get("id"): return p
         gist = p.pop("gist", "")
         if self.letter and keep and not p.get("scam"):  # a scam never answers a question later
             had = self.journal.names("papers/")
@@ -436,6 +436,7 @@ class Marley:
             return p
         if receipts.looks(text) and not self.trial and (kept := receipts.keep(self, text)):
             if not re.search(r"(?i)\b(?:return|refund) (?:window|by|within)|\barriv|\bdeliver|\bnext (?:bill|charge|payment)", text): return {"id": "", "status": "empty", "goal": "Receipt", "changes": [], "said": kept["said"], "receipt": kept["id"]}
+        elif len(text) < 3000 and not self.trial and not re.search(r"(?im)^(?:subject|dear|hi|hello)\b", text) and receipts.looks(text) and not receipts.total_of(text): return {"id": "", "status": "unsure", "goal": "Receipt", "changes": [], "said": "This is a receipt, but I couldn’t read the total. Try the photo again closer up, or tell me, like “spent 24.50 at the supermarket”."}
         subject, body = name.rsplit(".", 1)[0], text
         if low.endswith(".eml") or re.match(r"(?s)(?:[\w-]+: .*\n)+.*?^subject:", text[:3000], re.I | re.M):
             m = email.message_from_string(text, policy=email.policy.default)
@@ -786,7 +787,7 @@ class Marley:
         return {"apps": [{"name": a.name, "title": a.title, "kinds": a.kinds, "local": a.local} for a in self.apps.values()],
                 "you": {"name": self.journal.get("name", ""), "welcomed": bool(self.journal.get("welcomed")), "tour": {"from": trip.get("from", 0), "over": trip.get("over", True), "samples": not trip.get("over", True) and any(p.get("sample") and p["status"] != "dismissed" for p in self.proposals())},
                         "us": self.us, "letter": welcome.service(now, self.us) if self.practice else welcome.sample(now, self.us), "try": welcome.TRY if self.brain.on else welcome.SIMPLE, "tries": welcome.tries(self.brain.on), "question": welcome.DOG if self.practice else welcome.QUESTION, "food": welcome.FOOD},
-                "practice": bool(self.practice), "trial": family.state(self) if self.trial else None, "sees": bool(self.model and self.model.sees), "model": self.model.name if self.model else None,
+                "practice": bool(self.practice), "trial": family.state(self) if self.trial else None, "sees": bool(self.model and self.model.sees), "hears": self.brain.hears, "model": self.model.name if self.model else None,
                 "papers": papers.listed(self), "ai": {"there": bool(self.brain.engine), "name": getattr(self.brain.engine, "name", ""), "options": [{"name": n, "about": a, "url": self.setup.get(p, "")} for p, n, a in ai.CHOICES], "memory": self.setup.get("pinecone", ""), "on": self.brain.on, "chosen": self.journal.get("ai") is not None, "left": self.brain.left(), "trouble": (self.journal.get("ai_trouble") or {}).get("text", "")},
                 "pinecone": {"connected": bool(self.mind.cloud), "online": self.mind.online, "copied": self.journal.get("copied", 0), "trouble": self.mind.trouble},
                 "head": self.journal.head(), "links": links, "proposals": [p for p in self.proposals()[:12]],

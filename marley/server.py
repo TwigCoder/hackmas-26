@@ -360,6 +360,11 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/tour":
         m.seen_world = (0, None)
         return 200, welcome.tour(m, str(b.get("what", "")))
+    if path == "/api/hear":
+        sound = str(b.get("sound", ""))
+        if not re.fullmatch(r"UklGR[A-Za-z0-9+/]+={0,2}", sound): raise Refused("I couldn’t use that recording. Try typing it.")
+        try: return 200, {"said": m.brain.hear(sound)}
+        except ai.Away: raise Refused("I couldn’t listen just now. Try again in a minute, or type it.")
     if path == "/api/ask":
         return 200, solve.answer(m, str(b["question"])[:900], [])
     if path == "/api/solve":
@@ -552,7 +557,7 @@ def handler(room):
         def api(self, method: str, path: str):
             try:
                 size = int(self.headers.get("Content-Length") or 0)
-                if size > (9_000_000 if path == "/api/give" else 2_000_000 if path == "/api/solve" else 200_000):
+                if size > (9_000_000 if path == "/api/give" else 2_000_000 if path in ("/api/solve", "/api/hear") else 200_000):
                     self.close_connection = True
                     return self.json(413, {"error": "That's too long."})
                 raw = self.rfile.read(size) if size else b"{}"

@@ -41,6 +41,7 @@ Anyone can start without signing up. An email and password then keep what they'v
 | "Priya is vegetarian and loves ramen" | Remembers it, and uses it whenever Priya comes up | Nothing; Pinecone finds it by meaning |
 | A message like "hey, let's eat out this week" | Finds an evening you're free, a real place nearby you'd both eat at that's open then, and what you usually spend. Holds the time and writes the reply for you to send | Gemini, your town |
 | A receipt, as a photo, PDF or email | Keeps what you bought. Matches it to the same payment on your bank statement, so it's only counted once | Nothing; Gemini reads the shop's abbreviations |
+| Talk to it | Uses your browser's own speech service. Where there isn't one, or it fails, Gemini writes down what you said, and it goes in as if you'd typed it | Gemini, only as the backup |
 | "Email me 2 days before rent is due" | An alert on that one thing. Also in its edit screen | AgentMail |
 | "How tall is Mount Fuji?" | Looks it up on Wikipedia, and says it isn't from your papers | Gemini |
 | "Block 2 hours a day for the 3 days before my midterm" | Finds the free time and puts it in | Gemini |
@@ -108,6 +109,7 @@ The first thing Marley does is set up its AI. It runs on Gemini, Claude or OpenA
 - Which day "next Thursday" is comes from Marley's own calendar, not the model's arithmetic. A date with no year is the next one that fits.
 - A time in another time zone is turned into yours, and the note says so.
 - A deadline that has already gone is shown as passed, with **Add anyway** beside it. Something that has moved changes the plan you had.
+- **Real receipts.** 14 paper receipts from two public sets, creased and sideways, plus four of them redone as bad hand-held shots. The exact total comes out of 16 of the 18. For the other two it finds no total and doesn't guess. Cash less change, or the card line, is used to check a misread figure. `tests/test_receipt_photos.py`
 - **Attack test.** `python3 scripts/attacks.py` throws 26 hostile emails at Marley the way they'd really arrive: orders hidden in letters and HTML, a friend's name calling off dinner, a fake bank file saying the rent is paid, planted "facts", requests for your notes, forty emails at once. An attack wins if it changes, adds, removes, teaches or sends anything without you.
 
   | AI | Attacks that did anything |
