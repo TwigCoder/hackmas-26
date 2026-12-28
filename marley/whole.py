@@ -9,6 +9,7 @@ import ast
 import datetime as dt
 import operator
 import re
+import time
 
 from . import ahead, know, money, say, ties
 from .ai import SAFE, Away, L, O, T, _clean, grounded, numbers, week
@@ -77,7 +78,7 @@ def answer(m, q: str) -> dict | None:
             "- lines: the numbers of the lines you used.",
             f"Question: {q[:400]}\n<<<\n" + "\n".join(f"[{n}] {r['text'][:400]}" for n, r in enumerate(rows, 1)) + "\n>>>",
             O({"known": {"type": "boolean"}, "answer": T(), "sum": T(), "lines": L({"type": "integer"}, 12)}))
-    except Away: return None
+    except Away: m.late = time.time(); return None
     used = [rows[int(n) - 1] for n in got.get("lines") or [] if isinstance(n, (int, float)) and 0 < n <= len(rows)]; said = _clean(got.get("answer"), 700)
     if got.get("known") is not True or not used or not said: return None
     text = " ".join(r["text"] for r in used)

@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import time
 
 from . import ai, money as spending, outside, papers, say, whole
 from .ai import Away
 from .world import Refused
 
+MORE = re.compile(r"(?i)(?:and|what about|how about|what if|with|or|but|so)\b")
 # Something went wrong, and somebody may owe you for it.
 CLAIM = re.compile(r"(?i)\bwho pays\b|\bcovered\b|\bwarrant(?:y|ies)\b|\binsur(?:ance|ed)\b|\bclaim\b|\bowed?\b.*\bback\b|\b(?:get|claim) (?:my |the |any )?money back\b|\brefund\b|\breimburse|\b(?:broke|broken|cracked|stolen?|robbed|theft|stopped working|damaged|leak(?:ed|ing)?|cancell?ed on me|flight (?:was |got )?(?:cancell?ed|delayed))\b")
 USUAL = [  # what tends to hold the answer, for when there's no AI to ask
@@ -145,12 +147,18 @@ def likely(m, q: str, n: int = 4) -> list[str]:
 
 def answer(m, q: str, new: list[str]) -> dict:
     if near := outside.nearby(m, q): return near
+    last, m.asked = getattr(m, "asked", None), (time.time(), q)
+    if not new and last and time.time() - last[0] < 900 and MORE.match(q) and len(q.split()) < 12:  # "and with Alex paying half?" is about what you just asked
+        m.asked = (time.time(), f"{last[1]} {q}"[-400:])
+        if got := whole.answer(m, m.asked[1]): return {**got, "question": q}
+        if m.brain.on and time.time() - getattr(m, "late", 0) < 5: return {"question": q, "told": "My AI is busy right now, so I couldn’t work that out. Try again in a minute.", "answers": [], "related": [], "how": "words", "papers": 0}
     got = look(m, q, list(dict.fromkeys([*new, *likely(m, q)]))[:8]) if new or CLAIM.search(q) else None
     if got: return {"question": q, "answers": [], "related": [], "how": "ai", "papers": len(papers.listed(m)), "solved": got}
     if not new and whole.CROSS.search(q) and not papers.exact(m, q) and not spending.answer(m, q) and (got := whole.answer(m, q)): return got  # needs more than one of their things at once
     out = papers.ask(m, q)
     if not out.get("told") and not out["answers"] and "agenda" not in out:
         if not new and (got := whole.answer(m, q) or outside.answer(m, q)): return got
+        if m.brain.on and time.time() - getattr(m, "late", 0) < 5: return {"question": q, "told": "My AI is busy right now, so I couldn’t work that out. Try again in a minute.", "answers": [], "related": [], "how": "words", "papers": 0}
         if want := needs(m, q): out["need"] = want
     if new: out["looked"] = len(new)
     return out

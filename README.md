@@ -54,6 +54,9 @@ Anyone can start without signing up. An email and password then keep what they'v
 | "Plan a picnic next week after Tuesday, the first day it won't rain" | Reads the forecast, skips wet days and days you're busy, and says why it chose that one | Gemini |
 | Move or delete a planned event | Its to-dos move with it, or its to-dos and shopping go with it. One Undo brings all of it back (`ties.py`) | Nothing |
 | Add a grocery receipt or a bank statement | The receipt goes to Money and ticks off the shopping list. A payment ticks off the bill it paid | Nothing |
+| "Rent goes up to 900 starting February" | A note goes on February 1. That day, the rent bill changes and you're told | Nothing |
+| "Grandma got a cold, she's not coming anymore" | Offers to take off the visit, what you planned for it, its to-dos and its shopping | Nothing |
+| "Move it to Sunday", after a plan | The event moves, and its to-dos move with it | Nothing |
 | "Sam: can't make it, can we do Saturday?" | Paste it or let it arrive by email. The plan you had with Sam moves, with its to-dos, and says if you're free. If Sam cancels, it all comes off. From someone new, it waits for you | Nothing |
 | "What's my share of the rent?" | Answers from everything you keep at once. Sums are done in code from your real figures (`whole.py`) | Gemini |
 | A syllabus | Every quiz, weekly homework, lectures on both days and the final. Then "make a study plan for quiz 1" uses the course's own topics and stops at the quiz | Gemini |

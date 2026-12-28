@@ -38,6 +38,7 @@ PLAIN = re.compile(r"(?:to-?do:|spent |i spent |buy |add [\w ]+ to (?:the |my )?
 LONG = re.compile(r"(?s).{75,}|\n|\balso\b|\boh and\b|[.;!]\s+\w", re.I)
 
 
+JUNK = re.compile(r"(?i)^(?:add|actually|no|make|change|so|ok(?:ay)?|and|but|also|im|i'm|if|because|then)\b|\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|instead|anymore|moved|thing|so|gotta|wanna|cuz|idk)\b|(?:\S+\s+){11}")
 REMIND = re.compile(r"(?i)\b(?:remind|message|email|text) me\b|\breminder\b")  # "remind me to plan my week" isn't asking for the plan
 PLANS = re.compile(r"(?i)\b(?:plan(?!s\b| b\b)|organi[sz]e|arrange|prepare (?:me )?for|prep for|(?:get|getting) (?:me )?ready for|help (?:me )?(?:with|plan|study|prepare|pack|get)|study (?:plan|for)|throw(?:ing)? (?:a|an))\b")
 
@@ -203,13 +204,27 @@ class Marley:
         if self.stopped: raise Refused("Marley is paused. Press Resume first.")
         if not self.brain.on: raise Refused("I need the AI on to change it in words. You can still edit each thing yourself.")
         self.heard = []; world = Rehearsal(self.apps, said)
-        try: got = self.brain.adjust(world, plan["goal"], said, rows)
+        try: got = {"reply": moved} if (moved := self._moved(world, said, rows)) else self.brain.adjust(world, plan["goal"], said, rows)
         except ai.Away: raise Refused("I couldn’t change it just now. Try again in a minute.")
         learned = [x for w, f in [*know.catch(said), *self.heard] if (x := know.add(self, w, f))]
         if not world.changes: return {"said": got["reply"] or "I couldn’t see what to change.", "learned": learned, "changed": 0}
         p = self.settle(world, said, got["reply"], {"plain": True, "guess": True, "ai": True}); d = self.commit(p["id"], None, p["seal"])
         self.journal.set("plan", {**plan, "runs": [*plan["runs"], p["id"]], "at": time.time()}); self.journal.set("joined", dict([*(self.journal.get("joined") or {}).items(), (p["id"], plan["runs"][0])][-200:]))  # what's added later belongs to it too
         return {"said": got["reply"] or "Changed.", "learned": learned, "changed": len(p["changes"]), "links": [r["link"] for r in d["results"] if r["status"] == "done"]}
+
+    def _moved(self, world, said: str, rows: list[dict]) -> str:
+        """"Move it to Sunday", when the plan is one event. That needs no AI."""
+        events = [r for r in rows if r["kind"] == "event"]
+        x = re.match(r"(?i)(?:actually[, ]+|ok(?:ay)?[, ]+|can (?:you|we) |please )*(?:move|push|switch|shift|change|make|do) (?:it|this|that)(?: back)? (?:to |on |till |until |at )?(.{3,40}?)(?: instead)?(?: please)?[.!?]*$", said)
+        if not x or len(events) != 1: return ""
+        row, now = events[0]["row"], self.clock(); a, b = (dt.datetime.fromisoformat(row[k]) for k in ("start", "end"))
+        if re.match(r"(?i)(?:mon|tues|wednes|thurs|fri|satur|sun)day\b", x[1]): now = max(now, a - dt.timedelta(days=3))  # the Sunday next to it, not the next one from today
+        left, day, clock = plain.when(x[1], now, self.us)
+        if left.strip(" ,.") or not (day or clock): return ""
+        to = dt.datetime.fromisoformat(f"{day or row['start'][:10]} {clock or row['start'][11:]}")
+        if to < self.clock() and not row.get("allday"): return ""
+        world.change("update", events[0]["ref"], {"start": f"{to:%Y-%m-%d %H:%M}", "end": f"{to + (b - a):%Y-%m-%d %H:%M}"}, "You asked me to move it")
+        return f"{row['title']} is now {say.day(to.date(), self.us)}{'' if row.get('allday') and not clock else ' at ' + say.clock(f'{to:%H:%M}')}."
 
     def start_over(self) -> None:
         """Takes a plan back, so a new one can go in its place. Changing your mind isn't a lesson."""
@@ -242,7 +257,7 @@ class Marley:
                 return self.settle(world, goal, did, {"plain": True, "guess": True, "ai": True}, origin, hold)
             if origin == "you" and not recipe and re.match(r"(?i)(?:text|message|call|ring|wish) (?!me\b)\w+\b.{3,80}\b(?:today|tonight|tomorrow|on \w+day)[.!]?$", typed.strip()): typed = goal = f"remind me to {typed[:1].lower()}{typed[1:]}"
             if origin == "you" and not recipe and len(typed) < 120 and re.match(r"(?i)(?:i |we )?(?:just )?(?:bought|spent|paid)\b.*[£$€]\s?\d", typed) and not re.search(r"(?i)\b(?:remind|and (?:add|also|need|remind)|every|bill|rent|owe|back)\b", typed) and (did := plain.spent(plain.tidy(typed), world, self.clock(), self.us)): return self.settle(world, goal, did, {"plain": True}, origin, hold)
-            if origin == "you" and not recipe and len(typed) < 200 and (did := plain.halves(plain.tidy(typed), world, self.clock(), self.us)): return self.settle(world, goal, did, {"plain": True}, origin, hold)
+            if origin == "you" and not recipe and len(typed) < 200 and (did := plain.halves(plain.tidy(typed), world, self.clock(), self.us) or plain.later(plain.tidy(typed), world, self.clock(), self.us) or ties.called_off(self, typed, world) or (re.match(r"(?i)(?:skip|no|miss)\s+\w", typed) and not typed.rstrip().endswith("?") and plain.shapes(plain.tidy(typed), world, self.clock(), self.us, "desk"))): return self.settle(world, goal, did, {"plain": True}, origin, hold)
             if origin == "you" and not recipe and not straight and len(typed) < 400: typed = meet.named(self, typed)
             if origin == "you" and not recipe and not self.made_up and (told := alert.wants(self, typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": told}
             if origin == "you" and not recipe and (x := meet.asked(self, typed, straight) or (len(typed) < 1500 and re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*(?::|said|says|texted|wants|asked)", typed) and meet.consider(self, typed))): return x if x.get("status") == "form" else {"id": "", "status": "meet", "goal": typed, "changes": [], "said": x["name"], "meet": x["id"]}
@@ -297,6 +312,8 @@ class Marley:
 
     def settle(self, world, goal: str, said: str, extra: dict, origin: str = "you", hold: bool = False) -> dict:
         """Checks what's been worked out, and puts it in front of you."""
+        if origin == "you" and extra.get("plain") and not extra.get("ai") and self.brain.on and time.time() - getattr(self, "late", 0) < 30 and any(c["op"] == "create" and JUNK.search(str(c["fields"].get("title") or c["fields"].get("name") or "")) for c in world.changes):
+            return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "My AI is busy right now, so I couldn’t work that out. Try again in a minute."}  # better than a guess with half your sentence in it
         if (also := ties.follow(self, world)) and said: said = f"{said} {also[:1].upper()}{also[1:]}"
         guard.check(world.changes, self.mind, self.rules(), typed=bool(extra.get("plain")) and origin == "you")
         if not extra.get("plain"): world.changes[:] = lessons.flag(self, world.changes, alone=origin != "you")
@@ -715,6 +732,7 @@ class Marley:
         now, out = now or self.clock(), []
         if self.stopped:
             return out
+        if not self.made_up: ties.new_prices(self)
         with self.lock:
             rows = self.routines()
             for r in rows:

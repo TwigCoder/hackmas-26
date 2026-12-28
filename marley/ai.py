@@ -458,6 +458,7 @@ class Brain:
             "- For 'do', list every separate thing as its own step. add: something new. change: use the id of the one they mean and give only what is different. finish: done, bought or paid. skip: leave out one time of something that repeats, with that day's date. remove: only when they clearly want it gone, all of it.\n"
             "- 'Tuesdays' means every week. Something on two days of the week is two steps, one for each day, both repeating. A stretch of days, like a holiday, is one event with end_date.\n"
             "- kinds: event has a set time or place to be. task is something to remember to do. bill is money owed to someone. item is something to buy. person is a birthday, with the date as YYYY-MM-DD if they gave the year or 0000-MM-DD if not, and the title only who it is, like Grandma.\n"
+            "- Never add advice, tips or ideas as notes or items, and never reword what's already on their lists. 'I'm broke this week' is a fact about them, not a change.\n"
             "- You can't phone, book, pay, order or send anything. When they ask for that, add a task for them to do it, with the details.\n"
             "- When they want time set aside or blocked without saying what time, that is an event for each day with minutes and time left empty. A free time gets found for them.\n"
             "- 'The stuff for tacos' or 'ingredients for soup' means you work it out: each ingredient is its own item, with an amount. Never one item called ingredients.\n"
@@ -659,7 +660,9 @@ class Brain:
         if amount and f"{amount:.2f}".rstrip("0").rstrip(".") not in numbers(said): amount = 0  # never a price they didn't say
         if step == "change" and row and title and title.lower() != (row.get("title") or row.get("name") or "").lower() and not re.search(r"(?i)\b(?:it|that|this|them|one|rename|call)\b", said):
             words = lambda s: {w[:5] for w in re.findall(r"[a-z]{3,}", s.lower())} - {"the", "and", "for", "with"}
-            if not words(row.get("title") or row.get("name") or "") & words(said): step, row = "add", None  # "quiz 1 got pushed" isn't about the final
+            if not words(row.get("title") or row.get("name") or "") & words(said):
+                if row["kind"] in ("item", "note"): return 0  # "I'm broke this week" doesn't rewrite the shopping list
+                step, row = "add", None  # "quiz 1 got pushed" isn't about the final
         if step in ("finish", "remove", "change", "skip"):
             if not row: return 0
             k = row["kind"]

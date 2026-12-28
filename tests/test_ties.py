@@ -199,3 +199,54 @@ def test_cooking_for_who_is_coming(m):
 def test_the_same_to_do_twice(m):
     from marley.world import Rehearsal
     m.do("create", "desk:task", {"title": "Pick up my prescription", "due": "2026-12-28"}); w = Rehearsal(m.apps); w.change("create", "desk:task", {"title": "Pick up prescription", "due": "2027-01-02"}, "x"); ties.same_task(m, w); assert not w.changes
+
+def test_a_price_that_starts_later(m):
+    m.do("create", "desk:bill", {"title": "Rent", "amount": 850, "currency": "$", "due": "2027-01-01", "every": "month"}); p = m.propose("my landlord emailed: rent goes up to 900 starting february"); m.commit(p["id"], None, p["seal"]); assert "February 1" in p["said"]
+    ties.new_prices(m); assert m.apps["desk"].list("bill")[0]["amount"] == 850; m.do("update", m.apps["desk"].list("bill")[0]["ref"], {"paid": True}); ties.new_prices(m); b = m.apps["desk"].list("bill")[0]; assert b["due"] == "2027-02-01" and b["amount"] == 900 and not m.apps["desk"].list("note")
+def test_grandma_isnt_coming(m):
+    m.do("create", "desk:event", {"title": "Grandma's visit", "start": "2027-01-01 00:00", "end": "2027-01-03 23:59", "allday": True}); on(m, scheme={**PARTY, "events": [{"title": "Jazz afternoon", "date": "2027-01-02", "time": "14:00", "minutes": 120, "notes": ""}], "items": [{"title": "Scones, 6", "for": ""}]}); m.propose("just plan something fun for grandma saturday")
+    p = m.propose("grandma got a cold, she's not coming anymore"); assert {c["before"]["title"] for c in p["changes"]} == {"Grandma's visit", "Jazz afternoon", "Scones, 6"} and p["status"] == "waiting"
+def test_the_right_gym_is_skipped(m):
+    for d in ("2026-12-28", "2026-12-30", "2027-01-01"): m.do("create", "desk:event", {"title": "Gym", "start": f"{d} 07:00", "end": f"{d} 08:00", "every": "week"})
+    on(m); p = m.propose("no gym on friday this week"); c = p["changes"][0]; assert c["op"] == "update" and c["fields"]["skip"] == ["2027-01-01"] and c["before"]["start"][:10] == "2027-01-01"
+def test_a_cake_is_a_to_do(m): p = m.propose("order a cake for priya's birthday jan 20"); assert p["changes"][0]["kind"] != "person"
+def test_being_broke_rewrites_nothing(m): m.do("create", "desk:item", {"title": "Butter, 1 pound"}); on(m, request={"intent": "do", "reply": "", "question": "", "steps": [{"step": "change", "id": "i1", "kind": "item", "title": "Look for store brand butter"}]}); m.propose("im broke this week keep it cheap"); assert m.apps["desk"].list("item")[0]["title"] == "Butter, 1 pound"
+
+def _busy(m):
+    from marley import ai
+    b = on(m)
+    def ask(*a): raise ai.Away("busy")
+    b.ask = ask; return m
+def test_gym_three_days_without_ai(m): p = m.propose("gym mon wed fri at 7am"); assert [c["fields"]["title"] for c in p["changes"]] == ["Gym"] * 3
+def test_make_gym_8am(m):
+    for d in ("2026-12-28", "2026-12-30"): m.do("create", "desk:event", {"title": "Gym", "start": f"{d} 07:00", "end": f"{d} 08:00", "every": "week"})
+    p = m.propose("actually make gym 8am"); assert [c["fields"]["start"][11:] for c in p["changes"]] == ["08:00", "08:00"]
+def test_a_busy_ai_doesnt_leave_junk(m): p = _busy(m).propose("actually the plumber thing moved so friday instead at 3pm"); assert not p["changes"] and "busy" in p["said"]
+def test_a_busy_ai_still_does_the_simple_things(m): assert _busy(m).propose("dentist friday at 3pm")["changes"][0]["fields"]["title"] == "Dentist"
+
+def test_move_it_to_sunday_needs_no_ai(m):
+    p = m.propose("jazz tea saturday at 3pm"); d = m.commit(p["id"], None, p["seal"]) if p["status"] == "waiting" else p
+    e = m.apps["desk"].list("event")[-1]; day = dt.date.fromisoformat(e["start"][:10])
+    m.journal.set("plan", {"id": p["id"], "runs": [p["id"]], "goal": "jazz", "said": "", "at": __import__("time").time()})
+    r = _busy(m).revise("move it to sunday"); x = m.apps["desk"].read(e["ref"])
+    assert x["start"][:10] == (day + dt.timedelta(1)).isoformat() and x["start"][11:] == e["start"][11:] and r["changed"] == 1
+    m.revise("make it 5pm"); assert m.apps["desk"].read(e["ref"])["start"][11:] == "17:00"
+def test_a_follow_up_question_keeps_the_first(m):
+    from marley import solve, whole
+    on(m); seen = []; was = whole.answer
+    whole.answer = lambda m, q: seen.append(q) or {"question": q, "told": "x", "answers": []}
+    try: solve.answer(m, "whats my rent in february", []); r = solve.answer(m, "and with alex paying half?", [])
+    finally: whole.answer = was
+    assert seen[-1] == "whats my rent in february and with alex paying half?" and r["question"] == "and with alex paying half?"
+
+def test_rent_said_the_way_people_say_it(m):
+    _busy(m)
+    def say_(q): p = m.propose(q); p["status"] == "waiting" and m.commit(p["id"], None, p["seal"]); return p
+    say_("my rent is 850 due on the 1st"); b = m.apps["desk"].list("bill"); assert [(x["title"], x["amount"], x["due"], x["every"]) for x in b] == [("Rent", 850, "2027-01-01", "month")]
+    assert "already" in say_("rent is 850 due on the 1st every month")["said"] and len(m.apps["desk"].list("bill")) == 1
+    assert "$900.00 from" in say_("rent goes up to 900 starting february")["said"].replace("£", "$").replace("Rent will be 900", "Rent will be $900")
+    assert "900.00 now" in say_("my rent is 900 due on the 1st")["said"] and len(m.apps["desk"].list("bill")) == 1
+def test_a_follow_up_says_when_the_ai_is_busy(m):
+    from marley import solve
+    _busy(m); m.do("create", "desk:bill", {"title": "Rent", "amount": 850, "due": "2027-01-01", "every": "month"}); assert "busy" in solve.answer(m, "what should i do first today", [])["told"]; solve.answer(m, "whats my rent in february", []); assert "busy" in solve.answer(m, "and with alex paying half?", [])["told"]
+    m.do("create", "desk:event", {"title": "Flight", "start": "2027-01-08 18:00", "end": "2027-01-08 21:00"}); assert "busy" in solve.answer(m, "what about january?", [])["told"]

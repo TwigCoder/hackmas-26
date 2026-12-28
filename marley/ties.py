@@ -241,3 +241,28 @@ def same_task(m, world: Rehearsal) -> None:
         if any(n in x["needs"] for x in world.changes): continue
         world.changes.remove(c)
         for x in world.changes: x["n"] -= x["n"] > n; x["needs"] = [k - (k > n) for k in x["needs"]]
+
+
+def new_prices(m) -> None:
+    """A price that was noted ahead of time takes over once the bill is due on or after that day."""
+    notes = [(n, x) for n in m.apps["desk"].list("note") if (x := re.fullmatch(r"(.+) is ([£$€])([\d,]+\.\d\d) from ([A-Z][a-z]+ \d{1,2}, \d{4})", n["title"]))]
+    for n, x in notes:
+        day = dt.datetime.strptime(x[4], "%B %d, %Y").date()
+        for b in m.apps["desk"].list("bill"):
+            if b["title"] == x[1] and not b["paid"] and b["due"] and _d(b["due"]) >= day: _batch(m, [("update", b["ref"], {"amount": float(x[3].replace(",", ""))}, "The new price starts"), ("remove", n["ref"], {}, "It’s on the bill now")], f"{b['title']} has a new price"); break
+
+
+GONE = re.compile(r"(?i)\b(?:not coming|n['’]?t coming|not visiting|can['’]?t (?:come|make it)|cancel+ed on (?:me|us)|bailed|had to cancel|isn['’]?t coming|won['’]?t be coming|called it off|flaked)\b")
+
+
+def called_off(m, typed: str, world: Rehearsal) -> str | None:
+    """You saying somebody isn't coming: what was planned for them comes off, once you agree."""
+    if len(typed) > 200 or not GONE.search(typed): return None
+    names = [w for w in re.findall(r"[A-Za-z]{3,}", typed)][:6]; today = str(m.clock().date()); desk = m.apps["desk"]; goals = {l["ref"]: l.get("goal") or "" for l in m.journal.links().values() if l["op"] == "create" and l["kind"] == "event" and l["run"] != "you"}
+    known = {r["who"].split()[0].lower() for r in know.rows(m)} | {p["name"].split()[0].lower() for p in desk.list("person")} | {w.lower() for e in desk.list("event") for w in re.findall(r"\b[A-Z][a-z]{2,}\b", re.sub(r"^\w+", "", e["title"]))} | {"grandma", "grandpa", "mom", "mum", "dad"}
+    who = next((n for n in names if n.lower() in known), "")
+    if not who: return None
+    rows = [e for e in desk.list("event") if not e.get("every") and e["end"][:10] >= today and re.search(rf"(?i)\b{re.escape(who)}\b", f"{e['title']} {goals.get(e['ref'], '')}")]
+    if not rows: return None
+    for e in rows[:6]: world.change("remove", e["ref"], {}, f"{who.capitalize()} isn’t coming")
+    t = [e["title"] for e in rows[:6]]; return f"Sorry to hear it. I’d take off {', '.join(t[:-1]) + ' and ' + t[-1] if len(t) > 1 else t[0]}."

@@ -130,6 +130,24 @@ def pick(world: Rehearsal, kinds: list[str], said: str, calendar: str = "desk", 
     return min(hits, key=lambda x: x.get("start") or x.get("due") or "9") if hits else None
 
 
+RISES = re.compile(r"(?i)^(?:(?:my |the |our )?\w+(?: company)?\s+(?:just )?(?:e?mailed|says?|said|told|wrote|texted)\s*(?:me)?\s*(?:that)?[:,]?\s*)?(?:my |the |our )?(?P<what>[a-z][\w ]{1,30}?)\s+(?:is going|goes|will go|went|is|will be|changes?|increases?)\s*(?:up|down)?\s*(?:to)?\s*(?P<sym>[£$€])?\s?(?P<n>\d[\d,]*(?:\.\d\d?)?)\s*(?:a month|/month|per month)?\s+(?:starting|from|in|beginning|as of|effective)\s+(?P<when>.+)$")
+
+
+def later(g: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
+    """"Rent goes up to 900 starting February": kept as a note, and the bill changes itself when that day comes."""
+    m = RISES.match(g); bill = m and pick(world, ["bill"], m["what"], live=lambda b: not b["paid"])
+    if not bill: return None
+    x = re.fullmatch(r"(january|february|march|april|may|june|july|august|september|october|november|december)(?: (\d{4}))?", m["when"].strip().lower())
+    if x: n = "january february march april may june july august september october november december".split().index(x[1]) + 1; day = dt.date(int(x[2]) if x[2] else now.year + (n < now.month), n, 1)
+    else:
+        d = when(f"on {m['when']}", now, us)[1]
+        if not d: return None
+        day = dt.date.fromisoformat(d)
+    s, v = m["sym"] or bill["currency"], float(m["n"].replace(",", "")); price = f"{s}{v:,.2f}"
+    if day <= now.date(): world.change("update", bill["ref"], {"amount": v}, "You gave me the new amount"); return f"{bill['title']} is now {price}."
+    world.change("create", "desk:note", {"title": f"{bill['title']} is {price} from {day:%B} {day.day}, {day.year}", "text": "I’ll change the bill when that day comes."}, "You told me about it"); return f"{bill['title']} will be {price} from {say.day(day, us)}. I’ll change the bill then."
+
+
 SPLIT = re.compile(r"(?i)^(?:(?P<a>\w+) and (?:i|me)|(?:i|we)(?:'m| am|'re| are)?|me and (?P<b>\w+)|i and (?P<c>\w+))\s+(?:are |'re |am )?(?:split(?:ting)?|shar(?:e|ing)|going halves on)\s+(?:the |our )?(?P<what>[\w' ]{3,40}?)(?:\s+with (?P<d>\w+))?(?:\s*[,;.]|\s+and|\s+but)+\s*(?P<who>i|he|she|they|\w+)\s+(?:already |just )?(?:paid|spent|put in|covered)\s+(?P<sym>[£$€])?\s?(?P<n>\d[\d,]*(?:\.\d\d?)?)\s*[.!]*$")
 
 
@@ -194,7 +212,7 @@ def tick(world: Rehearsal, row: dict, now: dt.datetime, us: bool) -> str:
 def shapes(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -> str | None:
     """Shapes that say more than one day at once, or leave one out."""
     names, today = "|".join(DAYS), now.date()
-    if (m := re.search(rf"\b(on|every)?\s*((?:{names})s?(?:\s*(?:,\s*and|,|and|&)\s*(?:{names})s?)+)\b", g, re.I)) and (m.group(1) or "").lower() + ("s" if re.search(r"days\b", m.group(2), re.I) else "") not in ("", "on"):
+    if (m := re.search(rf"\b(on|every)?\s*((?:{names})s?(?:\s*(?:,\s*and|,|and|&|/|\s)\s*(?:{names})s?)+)\b", g, re.I)) and (m.group(1) or "").lower() + ("s" if re.search(r"days\b", m.group(2), re.I) else "") not in ("", "on") or m and len(re.findall(names, m.group(2), re.I)) >= 3:
         said = [understand(f"{g[:m.start()]} every {d.rstrip('sS')} {g[m.end():]}", world, now, us) for d in re.findall(names, m.group(2), re.I)]
         if all(said): return " ".join(said)
     if (m := re.match(r"(?:delete|remove|cancel|get rid of|take off|clear)\s+(?:everything|anything|all(?: the)?(?: stuff| things)?)\s+(?:about|to do with|for|related to|with)\s+(?:the |my |our )?(.+)$", g, re.I)) and calendar == "desk":
@@ -209,7 +227,7 @@ def shapes(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) 
     if (m := re.match(r"(?:skip|miss|no|cancel)\s+(.+)$", g, re.I)) and calendar == "desk":
         what, day, _ = when(re.sub(r"\b(?:this|next) week\b", " ", m.group(1), flags=re.I), now, us)
         a = dt.date.fromisoformat(day) if day else today + dt.timedelta(days=7 - today.weekday()) if re.search("next week", g, re.I) else today
-        row = pick(world, ["event"], re.sub(r"\s+(?:on|this|for)$", "", what), calendar, lambda x: bool(x.get("every"))) if day or not g.lower().startswith("cancel") else None
+        row = pick(world, ["event"], re.sub(r"\s+(?:on|this|for)$", "", what), calendar, lambda x: bool(x.get("every")) and (not day or bool(say.days_of(x, a, a)))) if day or not g.lower().startswith("cancel") else None
         days = say.days_of(row, a, a if day else a + dt.timedelta(days=62)) if row else []
         if days:
             world.change("update", row["ref"], {"skip": [*(row.get("skip") or []), days[0].isoformat()]}, "You asked me to skip one")
@@ -267,6 +285,13 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
         return "I'll clear the shopping list." if world.changes else "Your shopping list is already empty."
     if re.match(r"(?:delete|erase|clear|remove) (?:everything|all(?: my data)?|my (?:data|account))$", g, re.I):
         raise Refused("To delete everything, open Settings and choose “Delete everything”. It can't be undone.")
+    if x := re.match(r"(?:actually[, ]+|ok(?:ay)?[, ]+|no[, ]+)*(?:make|do|have)\s+(?:the |my |our )?(.+?)\s+(?:at\s+|for\s+)?(\d{1,2}(?::[0-5]\d)?\s*(?:am|pm)|noon)(?:\s+instead)?$", g, re.I):  # "actually make gym 8am"
+        name, clock = x[1].lower().strip(), when(f"x at {x[2]}", now, us)[2]
+        rows = [e for e in world.list(calendar, "event") if e["title"].lower() == name and not e.get("allday") and (e.get("every") or e["end"][:10] >= now.date().isoformat())]
+        if rows and clock:
+            for e in rows:
+                start = f"{e['start'][:10]} {clock}"; world.change("update", e["ref"], {"start": start, "end": f"{dt.datetime.fromisoformat(start) + (dt.datetime.fromisoformat(e['end']) - dt.datetime.fromisoformat(e['start'])):%Y-%m-%d %H:%M}"}, "You asked me to move it")
+            return f"{rows[0]['title']} is at {say.clock(clock)} now."
     m = re.match(r"(?:move|reschedule|push(?: back)?|change|shift|postpone|switch)\s+(.+?)\s+(?:to|till|until|for)\s+(.+)$", g, re.I)
     if not m and (x := re.match(r"(?:my |the |our )?(.+?)\s+(?:got|was|has been|is|has)\s+(?:pushed|moved|changed|rescheduled|postponed)(?: back)?\s+to\s+(.+)$", g, re.I)) and pick(world, ["event", "task", "bill"], x[1], calendar, live): m = x
     if m:
@@ -404,8 +429,9 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
     now, g = now or dt.datetime.now(), tidy(goal)
     calendar = "calendar" if "calendar" in world.apps else "desk"
     # "rent 1450 due on the 1st": a bill needs no currency sign to be a bill
-    g = re.sub(r"^(?:pay (?:the |my |our )?)?(rent|mortgage|[a-z' ]{2,30}?\b(?:bill|rent|insurance|fees?|membership|subscription))\s+(?:is\s+)?(\d[\d,]*(?:\.\d\d)?)\b(?!\s*(?:am|pm|:|st|nd|rd|th|days|weeks|/))(?=.*\b(?:due|by|on|month|week|year)\b)",
+    g = re.sub(r"^(?:pay )?(?:the |my |our )?(rent|mortgage|[a-z' ]{2,30}?\b(?:bill|rent|insurance|fees?|membership|subscription))\s+(?:is\s+)?(\d[\d,]*(?:\.\d\d)?)\b(?!\s*(?:am|pm|:|st|nd|rd|th|days|weeks|/))(?=.*\b(?:due|by|on|month|week|year)\b)",
                lambda m: f"{m[1] if re.search('bill$', m[1], re.I) else m[1]} {next((b['currency'] for b in world.list('desk', 'bill') if b['currency']), '$' if us else '£')}{m[2]}", g, flags=re.I) if len(g) < 120 else g
+    if re.match(r"(?i)(?:rent|mortgage)\b.*[£$€]\d.*\bon the \d", g) and len(g) < 120 and not re.search(PER, g, re.I): g += " every month"
     if len(g) < 200 and "\n" not in g and (done := halves(g, world, now, us) or spent(g, world, now, us)):
         return done
     if len(g) < 200 and "\n" not in g and (done := shapes(g, world, now, us, calendar)):
@@ -440,6 +466,11 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
         what = re.sub(r"^(?:i |we )?(?:pay|spend)?\s*(?:for )?(?:my|our|the)?\s*|\s*\b(?:is|are|costs?|for|on|at|due|of|now|:)\s*$", "", " ".join(what.split()), flags=re.I)
         what = re.sub(r"\s*\b(?:is|costs?|due|for)$", "", re.sub(r"^for (?:my |the )?", "", what, flags=re.I), flags=re.I).strip(" ,:-")
         if len(what) > 1:
+            v = float(m.group(2).replace(",", "")); had = [b for b in world.list("desk", "bill") if not b["paid"] and b["title"].lower() == what.lower()]
+            if len(had) == 1:  # the one you have, not a second one
+                new = {k: x for k, x in (("amount", v), ("due", due or day), ("every", every)) if x and x != had[0][k]}
+                if not new: return f"You already have {had[0]['title']} in your bills."
+                world.change("update", had[0]["ref"], new, "You told me about it"); return f"{had[0]['title']} is {had[0]['currency']}{v:,.2f}" + (f", due {say.day(new['due'], us)}" if "due" in new else "") + " now."
             world.change("create", "desk:bill", {"title": cap(what), "amount": float(m.group(2).replace(",", "")), "currency": m.group(1) or next((b["currency"] for b in world.list("desk", "bill") if b["currency"]), "$" if us else "£"), "due": due or day, "every": every}, "You told me about it")
             return "I'll keep it with your bills. I never pay anything myself."
     m = re.match(r"(?:my|our|the)?\s*(.+?)\s+(?:expires?|runs? out|renews?|(?:is|are) (?:up|due) for renewal|needs? renewing|ends?)\s+(?:on\s+|in\s+)?(.+)$", g, re.I)
@@ -470,6 +501,7 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
             world.change("create", "desk:task", {"title": cap(what), "due": due, "time": clock, "every": every}, "You asked for a reminder")
             return f"I'll remind you {say.how_often(every)}{' at ' + say.clock(clock) if clock else ''}, starting {'today' if due == now.date().isoformat() else 'tomorrow' if due == (now.date() + dt.timedelta(days=1)).isoformat() else say.day(due, us)}."
     m = re.match(r"(.+?)(?:'s|s'|s’|’s)?\s+birthday\s*(?:is|:)?\s*(?:on\s+)?(.+)$", g, re.I)
+    if m and re.match(r"(?i)(?:order|buy|get|book|plan|bake|make|send|call|text|pick|find|bring|wrap|organi[sz]e|remind|pay)\b.* ", m[1]): m = None  # "order a cake for Priya's birthday" is something to do
     if m and (d := DATES.search(m.group(2))) and (day := date_of(d, now.date(), us)):
         who = cap(re.sub(r"^(my|our)\s+", "", m.group(1), flags=re.I))
         born = day.isoformat() if re.search(r"\b(19|20)\d\d\b", d.group(0)) and day.year < now.year else day.isoformat()[5:]
