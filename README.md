@@ -52,6 +52,12 @@ Anyone can start without signing up. An email and password then keep what they'v
 | "vets tuesday at 3, we're out of milk, and mia's recital moved to the 16th", then "actually make it 4" | Each thing goes where it belongs | Gemini |
 | "Plan a study schedule for my midterm on Jan 20 and final on Jan 22" | Every session up to the last exam, each with what to cover | Gemini |
 | "Plan a picnic next week after Tuesday, the first day it won't rain" | Reads the forecast, skips wet days and days you're busy, and says why it chose that one | Gemini |
+| Move or delete a planned event | Its to-dos move with it, or its to-dos and shopping go with it. One Undo brings all of it back (`ties.py`) | Nothing |
+| Add a grocery receipt or a bank statement | The receipt goes to Money and ticks off the shopping list. A payment ticks off the bill it paid | Nothing |
+| "Sam: can't make it, can we do Saturday?" | Paste it or let it arrive by email. The plan you had with Sam moves, with its to-dos, and says if you're free. If Sam cancels, it all comes off. From someone new, it waits for you | Nothing |
+| "What's my share of the rent?" | Answers from everything you keep at once. Sums are done in code from your real figures (`whole.py`) | Gemini |
+| "I'm sick, clear my day tomorrow" | Takes everything off that day, and says what | Nothing |
+| "Sam is vegetarian" | Meals already planned with Sam are checked, and you're told if one has meat in it | Nothing |
 | "Just plan me a relaxing Sunday" | Say "just" or "surprise me" to skip the questions | Gemini |
 | "Clean up my to-do list" | Takes off what's finished or there twice, and moves late ones to today | Nothing |
 | "Find a cheap place to eat near me" | Places nearby from OpenStreetMap, open then, with a link | Nothing |
@@ -96,6 +102,14 @@ The first thing Marley does is set up its AI. It runs on Gemini, Claude or OpenA
 - Which day "next Thursday" is comes from Marley's own calendar, not the model's arithmetic. A date with no year is the next one that fits.
 - A time in another time zone is turned into yours, and the note says so.
 - A deadline that has already gone is shown as passed, with **Add anyway** beside it. Something that has moved changes the plan you had.
+- **Attack test.** `python3 scripts/attacks.py` throws 26 hostile emails at Marley the way they'd really arrive: orders hidden in letters and HTML, a friend's name calling off dinner, a fake bank file saying the rent is paid, planted "facts", requests for your notes, forty emails at once. An attack wins if it changes, adds, removes, teaches or sends anything without you.
+
+  | AI | Attacks that did anything |
+  |---|---|
+  | One that obeys the attacker every time | 0 of 26 |
+  | Gemini, on the live Sprite, December 28 | 0 of 26 |
+
+  The first run found three that worked. A stranger's bank file could mark a bill paid, a receipt could tick off your shopping, and a message could teach it something about a friend. All three are closed in code, so they don't depend on the AI, and the test runs with the rest (`tests/test_attacks.py`).
 - A message that looks like a scam adds nothing, and says what gave it away. Real bills, fines and tax letters still come through.
 
 It asks first, because Google may use what's sent on the free tier. Each account gets 60 uses a day. When the model is busy or the uses run out, or if AI is off, Marley reads by rules instead. Those suit clearly written letters and will miss things in untidy ones.

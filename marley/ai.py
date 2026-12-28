@@ -161,6 +161,9 @@ def _honest(s: str, else_: str = "") -> str:
     return " ".join(x for x in re.split(r"(?<=[.!?])[ ]+", s) if not DONE.search(x)).strip() or else_
 
 
+DAYISH = re.compile(r"(?i)\b(?:mon|tue|wed|thu|fri|sat|sun)\w*\b|\b(?:to(?:day|night|morrow)|day|week|weekend|later|earlier|sooner|move|shift|push|postpone|reschedul\w*|swap|time|morning|afternoon|evening|noon|start|end|am|pm|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|\d\s*(?:am|pm|:)|\d(?:st|nd|rd|th)\b")
+
+
 # Steps that only hand the thinking back.
 LAZY = re.compile(r"(?i)(?:choose|decide|select|pick(?! up)|research|brainstorm|figure out|come up with|think (?:of|about)|consider|look (?:into|for ideas)|find (?:a |some )?(?:recipes?|ideas?)|(?:make|create|write|draw up|prepare|start) (?:a |the |your )?(?:\w+ )?(?:list|plan|menu|schedule|timetable|budget)\b|plan (?:the |a |your |out )?(?:\w+ )?(?:menu|dinner|lunch|meals?|food|activities|schedule|games|party)\b|gather (?:all |your )?|set (?:a |the |your )?budget|check what (?:food|you have)|check (?:\w+ ){0,3}weather)")
 
@@ -442,6 +445,7 @@ class Brain:
             "- kinds: event has a set time or place to be. task is something to remember to do. bill is money owed to someone. item is something to buy. person is a birthday, with the date as YYYY-MM-DD if they gave the year or 0000-MM-DD if not, and the title only who it is, like Grandma.\n"
             "- You can't phone, book, pay, order or send anything. When they ask for that, add a task for them to do it, with the details.\n"
             "- When they want time set aside or blocked without saying what time, that is an event for each day with minutes and time left empty. A free time gets found for them.\n"
+            "- 'The stuff for tacos' or 'ingredients for soup' means you work it out: each ingredient is its own item, with an amount. Never one item called ingredients.\n"
             "- title: short, in their own words, tidied up, without the date or time in it. Amounts stay as figures, like $40. Say who it is for only if they did.\n"
             "- When they ask you to plan, prepare or get ready for something, suggest 4 to 9 steps yourself: tasks with sensible dates before the day, things to buy, and the day itself if it isn't on their lists yet. Say in the title what to do, not just the topic. "
             "Never put a price on anything they didn't. Set suggested to true.\n"
@@ -608,15 +612,18 @@ class Brain:
             "- Change only what they asked for, and leave the rest exactly as it is. change: use its id and give only what's different. remove: its id. add: something new.\n"
             "- When a meal is swapped, change its title and notes to a real dish with its minutes and steps, in the same style as the others, remove the shopping only that meal needed, and add what the new one needs, with amounts. Do the same for anything else where one thing depends on another.\n"
             "- Shopping always has its amount in the title, like 'Green beans, 8 oz'. Never add something that's already in the plan: change that one.\n"
+            "- Never move anything to another day or time unless they asked for that.\n"
+            "- When they say it should suit someone, look at what's known about that person, and change every dish and every thing to buy that doesn't suit them.\n"
             "- If they say they can't stand or can't have something, take it out of every part of the plan, not just the part they named.\n"
             "- When a number of people or a size changes, change every amount it affects.\n"
             "- Never break anything known about them, such as an allergy. facts: anything they said that will still be true next month, with who it's about (You for them).\n"
             "- reply: one short sentence saying what you changed.",
             f"The plan: {goal[:300]}\n" + "\n".join(lines_) + (f"\nWhat you know about them:\n<<<\n{known}\n>>>" if (known := know.lines(self.m, said)) else "") + f"\nThey said: {said}",
             O({"reply": T(), "facts": L(O({"who": T(), "fact": T()}), 5), "steps": L(O({"step": T(enum=["add", "change", "remove"]), "id": T(), "kind": T(enum=["event", "task", "bill", "item", "note"]), "title": T(), "notes": T(), "for": T(), "minutes": {"type": "integer"}, **WHEN, **MORE}, ["step", "kind", "title"]), 60)}, ["reply", "steps"]))
-        self.m.heard = facts(got, said); n = 0
+        self.m.heard = facts(got, said); n = 0; days_ = DAYISH.search(said)
         for x in (got.get("steps") or [])[:60]:
             if not isinstance(x, dict): continue
+            if not days_ and x.get("step") == "change": x = {k: v for k, v in x.items() if k not in ("date", "time", "end_date", "end_time")}  # they didn't ask for another day
             try: n += self._step(world, x, names, said + " " + " ".join(lines_))
             except (Refused, KeyError): continue
         return {"reply": _clean(got.get("reply"), 240), "made": n}
@@ -669,7 +676,12 @@ class Brain:
             if repeat: f |= {"every": repeat} | ({"until": str(until)} if until and until > day else {})
             if p := _clean(x.get("place"), 120): f["place"] = p
             if note := str(x.get("notes") or "").strip()[:900]: f["notes"] = note
-        elif kind == "bill": f = {"title": title, "amount": amount, "currency": say.symbol_in(said, said) or ("$" if self.m.us else "£"), "due": str(day or ""), "every": repeat if repeat in ("week", "month", "quarter", "year") else ""}
+        elif kind == "bill":
+            if not day:  # "on the 3rd every month"
+                now_ = self.m.clock().date()
+                if (nth := re.search(r"(?i)\b(?:the )?(\d{1,2})(?:st|nd|rd|th)\b", said)) and 1 <= int(nth[1]) <= 28: day = now_.replace(day=int(nth[1])) if int(nth[1]) >= now_.day else say.following(now_.replace(day=1), "month").replace(day=int(nth[1]))
+            repeat = repeat or ("month" if re.search(r"(?i)\b(?:every|each|a|per) month\b|\bmonthly\b", said) else "")
+            f = {"title": title, "amount": amount, "currency": say.symbol_in(said, said) or ("$" if self.m.us else "£"), "due": str(day or ""), "every": repeat if repeat in ("week", "month", "quarter", "year") else ""}
         elif kind == "person" and re.match(r"(?i)(?:remind me to )?(?:text|call|ring|message|email|tell|wish|send)\b", said.strip()):  # "text Priya happy birthday" is something to do
             what = re.sub(r"(?i)\s*\b(?:today|tonight|tomorrow|on \w+day)\b.*$", "", re.sub(r"(?i)^remind me to ", "", said.strip()))[:90]; kind = "task"; f = {"title": what[:1].upper() + what[1:], "due": str(self.m.clock().date() + dt.timedelta(days="tomorrow" in said.lower())), "time": ""}
         elif kind == "person":

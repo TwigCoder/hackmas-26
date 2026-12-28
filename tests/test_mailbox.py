@@ -118,7 +118,8 @@ def test_being_automatic_does_not_let_strangers_in(m):
     m.journal.set("first", False); assert m.give("Pasted", "The book fair is on Tuesday, January 19 at 4pm.")["status"] == "waiting"
 def test_a_letter_and_its_attachment_are_one(m, monkeypatch):
     me(m); monkeypatch.setattr(mailbox, "_files", lambda m, f: [("trip.pdf", LETTER), ("bank.csv", "Date,Description,Amount\n2026-12-20,SHOP,-$5.00\n")]); m.mail.get(SCHOOL, "Class trip", "Dear families, the letter is attached.\n\nMaple School"); look(m)
-    assert len([p for p in m.proposals() if p["changes"]]) == 1 and m.journal.names("money/")
+    assert len([p for p in m.proposals() if p["changes"]]) == 1 and not m.journal.names("money/") and [r["kind"] for r in m.journal.get("aside")] == ["file"]  # a bank file from someone new isn't counted
+def test_a_bank_file_from_you_is_counted(m, monkeypatch): monkeypatch.setattr(mailbox, "_files", lambda m, f: [("bank.csv", "Date,Description,Amount\n2026-12-20,SHOP,-$5.00\n")]); m.mail.get(me(m), "bank", "Here is my bank file for this month", attachments=[{}]); look(m); assert m.journal.names("money/")
 def test_a_blip_does_not_lose_a_letter(m):
     trusted(m); m.mail.get(SCHOOL, "Book fair", "The book fair is on Tuesday, January 19 at 4pm."); real, n = m.mail, [0]
     def flaky(method, path, *a, **k):

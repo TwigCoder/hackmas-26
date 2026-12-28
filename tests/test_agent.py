@@ -136,6 +136,8 @@ def test_an_invitation_by_email(m, town):
     from tests.test_mailbox import Post
     m.mail = Post(); mailbox.open_box(m); mailbox.put(m, to="pat@home.example"); on(m, invite=INVITE); m.mail.get("Priya <priya@x.example>", "food?", "hey lets eat out this week!"); mailbox.check(m, 0)
     x = meet.state(m)[0]; s = m.mail.sent[-1]; assert "Priya wants to meet up" in s["subject"] and x["reply"] in s["text"] and "OpenStreetMap" in s["text"] and s["to"] == ["pat@home.example"]
+    assert x["wait"] and not m.apps["desk"].list("event") and "new to me" in s["text"]  # not in the calendar until you choose
+    meet.change(m, x["id"], start=x["times"][0]["start"]); assert len(m.apps["desk"].list("event")) == 1
 
 def test_one_big_request_doesnt_change_the_others():
     from marley import ai

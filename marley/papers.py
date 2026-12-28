@@ -74,6 +74,7 @@ def agenda(m, q: str) -> dict | None:
     if not WHAT.search(q) or len(q) > 70 or re.search(r"\b(list|shopping|menu|bring|wear|for|about)\b", q, re.I):
         return None
     today, hit = m.clock().date(), WHEN.search(q)
+    if not hit and re.search(r"(?i)\b(?:left|on|of|with|do) (?:on |for |in )?(?:the|my|our) (?!calendar|schedule|diary|list|agenda|cards|day|week|horizon|books|plate|to-?do)\w+", q): return None  # "what's left on the group project" is about one thing
     span, name = (today, today + dt.timedelta(days=13)), "in the next two weeks"
     if hit:
         w = hit.group(1).lower()

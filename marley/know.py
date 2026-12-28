@@ -20,6 +20,13 @@ NOT = {"It", "This", "That", "There", "They", "We", "He", "She", "What", "Who", 
 TURN = (("prefer", "prefers"), ("like", "likes"), ("love", "loves"), ("enjoy", "enjoys"), ("hate", "hates"), ("dislike", "dislikes"), ("avoid", "avoids"), ("don't", "doesn’t"), ("don’t", "doesn’t"), ("do not", "doesn’t"), ("dont", "doesn’t"))
 
 
+SHARE = re.compile(r"(?:^|[.;!\n]\s*|\b(?:and|but|btw|also)\s+)(?:[Mm]y )?(?:(?:roommate|flatmate|sister|brother|wife|husband|partner|girlfriend|boyfriend|friend)\s+)?(?P<who>[A-Z][a-z]+|(?<=mate )[a-z]+|(?<=ner )[a-z]+|(?<=end )[a-z]+|(?<=ther )[a-z]+|(?<=ter )[a-z]+) (?P<rest>pays (?:for )?(?:half|a third|a quarter|\d+%|[£$€]\d+|all)(?: of)?(?: the| my| our)?[a-z ]{0,30})")  # "my roommate alex pays half the rent"
+
+
+COMMON = set("it this that there they we he she what who the my if when everyone nobody someone today tomorrow marley also and but so i you dinner lunch breakfast food pasta pizza milk mom mum dad sister brother roommate wife husband girlfriend boyfriend partner son daughter grandma grandpa which how why where everybody anyone something nothing".split())
+LOWER = re.compile(r"((?:^|[.;!\n]\s*|\b(?:and|but|btw|also)\s+))([a-z]{2,14})( (?:is|['’]s) (?:a |an |also |really |strictly )?(?:vegan|vegetarian|pescatarian|halal|kosher|gluten|dairy|lactose|allergic|coeliac|celiac)\b| (?:really |only )?(?:loves|likes|hates|prefers|enjoys|avoids) | (?:can['’]?t|doesn['’]?t|does not|cannot) (?:eat|have|drink|like|stand) )")
+
+
 def _tidy(says: str, rest: str) -> str:
     """"i prefer" becomes "Prefers", so a fact reads the same whoever it's about."""
     s = f"{says.strip()} {rest.strip(' ,')}".strip(); s = re.sub(r"(?i)^((?:really|only|also|usually|mostly|strongly)\s+)*(?:is|am|are|'m|’m|'re|’re|m)\s+", lambda m: "", s)
@@ -31,12 +38,14 @@ def _tidy(says: str, rest: str) -> str:
 def catch(typed: str) -> list[tuple[str, str]]:
     """(who, fact) for anything said about somebody. A question isn't a fact, and neither is a plan."""
     if len(typed) > 1500 or re.search(r"\?\s*$", typed) and "." not in typed: return []
+    typed = LOWER.sub(lambda x: x[0] if x[2] in COMMON else x[1] + x[2].capitalize() + x[3], typed)  # "sam is vegetarian"
+    typed = re.sub(r"\s+and\s+(?=[A-Z][a-z]+ (?:is|loves|likes|hates|prefers|enjoys|avoids|can['’]?t|doesn['’]?t) )", ". ", typed)
     out = []
     for m in MINE.finditer(typed): out.append((YOU, m["says"], m["rest"]))
     for m in THEIRS.finditer(typed):
         who = re.sub(r"(?i)^my ", "", m["who"]).strip(); who = re.sub(r"(?i)^(?:sister|brother|roommate|wife|husband|girlfriend|boyfriend|partner|son|daughter)\s+(?=[a-z])", "", who); who = " ".join(w[:1].upper() + w[1:] for w in who.split())
         if who.split()[0] not in NOT: out.append((who, m["says"], m["rest"]))
-    good = []
+    good = [(m["who"][:1].upper() + m["who"][1:], m["rest"][:1].upper() + m["rest"][1:].strip()) for m in SHARE.finditer(typed) if m["who"] not in NOT]
     for who, says, rest in out:
         bare = re.search(r"(?i)vegan|vegetarian|pescatarian|halal|kosher|gluten|dairy|picky", says)
         if not bare and len(rest.strip()) < 3 or re.match(r"(?i)\s*(?:to (?:cancel|book|buy|get|add|move|have|go|know|be|see|do|plan|return|ask)|a refund|you|it|this|that|if|when)\b", rest): continue  # "I'd like to cancel" is a request
@@ -47,7 +56,7 @@ def catch(typed: str) -> list[tuple[str, str]]:
 
 def only(typed: str) -> bool:
     """The whole message is telling me something, with nothing to do."""
-    left = re.sub(r"(?i)\b(?:fyi|btw|just so you know|remember|hey|hi|marley|also|and|but)\b", " ", THEIRS.sub(" ", MINE.sub(" ", typed)))
+    left = re.sub(r"(?i)\b(?:fyi|btw|just so you know|remember|hey|hi|marley|also|and|but)\b", " ", THEIRS.sub(" ", MINE.sub(" ", SHARE.sub(" ", typed))))
     return bool(catch(typed)) and len(re.sub(r"\W+", "", left)) < 4
 
 

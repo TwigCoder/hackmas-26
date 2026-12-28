@@ -27,11 +27,11 @@ def test_rain_on_a_match(m):
     ahead.seen(m, a["key"]); assert "weather" not in kinds(m)
 
 def test_dry_weather_and_things_far_off_say_nothing(m):
-    m.sky = sky({(30, 9), (2, 16)}); ev(m, "Soccer practice", "2026-12-29 16:00", "2026-12-29 17:00"); ev(m, "Picnic", "2027-01-02 16:00", "2027-01-02 17:00"); ahead.look(m); assert kinds(m) == []
+    m.sky = sky({(30, 9), (2, 16)}); ev(m, "Soccer practice", "2026-12-29 16:00", "2026-12-29 17:00"); ev(m, "Soccer game", "2027-01-02 16:00", "2027-01-02 17:00"); ahead.look(m); assert kinds(m) == []
 
 def test_a_storm_is_worth_checking(m):
     m.sky = sky({(29, 16)}, weather_code=95); ev(m, "Picnic", "2026-12-29 15:00", "2026-12-29 18:00"); ev(m, "Dentist", "2026-12-29 16:00", "2026-12-29 17:00"); ahead.look(m)
-    p, d = sorted((a for a in ahead.notes(m) if a["kind"] == "weather"), key=lambda a: a["text"], reverse=True); assert "thunderstorms" in p["text"] and "still on" in p["note"] and [x["label"] for x in p["do"]][1:] == ["Ask if it’s still on", "Move it"]
+    p, d = sorted((a for a in ahead.notes(m) if a["kind"] == "weather"), key=lambda a: a["text"], reverse=True); assert "thunderstorms" in p["text"] and "still on" in p["note"] and [x["label"] for x in p["do"]][1:] == ["Ask if it’s still on", "Move it to Wednesday, it looks dry"]
     assert d["note"] == "Allow extra time to get there."
 
 def test_moving_it_takes_the_warning_away(m):

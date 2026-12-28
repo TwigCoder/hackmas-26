@@ -17,7 +17,7 @@ import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from . import ahead, alert, doorstep, meet, papers, reader, say, solve
+from . import ahead, alert, doorstep, meet, papers, reader, receipts, say, solve
 from .apps.gateway import Unreachable
 from .world import Refused
 
@@ -260,8 +260,10 @@ def take(m, full: dict) -> str:
         doorstep.aside(m, "advert", sender, subject, words, reader.selling(subject, words)); return "advert"
     files = _files(m, full); apart = [f for f in files if re.search(r"\.(csv|tsv|ofx|qfx|qbo|ics)$", f[0], re.I)]
     whole = "\n\n".join(x for x in [words, *(t for n, t in files if (n, t) not in apart)] if len(x) > 15)  # a letter and its attachment are one letter
-    found, got = 0, []
+    found, got, kept_out = 0, [], False
     for name, body in ([(subject or "An email", whole)] if whole else []) + apart:
+        if not known and (re.search(r"\.(?:csv|tsv|ofx|qfx|qbo)$", name, re.I) or receipts.looks(body)):  # nobody new gets to say what you've paid or bought
+            doorstep.aside(m, "file", sender, name, body, "It says what you’ve paid or bought, and it’s from someone new. I haven’t counted it."); kept_out = True; continue
         try: pr = m.give(name, body, first=None if known else False, mail=sender if "<" in sender else _addr(sender))
         except Refused: continue
         if pr.get("scam"):
@@ -270,9 +272,10 @@ def take(m, full: dict) -> str:
             if you: _reply(m, subject, pr["letter"]["gist"] if pr["letter"]["gist"].startswith("This looks") else f"This looks like a scam. {pr['letter']['gist']}")  # you sent it on to find out
             return "scam"
         found += len(pr["changes"]); got.append(pr)
-    if not you and (whole or words) and (x := meet.consider(m, whole or words, sender, got)):
+    if kept_out and not got: return "kept"
+    if not you and not any(g.get("settled") for g in got) and (whole or words) and (x := meet.consider(m, whole or words, sender, got, trusted=known)):
         d = say.day(x["start"][:10], m.us); spots = f" at {x['place']}" if x["place"] else ""
-        alert.ready(m) and alert.send(m, f"meet|{x['id']}", f"{' and '.join(x['who']) or 'Someone'} wants to meet up: I’ve got a plan", f"“{' '.join((whole or words).split())[:300]}”\n\nI’ve held {d} at {say.clock(x['start'][11:])}{spots} in your calendar.\n\n" + "\n".join(f"- {w}" for w in x["why"]) + ("\n\nNot sure about:\n" + "\n".join(f"- {w}" for w in x["unsure"]) if x["unsure"] else "") + ("\n\nThe place was looked up on OpenStreetMap." if x["looked"] else "") + f"\n\nA reply you could send:\n{x['reply']}", x.get("ref", ""), wait=True)
+        alert.ready(m) and alert.send(m, f"meet|{x['id']}", f"{' and '.join(x['who']) or 'Someone'} wants to meet up: I’ve got a plan", f"“{' '.join((whole or words).split())[:300]}”\n\n{'You’re free on' if x.get('wait') else 'I’ve held'} {d} at {say.clock(x['start'][11:])}{spots}{'. They’re new to me, so it isn’t in your calendar yet' if x.get('wait') else ' in your calendar'}.\n\n" + "\n".join(f"- {w}" for w in x["why"]) + ("\n\nNot sure about:\n" + "\n".join(f"- {w}" for w in x["unsure"]) if x["unsure"] else "") + ("\n\nThe place was looked up on OpenStreetMap." if x["looked"] else "") + f"\n\nA reply you could send:\n{x['reply']}", x.get("ref", ""), wait=True)
     elif not you and (whole or words): alert.mail(m, sender, subject, whole or words, got)
     return "sorted" if found else "kept"
 

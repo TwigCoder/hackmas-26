@@ -54,7 +54,7 @@ def cost(m, kind: str) -> str:
     return out.strip()
 
 
-def build(m, who: list[str], what: str, words: str, day: dt.date | None = None, at: str = "", place: str = "", last: dt.date | None = None, source: str = "", spend: str = "") -> dict:
+def build(m, who: list[str], what: str, words: str, day: dt.date | None = None, at: str = "", place: str = "", last: dt.date | None = None, source: str = "", spend: str = "", wait: bool = False) -> dict:
     """The plan itself. Says what it used, and what it had to guess."""
     kind = _kind(what); name, usual, mins = WHAT[kind]; today = m.clock().date(); first = day or today + dt.timedelta(days=1)
     friends = [w for w in who if w.lower() not in ("friend", "friends", "")][:4]; fact = {w: [r for r in know.rows(m) if r["who"].lower().split()[0] == w.lower().split()[0]] for w in friends}; mine = [r for r in know.rows(m) if r["who"] == know.YOU]
@@ -83,7 +83,7 @@ def build(m, who: list[str], what: str, words: str, day: dt.date | None = None, 
     elif kind in ("eat", "lunch") and not tight: unsure.append("I don’t know the prices there.")
     if pick["note"]: unsure.append(pick["note"] + ".")
     unsure.append(f"I only know when you’re free, not {friends[0] if friends else 'them'}.")
-    x = {"id": "me-" + secrets.token_hex(5), "at": time.time(), "who": friends, "kind": kind, "name": name, "words": words[:300], "times": free, "places": spots, "start": pick["start"], "end": pick["end"], "place": spots[0]["name"] if spots else "", "why": why, "unsure": unsure[:4], "looked": looked, "source": source}
+    x = {"id": "me-" + secrets.token_hex(5), "at": time.time(), "who": friends, "kind": kind, "name": name, "words": words[:300], "times": free, "places": spots, "start": pick["start"], "end": pick["end"], "place": spots[0]["name"] if spots else "", "why": why, "unsure": unsure[:4], "looked": looked, "source": source, "wait": wait}
     return hold(m, x)
 
 
@@ -96,6 +96,7 @@ def reply(m, x: dict) -> str:
 
 def hold(m, x: dict) -> dict:
     """In your calendar, marked as not agreed yet."""
+    if x.get("wait"): x["reply"] = reply(m, x); return _put(m, x)  # from someone new, so it stays out of your calendar until you say
     w = Rehearsal(m.apps, x["words"]); spot = next((p for p in x["places"] if p["name"] == x["place"]), {}); title = f"{x['name']}{' with ' + ' and '.join(x['who']) if x['who'] else ''}"
     f = {"title": title, "start": x["start"], "end": x["end"], "place": ", ".join(s for s in (x["place"], spot.get("street", "")) if s), "notes": "Not agreed yet."}
     if x.get("ref") and m.apps["desk"].read(x["ref"]): m.do("update", x["ref"], f)
@@ -108,14 +109,15 @@ def change(m, _id: str, start: str = "", place: str = "", do: str = "") -> dict:
     """A different time or place, or settling it."""
     x = next((r for r in rows(m) if r["id"] == _id), None)
     if not x: raise Refused("That one’s gone.")
-    if do == "agreed": x["ref"] and m.apps["desk"].read(x["ref"]) and m.do("update", x["ref"], {"notes": ""}); return _put(m, {**x, "closed": True})
+    if x.get("wait") and (do == "agreed" or start or place): x = {**x, "wait": False}; do == "agreed" and hold(m, x)
+    if do == "agreed": x.get("ref") and m.apps["desk"].read(x["ref"]) and m.do("update", x["ref"], {"notes": ""}); return _put(m, {**x, "closed": True})
     if do == "drop": x.get("ref") and m.apps["desk"].read(x["ref"]) and m.do("remove", x["ref"], {}); return _put(m, {**x, "closed": True})
     if start and (t := next((t for t in x["times"] if t["start"] == start), None)): x = {**x, "start": t["start"], "end": t["end"]}
     if place and any(p["name"] == place for p in x["places"]): x = {**x, "place": place}
     return hold(m, dict(x))
 
 
-def consider(m, text: str, sender: str = "", read: list[dict] | None = None) -> dict | None:
+def consider(m, text: str, sender: str = "", read: list[dict] | None = None, trusted: bool = True) -> dict | None:
     """Whether a message is somebody asking to do something together. If so, it's planned."""
     if m.made_up or not m.brain.on or m.stopped or len(text) > 3000 or not ASKS.search(text): return None
     try: got = m.brain.invite(text, sender, know.people(m))
@@ -127,7 +129,7 @@ def consider(m, text: str, sender: str = "", read: list[dict] | None = None) -> 
     if day and day < m.clock().date(): day = None
     if place and place.lower() not in text.lower(): place = ""
     who = [w[:1].upper() + w[1:] for w in who]; at = _time(got.get("time"))
-    for w, f in m.heard_from(got, text):  # a message can say things about whoever sent it, never about you
+    for w, f in m.heard_from(got, text) if trusted else []:  # a message can say things about whoever sent it, never about you
         if w.split(" ")[0].lower() in {x.lower() for x in who} and not any(r["who"].lower() == w.lower() and r.get("source") != "message" and re.search(r"(?i)allerg|can.t eat|vegan|vegetarian", r["said"]) and re.search(r"(?i)allerg|eat|vegan|vegetarian|not ", f) for r in know.rows(m)): know.add(m, w[:1].upper() + w[1:], f, "message")
     if source_ := [r for r in rows(m) if r.get("source") == "message" and r["at"] > time.time() - 86400]:
         if len(source_) >= 4: return None  # nobody fills your calendar by writing a lot
@@ -138,7 +140,7 @@ def consider(m, text: str, sender: str = "", read: list[dict] | None = None) -> 
         if done:
             with m.lock: m.live.undo(done, False, "")
         if p.get("id") and p["status"] in ("waiting", "partly"): m.dismiss(p["id"])
-    try: return build(m, who, _clean(got.get("what"), 60) or "eat out", text, day, at, place, last if last and day and last >= day else None, "message")
+    try: return build(m, who, _clean(got.get("what"), 60) or "eat out", text, day, at, place, last if last and day and last >= day else None, "message", wait=not trusted)
     except Refused: return None
 
 
@@ -190,6 +192,7 @@ def _names(s: str) -> list[str]: return [re.sub(r"(?i)^my ", "", w).strip().capi
 def asked(m, typed: str, straight: bool = True, food: str = "", spend: str = "") -> dict | None:
     """"Plan dinner with Priya this week.\""""
     x = WITH.search(typed)
+    if x and re.search(r"(?i)\b(?:at home|at my (?:place|house|apartment)|(?:i'?ll|let me|i want to|gonna) cook|cook(?:ing)? (?:for|with|dinner|lunch)|home ?cooked|homemade)\b", typed): return None  # cooking for someone is a plan of its own
     if not x or not (DOES.search(typed) or re.search(r"(?i)\b(?:this|next) (?:week|weekend)\b|\bsometime\b|\bsoon\b", typed)) or m.made_up: return None
     from . import plain
     who = _names(x["who"])

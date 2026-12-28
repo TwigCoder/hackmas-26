@@ -60,7 +60,7 @@ const moveTo = (kind, ref, day) => act('move', async () => {
   const was = kind === 'event' ? row.start.slice(0, 10) : row.due; if (was === day) return;
   const by = Math.round((at12(day) - at12(was)) / 864e5), r = await api('do', { op: 'update', target: ref, fields: kind === 'event' ? { start: day + row.start.slice(10), end: plus(row.end, by) + row.end.slice(10) } : { due: day } });
   const c = kind === 'event' && !row.allday ? await api('clash', { start: day + row.start.slice(10), end: plus(row.end, by) + row.end.slice(10), ref }) : { with: [] };
-  toast(`Moved “${row.title}” to ${longDay(day).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}.${c.with.length ? ` It overlaps ${c.with[0].title}.` : ''}`, 'Undo', () => act('undo', () => api('undo', { ids: r.links })));
+  toast(`Moved “${row.title}” to ${longDay(day).replace(/^(Today|Tomorrow)$/, x => x.toLowerCase())}.${c.with.length ? ` It overlaps ${c.with[0].title}.` : ''}${also_(r)}`, 'Undo', () => act('undo', () => api('undo', { ids: r.links })));
 });
 const drops = day => ({ ondragover: e => { if ([...e.dataTransfer.types].includes('text/marley')) { e.preventDefault(); e.currentTarget.classList.add('over'); } }, ondragleave: e => e.currentTarget.classList.remove('over'), ondrop: e => { const d = e.dataTransfer.getData('text/marley'); e.currentTarget.classList.remove('over'); if (d) { e.preventDefault(); e.stopPropagation(); moveTo(...JSON.parse(d), day); } } });
 

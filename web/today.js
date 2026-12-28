@@ -14,12 +14,13 @@ function reminderRow(r) {
   return need(r.kind, x ? el('button', { class: 'open', type: 'button', onclick: () => thing(r.kind, x) }, r.text) : el('span', {}, r.text), r.note, [tick_, move, b('Got it', () => gotIt([r.key]))]);
 }
 // Something worth knowing before it happens, with the one or two things you'd do about it.
-const AHEAD = { weather: 'rain', clash: 'warn', ready: 'pack', gift: 'gift', price: 'price', twice: 'warn', budget: 'money', town: 'cloud' };
+const AHEAD = { weather: 'rain', clash: 'warn', ready: 'pack', diet: 'warn', gift: 'gift', price: 'price', twice: 'warn', budget: 'money', town: 'cloud' };
+const also_ = r => r && r.also ? ` ${cap(r.also)}` : '';
 function aheadRow(a) {
   const over = () => api('ahead/seen', { key: a.key }), run = d => {
     if (d.add) return act('ahead', async () => { const r = await api('do', { op: 'create', target: `desk:${d.add}`, fields: d.fields }); await over(); toast(d.add === 'task' ? `Added “${d.fields.title}” to your to-dos.` : `Added “${d.fields.title}” to your list.`, 'Undo', () => takeBack([r.link])); });
     if (d.got) return act('ahead', async () => { const all = []; for (const ref of d.got) all.push((await api('do', { op: 'update', target: ref, fields: { got: true } })).link); toast('Ticked off.', 'Undo', () => takeBack(all)); });
-    if (d.set) return act('ahead', async () => { const r = await api('do', { op: 'update', target: d.set, fields: d.fields }); toast('Updated.', 'Undo', () => takeBack([r.link])); });
+    if (d.set) return act('ahead', async () => { const r = await api('do', { op: 'update', target: d.set, fields: d.fields }); toast(d.fields.start ? `Moved to ${longDay(d.fields.start.slice(0, 10))}.${also_(r)}` : 'Updated.', 'Undo', () => takeBack(r.links || [r.link])); });
     if (d.write) return write('other', d.write);
     if (d.refund) return write('refund', d.refund); if (d.cancel) return write('cancel', d.cancel); if (d.go) return go(d.go);
     if (d.town) return go('settings', () => { const i = $('townSet').querySelector('input'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } });

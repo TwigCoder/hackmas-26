@@ -45,7 +45,7 @@ def aside(m, kind: str, sender: str, subject: str, text: str, why: str) -> dict:
     if kind == "scam" and (past := [r for r in had if r["kind"] == "scam"]):
         near = similar(text[:1500], [r["text"] for r in past]); n = max(range(len(past)), key=lambda i: near[i])
         if near[n] > .45: like = past[n]["subject"]
-    row = {"id": "as-" + secrets.token_hex(5), "at": time.time(), "from": " ".join(sender.split())[:120], "subject": subject[:140] or "No subject", "kind": kind, "why": why[:300], "like": like[:100], "text": text[:12_000]}
+    row = {"id": "as-" + secrets.token_hex(5), "at": time.time(), "from": " ".join(sender.split())[:120], "subject": subject[:140] or "No subject", "kind": kind, "why": why[:300], "like": like[:100], "text": text[:60_000 if kind == "file" else 12_000]}
     m.journal.set("aside", [*had, row][-MOST:]); return row
 
 

@@ -15,12 +15,13 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import money, remind, say
+from . import money, remind, say, ties
 from .world import Refused
 
 FORECAST, PLACES = "https://api.open-meteo.com/v1/forecast", "https://geocoding-api.open-meteo.com/v1/search"
 WARN, FRESH = 3, 3600  # days ahead that are worth acting on, and how long a forecast lasts
 OUT = re.compile(r"\b(parks?|zoo|soccer|football|baseball|softball|rugby|cricket|tennis|golf|hik(?:e|ing)|picnic|bbq|barbecue|cookout|beach|garden(?:ing)?|camp(?:ing)?|parade|fireworks|festival|fair|farmers.? market|playground|track meet|bike ride|cycling|cycle|sledding|ski(?:ing)?|fishing|boat(?:ing)?|outdoors?|open air|field (?:trip|day)|pumpkin patch|yard sale|car wash|running|\d+k|marathon|dog walk|walk)\b", re.I)
+YOURS = re.compile(r"(?i)\b(?:picnic|bbq|barbecue|cookout|hike|hiking|beach|garden(?:ing)?|camp(?:ing)?|bike ride|walk|run|kayak\w*|stargazing)\b")  # yours to move, unlike a match
 SEVERE = {"storm", "ice", "snow"}
 KIND = {**{c: "clear" for c in (0, 1)}, 2: "cloud", 3: "cloud", 45: "fog", 48: "fog", **{c: "rain" for c in (51, 53, 55, 61, 63, 65, 80, 81, 82)}, **{c: "ice" for c in (56, 57, 66, 67)}, **{c: "snow" for c in (71, 73, 75, 77, 85, 86)}, **{c: "storm" for c in (95, 96, 99)}}
 STATES = dict(x.split(":") for x in "AL:Alabama AK:Alaska AZ:Arizona AR:Arkansas CA:California CO:Colorado CT:Connecticut DE:Delaware FL:Florida GA:Georgia HI:Hawaii ID:Idaho IL:Illinois IN:Indiana IA:Iowa KS:Kansas KY:Kentucky LA:Louisiana ME:Maine MD:Maryland MA:Massachusetts MI:Michigan MN:Minnesota MS:Mississippi MO:Missouri MT:Montana NE:Nebraska NV:Nevada NH:New_Hampshire NJ:New_Jersey NM:New_Mexico NY:New_York NC:North_Carolina ND:North_Dakota OH:Ohio OK:Oklahoma OR:Oregon PA:Pennsylvania RI:Rhode_Island SC:South_Carolina SD:South_Dakota TN:Tennessee TX:Texas UT:Utah VT:Vermont VA:Virginia WA:Washington WV:West_Virginia WI:Wisconsin WY:Wyoming UK:United_Kingdom".split())
@@ -127,7 +128,7 @@ def plans(m, n: int) -> list[dict]:
 def look(m, now_: bool = False) -> None:
     """Checks the sky against your plans. Runs in the background, so nothing waits for it."""
     if not m.made_up and not m.journal.get("town"): return
-    had, todo = m.journal.get("sky") or {}, [e for e in plans(m, WARN) if (dt.date.fromisoformat(e["end"][:10]) - dt.date.fromisoformat(e["start"][:10])).days < 2]
+    had, todo = m.journal.get("sky") or {}, [e for e in plans(m, 7) if (dt.date.fromisoformat(e["end"][:10]) - dt.date.fromisoformat(e["start"][:10])).days < 2]
     mark = hashlib.sha256(json.dumps([[e["ref"], e["start"], e["end"], e["title"], e.get("place", "")] for e in todo] + [m.us]).encode()).hexdigest()[:12]
     if not now_ and had.get("mark") == mark and time.time() - had.get("at", 0) < FRESH: return
     if time.time() < getattr(m, "sky_rest", 0) and not now_: return
@@ -136,7 +137,8 @@ def look(m, now_: bool = False) -> None:
     for e in todo:
         a, b = (f"{e['start'][:10]} 08:00", f"{e['start'][:10]} 20:00") if e.get("allday") else (e["start"], e["end"])
         tags, text = sum_up(m, h, between(h, a, b))
-        if tags: found.append((e, tags, text))
+        far = e["start"][:10] > str(m.clock().date() + dt.timedelta(days=WARN))  # further off, only what would spoil a day outside
+        if tags and (not far or tags & {"wet", "storm", "snow", "ice"} and YOURS.search(e["title"])): found.append((e, tags, text))
     kept = m.journal.get("sky_means") or {}
     sig = lambda e, tags: hashlib.sha256(json.dumps([e["title"].lower(), e.get("place", ""), sorted(tags)]).encode()).hexdigest()[:12]
     new = dict(list({sig(e, t): (e, t, x) for e, t, x in found if sig(e, t) not in kept}.items())[:12])
@@ -173,6 +175,7 @@ def notes(m) -> list[dict]:
         day, do = t["start"][:10], []
         if t["bring"]: do.append({"label": "Remind me to pack", "add": "task", "fields": {"title": f"Pack {_and(t['bring'])} for {e['title']}", "due": day, "time": "" if e.get("allday") or e["start"][11:] < "01:00" else f"{int(e['start'][11:13]) - 1:02d}:{e['start'][14:]}"}})
         if t["rethink"]: do += [{"label": "Ask if it’s still on", "write": f"ask if {e['title']} {_when(m, t['start'], e.get('allday'))} is still on, because of the weather"}, {"label": "Move it", "open": e["ref"]}]
+        if set(t["tags"]) & {"wet", "storm", "snow", "ice"} and YOURS.search(e["title"]) and (better := ties.drier(m, e, (m.journal.get("sky") or {}).get("days") or [])): do = [*[d for d in do if d["label"] != "Move it"], better]
         add("weather", f"{t['ref']}|{day}|{t['tags']}", f"{e['title']} {_when(m, t['start'], e.get('allday'))}: {t['text']}.", (f"Bring {_and(t['bring'])}. " if t["bring"] else "Allow extra time to get there. " if not t["rethink"] else "") + ("You may want to check it’s still on." if t["rethink"] else ""), do, t["ref"], 1, day)
     timed = [e for e in soon if not e.get("allday") and e["start"][:10] == e["end"][:10]]
     for i, a in enumerate(timed):
@@ -186,6 +189,8 @@ def notes(m) -> list[dict]:
         if e["start"][:10] > (today + dt.timedelta(days=1)).isoformat(): continue
         want = [i for i in items if len(flat(i["for"])) > 3 and (flat(i["for"]) in flat(e["title"]) or flat(e["title"]) in flat(i["for"]))]
         if want: add("ready", f"{e['ref']}|{e['start']}", f"{e['title']} is {_when(m, e['start'], e.get('allday'))}. Is everything ready?", f"Still on your list: {_and([_low(i['title']) for i in want[:8]])}.", [{"label": "Got it all", "got": [i["ref"] for i in want]}], e["ref"], 0, e["start"][:10])
+    for e in plans(m, 14):
+        if x := ties.wont_eat(m, e): add("diet", f"{e['ref']}|{x[0]}|{x[2]}", f"{e['title']} has {x[2]} on the menu.", f"You told me about {x[0]}: {_low(x[1])}.", [{"label": "Change the menu", "open": e["ref"]}] if e["ref"].startswith("desk:") else [], e["ref"], 1, e["start"][:10])
     sorted_ = [t for x in desk.list("task") + desk.list("item") + desk.list("event") if re.search(r"\b(present|gift|card|birthday|party)\b", t := flat(f"{x['title']} {x.get('for', '')}"))]
     for p in desk.list("person"):
         if not p["birthday"]: continue

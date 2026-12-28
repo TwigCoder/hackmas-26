@@ -9,7 +9,7 @@ import datetime as dt
 import hashlib
 import re
 
-from . import ai, money, reader, say
+from . import ai, money, reader, say, ties
 from .ai import Away
 
 PRICE = re.compile(r"^(?P<what>.*?[A-Za-z].*?)[\s.:]*(?:[£$€]\s?)?(?P<v>-?\d{1,5}[.,]\d\d)\s*[A-Z*]{0,2}$")
@@ -66,9 +66,14 @@ def pair(m, bank: list[dict]) -> dict[str, dict]:
 
 
 def keep(m, text: str) -> dict | None:
-    """Reads one and files it. Returns what to say."""
+    """Reads one, files it, and ticks off what was on the shopping list. Returns what to say."""
     r = read(m, text)
     if not r: return None
+    got = _file(m, r)
+    return {**got, "said": got["said"] + ("" if got["said"].startswith("I already") else ties.tick_off(m, r))}
+
+
+def _file(m, r: dict) -> dict:
     r["id"] = "rc-" + hashlib.sha256(f"{r['shop'].lower()}|{r['date']}|{r['total']}|{len(r['items'])}".encode()).hexdigest()[:12]; f = f"{r['currency']}{r['total']:,.2f}"; day = say.day(r["date"], m.us)
     if m.journal.get(f"receipt/{r['id']}"): return {"id": r["id"], "said": f"I already have that {r['shop']} receipt."}
     m.journal.set(f"receipt/{r['id']}", r); bank = pair(m, money.banked(m)).get(r["id"]); things = f"{len(r['items'])} thing{'s' * (len(r['items']) != 1)}, {f}" if r["items"] else f

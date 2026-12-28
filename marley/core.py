@@ -14,7 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import ahead, ai, alert, doorstep, errors, family, fit, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
-from . import know, meals, meet, money, receipts, remind, letters, papers, say
+from . import know, meals, meet, money, receipts, remind, letters, papers, say, ties
 from .apps import desk, gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -154,10 +154,13 @@ class Marley:
         self.heard = []; learned = [x for w, f in know.catch(said) if (x := know.add(self, w, f))] if mine and not re.match(r"(?i)(?:note|remember)\b", said) else []
         if mine and know.only(said) and not re.match(r"(?i)(?:note|remember)\b", said):
             back = " and ".join(dict.fromkeys(x["who"] if x["who"] != know.YOU else "you" for x in learned))
-            return {"id": "", "status": "empty", "goal": said, "changes": [], "said": f"I’ll remember that about {back}." if back else "I know that already.", "learned": learned}
+            return {"id": "", "status": "empty", "goal": said, "changes": [], "said": (f"I’ll remember that about {back}." if back else "I know that already.") + next((f" {e['title']} has {x[2]} on the menu, so you may want to change that." for e in ahead.plans(self, 14) if (x := ties.wont_eat(self, e)) and x[0] in {f["who"] for f in learned}), ""), "learned": learned}
         p = self._propose(goal, *a, **k)
         for w, f in self.heard:
             if x := know.add(self, w, f): learned.append(x)
+        if learned and p.get("status") == "unsure":  # there was nothing to do but remember it
+            p = {**p, "status": "empty", "said": f"I’ll remember that about {' and '.join(dict.fromkeys(x['who'] if x['who'] != know.YOU else 'you' for x in learned))}."}
+        if learned and p.get("status") == "empty" and (hit := next((f"{e['title']} has {x[2]} on the menu, so you may want to change that." for e in ahead.plans(self, 14) if (x := ties.wont_eat(self, e)) and x[0] in {f["who"] for f in learned}), "")): p = {**p, "said": f"{p['said']} {hit}"}
         if learned: p = {**p, "learned": learned}; p.get("id") and self.journal.set(f"proposal/{p['id']}", p)
         return self.carry_out(p) if mine or k.get("origin", "you") == "you" and p.get("recipe") else p
 
@@ -232,7 +235,7 @@ class Marley:
             goal = goal or commands[0]
             extra = {"shell": [{"command": c, **shell(world, c, folder)} for c in commands]}
         else:
-            if origin == "you" and not recipe and (did := plain.cleaned(typed, world, self.clock().date())):
+            if origin == "you" and not recipe and (did := plain.cleaned(typed, world, self.clock().date()) or plain.cleared(typed, world, self.clock(), self.us)):
                 if not world.changes: return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": did}
                 return self.settle(world, goal, did, {"plain": True, "guess": True, "ai": True}, origin, hold)
             if origin == "you" and not recipe and re.match(r"(?i)(?:text|message|call|ring|wish) (?!me\b)\w+\b.{3,80}\b(?:today|tonight|tomorrow|on \w+day)[.!]?$", typed.strip()): typed = goal = f"remind me to {typed[:1].lower()}{typed[1:]}"
@@ -283,13 +286,14 @@ class Marley:
             elif said := plain.guess(typed, world, self.clock(), self.us):
                 extra = {"plain": True, "guess": any(c["kind"] != "item" and not (c["kind"] == "event" and not c["fields"].get("allday")) for c in world.changes)}  # a day and a time is clear enough
             elif origin == "you" and goal:
-                return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "I’m not sure what to do with that."}
+                return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "My AI is busy right now, so I couldn’t work that out. Try again in a minute." if time.time() - getattr(self, "late", 0) < 5 else "I’m not sure what to do with that."}
             else:
                 raise Refused("Tell me what you need first.")
         return self.settle(world, goal, said, extra, origin, hold)
 
     def settle(self, world, goal: str, said: str, extra: dict, origin: str = "you", hold: bool = False) -> dict:
         """Checks what's been worked out, and puts it in front of you."""
+        if (also := ties.follow(self, world)) and said: said = f"{said} {also[:1].upper()}{also[1:]}"
         guard.check(world.changes, self.mind, self.rules(), typed=bool(extra.get("plain")) and origin == "you")
         if not extra.get("plain"): world.changes[:] = lessons.flag(self, world.changes, alone=origin != "you")
         for c in world.changes:
@@ -311,7 +315,7 @@ class Marley:
             except ai.Away: got = None
             if got and got["made"]: return {**got, "ideas": True}
         try: got = self.brain.request(world, typed)
-        except ai.Away: return None
+        except ai.Away: self.late = time.time(); return None
         if got["intent"] == "ask": return {"id": "", "status": "ask", "goal": typed, "changes": [], "said": ""}
         if got["intent"] == "write" and len(typed.split()) < 8 and not re.search(r"\b(?:about|saying|that|asking|because|for the|to (?:say|ask|thank|tell|cancel|let)|thank|sorry|invite)\b", typed, re.I):
             return {"made": 0, "reply": "", "question": {"text": "What would you like it to say?", "options": []}}
@@ -333,7 +337,7 @@ class Marley:
 
     def _take(self, name, text, data, kind, keep, first, mail, real=False) -> dict:
         p = self._taken(name, text, data, kind, keep, first, mail, real)
-        if self.letter and not p.get("scam") and not mail and (x := meet.consider(self, self.letter[1], "", [p])): p = {**p, "meet": x["id"]}
+        if self.letter and not p.get("scam") and not p.get("settled") and not mail and (x := meet.consider(self, self.letter[1], "", [p])): p = {**p, "meet": x["id"]}
         return p
 
     def _taken(self, name, text, data, kind, keep, first, mail, real=False) -> dict:
@@ -404,6 +408,9 @@ class Marley:
             symbol = symbol or money.symbol(self)  # many banks leave it out
             p = self.propose(goal="Regular payments", work=lambda w: reader.statement(w, spent, symbol, now))
             money.keep(self, name, spent, symbol)
+            if paid := ties.settle_bills(self):
+                p = {**p, "said": f"{p.get('said', '')}{paid}".strip()}
+                if p.get("id"): self.journal.set(f"proposal/{p['id']}", p)
             p["money"] = True
             return p
         if receipts.looks(text) and not self.trial and (kept := receipts.keep(self, text)):
@@ -419,15 +426,16 @@ class Marley:
         body, sly = ai.orders(body)
         if self.model:
             return self._study(subject, body, [])
+        if not real and not self.trial and (x := ties.changed_by(self, body, sender)): return {**self.propose(goal=subject, work=lambda w: ties.rearrange(self, x, w), hold=True), "settled": True}
         read, gone = {}, []
         def work(w):
             if self.brain.on:
                 try:
                     if got := self.brain.letter(w, subject, body, "calendar" if "calendar" in self.apps else "desk", sender, real):
-                        read.update(got)
-                        return reader.tell(got["found"], subject)
+                        read.update(got); same = ties.same_bill(self, w, f"{subject} {body[:1500]}")
+                        return same or reader.tell(got["found"], subject)
                 except ai.Away: pass
-            return self._letter(w, subject, body, now, gone)
+            told = self._letter(w, subject, body, now, gone); return ties.same_bill(self, w, f"{subject} {body[:1500]}") or told
         p = self.propose(goal=subject, work=work, hold=True)  # give() decides what goes straight in
         if read:
             p["gist"], p["ai"] = read["gist"], True
@@ -600,13 +608,14 @@ class Marley:
                     fields, ticked = {"due": say.next_due(now["due"], now["every"], self.clock().date())}, flag == "paid"
             w.change(op, target, fields, "You did this")
             if now and target.startswith("desk:bill/") and (fields == {"paid": True} or ticked): money.paid(w, {**now, 'ref': target}, self.clock().date())
+            also = ties.follow(self, w)
             if not w.changes:  # someone else in the house got there first
                 return {"status": "done", "link": "", "links": [], "next": None}
             all_ = self.live.commit(w.changes, "you", goal)
             out = all_[0]
             if out["status"] != "done":
                 raise Refused(out["error"])
-            return {**out, "links": [x["link"] for x in all_ if x["status"] == "done"], "next": fields.get("due") if now and now.get("every") and set(fields) == {"due"} else None}
+            return {**out, "also": also, "links": [x["link"] for x in all_ if x["status"] == "done"], "next": fields.get("due") if now and now.get("every") and set(fields) == {"due"} else None}
 
     def dismiss(self, pid: str) -> None:
         p = self.proposal(pid)
@@ -758,4 +767,4 @@ class Marley:
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] in ("event", "person") and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
-                **soon, "post": mailbox.state(self), "aside": doorstep.state(self), "alerts": alert.state(self), "facts": know.state(self), "plan": self.plan_state(), "meets": meet.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
+                **soon, "ties": ties.goes_with(self), "post": mailbox.state(self), "aside": doorstep.state(self), "alerts": alert.state(self), "facts": know.state(self), "plan": self.plan_state(), "meets": meet.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}

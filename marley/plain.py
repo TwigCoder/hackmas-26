@@ -214,7 +214,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
         rows = [{**i, "kind": "item"} for i in world.list("desk", "item") if not i["got"]]
         for row in rows: tick(world, row, now, us)
         return "Everything's off the shopping list." if rows else "Your shopping list is already empty."
-    m = re.match(r"(?:i(?:'ve| have)?\s+)?(?:just\s+)?(paid|got|bought|picked up|did|done|finished|completed|mark|tick off|finish|complete|check off|cross off)(?:\s+with)?:?\s+(.+?)(?:\s+(?:as )?(?:done|paid|off|already|today))?$", g, re.I)
+    m = re.match(r"(?:i(?:'ve| have)?\s+)?(?:(?:just|already)\s+)*(paid|got|bought|picked up|did|done|finished|completed|mark|tick off|finish|complete|check off|cross off)(?:\s+with)?:?\s+(.+?)(?:\s+(?:as )?(?:done|paid|off|already|today))?$", g, re.I)
     if m:
         verb = m.group(1).lower()
         order = ["bill", "task"] if verb == "paid" else ["item", "task"] if verb in ("got", "bought", "picked up") else ["task", "bill", "item"]
@@ -227,6 +227,8 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
                 for row in rows: tick(world, row, now, us)
                 return "Off the shopping list."
         if verb in ("paid", "got", "bought", "picked up", "tick off", "check off", "cross off"): raise Refused(f"I couldn't find “{m.group(2)}” on your lists.")
+    if m := re.match(r"(\w+) (?:has |just |finally )*(?:paid|payed) (?:me|us) back\b", g, re.I):
+        if row := next((t for t in world.list("desk", "task") if not t["done"] and m[1].lower() in t["title"].lower() and re.search(r"(?i)\b(?:collect|owes?|get back|lent|borrowed)\b|[£$€]\d", t["title"])), None): return tick(world, {**row, "kind": "task"}, now, us)
     if m := re.match(r"(?:rename|call)\s+(.+?)\s+(?:to|as)\s+(.+)$", g, re.I):
         if row := pick(world, ["item", "task", "event", "bill", "note"], m.group(1), calendar, live):
             world.change("update", row["ref"], {"title": cap(m.group(2))}, "You asked me to rename it")
@@ -349,6 +351,27 @@ def cleaned(typed: str, world: Rehearsal, today: dt.date) -> str | None:
     left = len(rows) - off - twice; name = "thing to buy" if kind == "item" else "to-do"; count = f"{left} {name if left == 1 else 'things to buy' if kind == 'item' else 'to-dos'} left."
     did = [f"took off {off} you’ve {'got' if kind == 'item' else 'finished'}" if off else "", f"took off {twice} that {'was' if twice == 1 else 'were'} there twice" if twice else "", f"moved {late[0] if len(late) == 1 else f'{len(late)} late ones'} to today" if late else ""]; did = [d for d in did if d]
     return f"I {' and '.join([', '.join(did[:-1]), did[-1]] if len(did) > 1 else did)}. {count}" if did else f"Nothing to clean up. {count}"
+
+
+CLEAR = re.compile(r"(?i)\b(?:clear|cancel|free up|wipe|drop|delete|remove|empty)\s+(?:out\s+)?(?:(?:my|the)\s+(?:whole\s+)?(?:day|schedule|calendar|plans|afternoon|morning|evening)|everything|all (?:my|the) (?:plans|events|appointments)|all of (?:it|my plans))\b(?P<when>.*)$")
+
+
+def cleared(typed: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
+    """"I'm sick, clear my day tomorrow." What's on that day comes off, and bills and to-dos stay where they are."""
+    m = CLEAR.search(typed.strip()) if len(typed) < 160 else None
+    if not m or "everything" in m[0].lower() and not re.search(r"(?i)\b(?:on|for|today|tonight|tomorrow|this|next)\b", m["when"]): return None  # deleting it all is a different thing
+    try: _, day, _ = when(tidy(m["when"] + " " if m["when"].strip(" .!") else "today"), now, us)
+    except Refused: return None
+    if not day and re.match(r"(?i)[\s,.!]*(?:please|thanks|today)?[\s.!]*$", m["when"]): day = now.date().isoformat()
+    if not day: return None
+    part = re.search(r"(?i)\b(morning|afternoon|evening)\b", typed); lo, hi = {"morning": ("00:00", "12:00"), "afternoon": ("12:00", "17:30"), "evening": ("17:00", "24:00")}.get(part[1].lower() if part else "", ("00:00", "24:00")); d = dt.date.fromisoformat(day); names = []
+    for e in world.list("desk", "event"):
+        if d not in say.days_of(e, d, d) or not e.get("allday") and not (e["start"][11:] < hi and e["end"][11:] > lo) or part and e.get("allday"): continue
+        if e.get("every"): world.change("update", e["ref"], {"skip": [*(e.get("skip") or []), day]}, "You cleared that day")
+        else: world.change("remove", e["ref"], None, "You cleared that day")
+        names.append(e["title"])
+    where = f"{say.day(day, us)}" + (f" {part[1].lower()}" if part else "")
+    return f"{where} is clear. I took off {', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else names[0]}." if names else f"There’s nothing on {where} to clear."
 
 
 def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: bool = False) -> str | None:
