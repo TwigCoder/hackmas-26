@@ -27,7 +27,8 @@ function firstPage() {
     el('p', { class: 'big' }, 'I’m Marley. Show me the mail, a school flyer or a bank statement, and I’ll fill in your calendar, your to-do list and where the money goes.'),
     el('label', { class: 'field' }, el('span', {}, 'What’s your first name?'), name), el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Get started'), el('button', { class: 'act', type: 'button', onclick: () => { location.hash = 'tour'; } }, 'Take the tour first')),
     signedIn() ? '' : el('p', { class: 'have' }, 'Already have an account? ', el('button', { class: 'act', type: 'button', onclick: () => openSign('in') }, 'Sign in')),
-    el('p', { class: 'fine' }, `${S.pinecone.connected ? 'What you add is encrypted with a key that’s only for your home, here and in the backup.' : 'What you add is encrypted with a key that’s only for your home.'} I never spend money or send anything myself.`));
+    el('p', { class: 'have' }, el('a', { class: 'act', href: 'overview.html' }, 'Overview of the project (for judges)')),
+    el('p', { class: 'fine' }, `${S.pinecone.connected ? 'What you add is encrypted with a key that’s only for your home, here and in the backup.' : 'What you add is encrypted with a key that’s only for your home.'} I never spend money, and I never write to anyone but you.`));
   const people = el('div', { class: 'people' }, personRow()), chip = f => el('button', { type: 'button', 'aria-pressed': 'false', onclick: e => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); } }, f);
   const diets = S.you.food.slice(0, 3).map(chip), avoid = S.you.food.slice(3).map(chip);
   diets.forEach(b => b.addEventListener('click', () => diets.forEach(x => { if (x !== b) x.setAttribute('aria-pressed', 'false'); })));

@@ -1,6 +1,6 @@
 'use strict';
 /* Keeps the page itself on the phone, so it opens with no signal. Your things never go in here. */
-const CACHE = 'marley-8', FILES = ['/', 'style.css', 'read.js', 'start.js', 'app.js', 'smart.js', 'account.js', 'solve.js', 'plan.js', 'views.js', 'today.js', 'mail.js', 'tour.js', 'icon.svg', 'fell.woff2', 'sans400.woff2', 'sans500.woff2', 'sans700.woff2', 'courier.woff2'];
+const CACHE = 'marley-9', FILES = ['/', 'style.css', 'read.js', 'start.js', 'app.js', 'smart.js', 'account.js', 'solve.js', 'plan.js', 'views.js', 'today.js', 'mail.js', 'tour.js', 'icon.svg', 'fell.woff2', 'sans400.woff2', 'sans500.woff2', 'sans700.woff2', 'courier.woff2'];
 const good = r => r.ok && r.type === 'basic' && !r.redirected;
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => fetch(f, { cache: 'reload' }).then(r => good(r) && c.put(f, r)).catch(() => {}))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('marley-') && k !== CACHE && k !== 'marley-shared').map(k => caches.delete(k)))).then(() => clients.claim())));
@@ -8,7 +8,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (u.origin !== location.origin) return;
   if (e.request.method === 'POST' && u.pathname === '/share') return e.respondWith(keep(e.request));
   if (e.request.method !== 'GET' || /^\/(api|readers|healthz)/.test(u.pathname)) return;
-  const key = e.request.mode === 'navigate' ? '/' : u.pathname;
+  const key = e.request.mode === 'navigate' && !u.pathname.endsWith('.html') ? '/' : u.pathname;
   // The newest page when there's a signal. The kept one when there isn't, or it's taking too long.
   e.respondWith((async () => {
     const c = await caches.open(CACHE), had = await c.match(key), net = fetch(e.request).then(r => { if (good(r)) c.put(key, r.clone()); return r; });

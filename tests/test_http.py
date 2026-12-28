@@ -138,3 +138,13 @@ def test_a_crowd_at_the_door(tmp_path):
         assert call(8124, "/api/do", {"op": "create", "target": "desk:task", "fields": {"title": "Buy\0 milk"}}, **H)[0] == 200
         assert json.loads(call(8124, "/api/world", **H)[1])["desk"][0]["title"] == "Buy milk"
     finally: p.kill()
+
+
+def test_the_page_for_judges(tmp_path):
+    p = serve(tmp_path, 8125, MARLEY_PRACTICE="1")
+    try:
+        code, page = call(8125, "/overview.html"); page = page.decode() if isinstance(page, bytes) else page
+        assert code == 200 and 'href="/#tour"' in page and "Fly.io" in page and "Pinecone" in page
+        for f in ("shot-letter.png", "shot-pinecone.png"): assert f in page and (ROOT / "web" / f).is_file()
+        assert "overview.html" in (ROOT / "web" / "start.js").read_text()
+    finally: p.kill()
