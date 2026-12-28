@@ -498,7 +498,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, {}
     if path == "/api/do":
         m.seen_world = (0, None)
-        return 200, m.do(b["op"], b["target"], dict(b.get("fields") or {}))
+        return 200, m.do(str(b["op"]), str(b["target"]), dict(b.get("fields") or {}))
     if path == "/api/trust":
         m.trust.decline(b["key"]) if b["mode"] == "later" else m.trust.set(b["key"], b["mode"])
         return 200, {}
@@ -581,9 +581,20 @@ def account(room: Homes, headers, do: str, b: dict) -> tuple[dict, str | None]:
     raise Refused("I don’t know how to do that.")
 
 
+def tidy(v):
+    """Without the invisible zero characters some files are full of, which nothing here can use."""
+    return v.replace("\0", "") if isinstance(v, str) else {k: tidy(x) for k, x in v.items()} if isinstance(v, dict) else [tidy(x) for x in v] if isinstance(v, list) else v
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 256  # five, by default, and everyone after that waits a second to be let in
+
+
 def handler(room):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        timeout = 90  # someone who connects and then says nothing doesn't keep a thread for ever
 
         def log_message(self, *a): pass
 
@@ -632,7 +643,7 @@ def handler(room):
                 lang = self.headers.get("X-Marley-Lang", "")[:12]
                 if lang and lang != m.journal.get("lang"):
                     m.journal.set("lang", lang)
-                body = json.loads(raw)
+                body = tidy(json.loads(raw))
                 if not isinstance(body, dict):
                     raise Refused("Send an object")
                 status, value = answer(m, room, method, path, body)
@@ -643,7 +654,7 @@ def handler(room):
             except SignIn as e: self.json(401, {"error": str(e), "signin": True})
             except (Refused, MemoryError_, Broken) as e:
                 self.json(409, {"error": str(e)})
-            except (KeyError, TypeError, ValueError) as e:
+            except (KeyError, TypeError, ValueError, RecursionError) as e:
                 self.json(400, {"error": f"That request doesn't make sense: {e}"})
             except Exception as e:
                 traceback.print_exc()
@@ -675,6 +686,4 @@ def main() -> None:
     room = (Homes if os.environ.get("MARLEY_PRACTICE") == "1" else Yours)(ROOT)
     port = int(os.environ.get("PORT", "8080"))
     print(f"Marley is listening on port {port}" + (" (homes)" if room.practice else ""), flush=True)
-    server = ThreadingHTTPServer((os.environ.get("MARLEY_HOST", "0.0.0.0"), port), handler(room))
-    server.daemon_threads = True
-    server.serve_forever()
+    Server((os.environ.get("MARLEY_HOST", "0.0.0.0"), port), handler(room)).serve_forever()

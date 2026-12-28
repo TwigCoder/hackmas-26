@@ -98,6 +98,20 @@ The Sprite sleeps when nobody's using it. Marley sets its own Sprite automations
 
 `alert.py` decides what's worth interrupting you for. It writes only to the address you confirmed, sends nothing twice, keeps what can wait until morning, and stops at 12 emails a day.
 
+### Under load, on real Sprites
+
+Measured on December 28.
+
+| Test | Result |
+|---|---|
+| An alarm on a sleeping Sprite, with nobody connected | Frozen after 30 seconds. Awake one second into the set minute, and frozen again half a second after the job |
+| The live service killed three times | Back in 0.4 to 3 seconds |
+| Killed 8 times in the middle of writing | 1,161 changes confirmed, none missing from the count, and the history checks out |
+| 29 people clicking without a pause for 14 seconds | 1,659 requests, no errors, 63 MB of memory |
+| 40 letters at once, then 30 questions ten at a time, with real Pinecone | Every letter took under 0.11 seconds. Half the questions were answered within 0.18 seconds, the slowest in 0.67 |
+
+An open terminal keeps a Sprite awake, so close it if you want yours to sleep.
+
 ### The AI, and what keeps it honest
 
 The first thing Marley does is set up its AI. It runs on Gemini, Claude or OpenAI, whichever connector you've added, and shows a Connect button for anything missing, Pinecone included. (Only Gemini has been run live. The other two follow their public documentation.) The AI reads the letters, untangles what you type, answers questions and writes for you (`ai.py`). It suggests; it never acts. Marley checks each suggestion before you see it:

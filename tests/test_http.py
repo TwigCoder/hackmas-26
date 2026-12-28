@@ -122,3 +122,19 @@ def test_a_new_home_is_empty_lasting_and_yours(tmp_path):
         codes = [call(8123, "/api/rules/drop", {"id": "x"}, **H)[0] for _ in range(125)]
         assert codes[0] != 429 and codes[-1] == 429
     finally: p.kill()
+
+
+def test_a_crowd_at_the_door(tmp_path):
+    """A burst of people who connect at once, some of whom never say anything. Nobody waits a second to be let in."""
+    import socket, time
+    p = serve(tmp_path, 8124, MARLEY_PRACTICE="1"); H = {"X_Marley_Visitor": "d" * 32}
+    try:
+        t, idle = time.time(), []
+        for _ in range(150):
+            c = socket.create_connection(("127.0.0.1", 8124)); c.sendall(b"POST /api/do HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n{"); idle.append(c)
+        assert call(8124, "/api/state", **H)[0] == 200 and time.time() - t < 8  # a queue of five took twenty seconds
+        for c in idle: c.close()
+        assert call(8124, "/api/do", {"op": None, "target": None}, **H)[0] == 409
+        assert call(8124, "/api/do", {"op": "create", "target": "desk:task", "fields": {"title": "Buy\0 milk"}}, **H)[0] == 200
+        assert json.loads(call(8124, "/api/world", **H)[1])["desk"][0]["title"] == "Buy milk"
+    finally: p.kill()
