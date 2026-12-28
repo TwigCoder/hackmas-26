@@ -283,8 +283,11 @@ def take(m, full: dict) -> str:
 def _asked(m, said: str, subject: str) -> str:
     """Something you wrote to him yourself. Done like anything you'd type, and a question gets its answer by email."""
     if alert.reply(m, subject, said): return "asked"
+    if re.search(r"\?\s*$", said) or re.match(r"(?i)(?:what|when|where|who|how|which|am i|do i|is there|did)\b", said):
+        got = solve.answer(m, said, []); back = got.get("told") or (got["answers"][0]["said"] if got.get("answers") else "") or got.get("say") or "\n".join(f"{say.day(r['when'], m.us)}{' at ' + say.clock(r['time']) if r.get('time') else ''}: {r['title']}" for r in got.get("agenda") or []) or (f"Nothing {got['name']}." if "agenda" in got else "")
+        if back: _reply(m, subject, back); return "asked"
     pr, back = m.propose(goal=said, straight=True), ""  # nobody's there to answer questions
-    if pr["status"] == "done": back = pr["said"] or "Done."
+    if pr["status"] == "done" or pr["status"] == "empty" and pr.get("said"): back = pr["said"] or "Done."
     elif pr.get("sure"): m.commit(pr["id"], [c["n"] for c in pr["changes"]], pr["seal"], by="marley")
     elif pr["status"] == "ask" or pr["status"] == "unsure" and "?" in said:
         got = papers.ask(m, said); back = got.get("told") or (got["answers"][0]["said"] if got.get("answers") else "") or "\n".join(f"{say.day(r['when'], m.us)}: {r['title']}" for r in got.get("agenda") or [])

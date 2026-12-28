@@ -66,7 +66,7 @@ class Gemini:
                 if deep and form == 0: body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "medium"}
                 if form == 2: body["systemInstruction"]["parts"][0]["text"] += "\n\nReply with JSON that fits this schema:\n" + json.dumps(schema)
                 try:
-                    out = self.http("POST", f"/v1beta/models/{model}:generateContent", body, timeout=20 if deep else 12)
+                    out = self.http("POST", f"/v1beta/models/{model}:generateContent", body, timeout=20 if deep else 15 if len(text) > 1500 or "entries" in schema.get("properties", {}) else 8)
                     best = (out.get("candidates") or [{}])[0]
                     said = "".join(p.get("text", "") for p in (best.get("content") or {}).get("parts", []) if not p.get("thought"))
                     got = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", said.strip()))
@@ -219,6 +219,20 @@ def week(now: dt.datetime) -> str:
     return f"It is {now:%A %Y-%m-%d, %H:%M}. The next two weeks: " + ", ".join(f"{d + dt.timedelta(days=n):%a %Y-%m-%d}" for n in range(14)) + "." + (" Next week starts tomorrow." if d.weekday() == 6 else "") + (lambda s: f" This weekend is {s} and {s + dt.timedelta(days=1)}, starting the evening of {s - dt.timedelta(days=1)}.")(d + dt.timedelta(days=(5 - d.weekday()) % 7))
 
 
+def named_day(m, asked: str) -> dt.date | None:
+    """When the quiz, exam or project they named is, from their calendar or a letter such as a syllabus."""
+    from . import whole
+    now = m.clock().date(); keys = [k for k in re.findall(r"(?i)\b(?:quiz|exam|midterm|final|test|project|assignment|essay|presentation|homework)s?(?: ?\d+)?", asked) if len(k) > 3]
+    for k in keys:
+        hit = sorted(e["start"][:10] for e in m.apps["desk"].list("event") if k.lower() in e["title"].lower() and e["start"][:10] >= str(now) and not re.match(r"(?i)study|review", e["title"]))
+        if hit: return _date(hit[0])
+        for r in whole.letters(m, asked, 14):
+            if x := re.search(rf"(?i)\b{re.escape(k)}\b", r["text"]):
+                g = reader.DATES.search(re.split(r"[;\n]", r["text"][x.end():x.end() + 60])[0]); d = g and reader.date_of(g, now, m.us)
+                if d and now <= d < now + dt.timedelta(days=300): return d
+    return None
+
+
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 
 
@@ -310,6 +324,7 @@ class Brain:
     # -- reading a letter --------------------------------------------------------------
     def letter(self, world: Rehearsal, subject: str, text: str, target: str, sender: str = "", real: bool = False) -> dict | None:
         """Puts what a letter asks for into the rehearsal. None means nothing it said could be trusted."""
+        text = reader.unjoined(text)
         now, us = self.m.clock(), self.m.us
         ask = lambda: self.ask(
             f"{week(now)} Dates like 03/04 are {'month first' if us else 'day first'}. Someone has shown you a letter, email or notice they were sent. {SAFE}\n"
@@ -348,7 +363,7 @@ class Brain:
         spoken = {d for x_ in reader.DATES.finditer(text) if (d := reader.date_of(x_, today, us))}
         for x in (got.get("entries") or [])[:30]:
             if not isinstance(x, dict): continue
-            kind, title, quote = x.get("kind"), _clean(x.get("title"), 90), _clean(x.get("quote"), 300)
+            kind, title, quote = x.get("kind"), _clean(x.get("title"), 90), reader.unjoined(_clean(x.get("quote"), 300))
             day, last, at, till = _date(x.get("date")), _date(x.get("end_date")), _time(x.get("time")), _time(x.get("end_time"))
             if re.search(r"(?i)\b(survey|sweepstakes|prize draw|feedback)\b", title) and re.search(r"(?i)unsubscribe|to win\b|gift card", text): advert = True; continue
             if not title or len(_flat(quote)) < 4 or _flat(quote) not in flat: dropped += 1; continue  # words that aren't in the letter
@@ -388,7 +403,7 @@ class Brain:
             elif kind == "bill" and day:
                 if (note := _clean(x.get("note"), 120)) and grounded(note, text): why += f" {note.rstrip('.')}."
                 key, app, f = ("bill", title.lower(), str(day)), "desk:bill", {"title": title, "amount": amount, "currency": say.symbol_in(text, quote) or ("$" if us else "£"), "due": str(day), "every": repeat if repeat in ("week", "month", "quarter", "year") else ""}
-            elif kind in ("task", "bill"): key, app, f = ("task", title.lower(), str(day or "")), "desk:task", {"title": title, "due": str(day or ""), "time": at if day else "", "notes": f"For: {about}"}
+            elif kind in ("task", "bill"): key, app, f = ("task", title.lower(), str(day or "")), "desk:task", {"title": title, "due": str(day or ""), "time": at if day else "", "notes": f"For: {about}", **({"every": repeat} if repeat and day else {})}
             elif kind == "buy":  # "Lunch (NO NUTS)" is not the same thing as lunch
                 if (note := _clean(x.get("note"), 40).rstrip(".")) and grounded(note, text) and re.search(r"(?i)\b(no|not|without|free|only|size|must)\b", note) and note.lower() not in title.lower(): title += f" ({note.lower() if note.isupper() else note[:1].lower() + note[1:]})"
                 key, app, f = ("item", title.lower(), ""), "desk:item", {"title": title[:1].upper() + title[1:], "for": about}
@@ -505,7 +520,7 @@ class Brain:
             "- 3 to 5 short questions, the most important first, in everyday words. Think of how many people, the budget, when, how much time they have, where, what they already have or know, how hard to push, and what to avoid.\n"
             "- options: 2 to 5 short likely answers each, specific to this. best: the one of them you'd guess, using what's known.\n"
             "- Never ask what they've already said, what's already known, what an earlier answer settles, or what's on their calendar. Never ask about the weather, or which day when they've said how to choose it: the forecast and their calendar settle that.",
-            f"They asked: {said[:1500]}\n<<<\nWhat's known:\n{know.lines(m, said) or 'nothing'}\nWhat they answered for earlier plans:\n{chr(10).join(f'{k} {v}' for k, v in (m.journal.get('prefs/plans') or {}).items()) or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} {e['title']}" for e in soon[:20]) or "nothing") + "\n>>>",
+            f"They asked: {said[:1500]}\n<<<\nWhat's known:\n{know.lines(m, said) or 'nothing'}\nWhat they answered for earlier plans:\n{chr(10).join(f'{k} {v}' for k, v in (m.journal.get('prefs/plans') or {}).items()) or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} {e['title']}" for e in soon[:20]) or "nothing") + self.papers_on(said) + "\n>>>",
             O({"questions": L(O({"ask": T(), "options": L(T(), 5), "best": T()}), 5)}))
         out = []
         for n, q in enumerate(got.get("questions") or []):
@@ -514,6 +529,11 @@ class Brain:
             o = list(dict.fromkeys(up(x) for x in q.get("options") or [] if _clean(x, 48)))[:5]; best = up(q.get("best"))
             if len(o) > 1: out.append({"id": f"q{n}", "label": label, "kind": "one", "options": o, "value": best if best in o else o[0]})
         return out[:5]
+
+    def papers_on(self, said: str) -> str:
+        """What their letters say about it, so a plan for a quiz knows when the quiz is."""
+        from . import whole
+        got = whole.letters(self.m, said, 14); return "\nFrom their own letters and papers:\n" + "\n".join(r["text"][:300] for r in got) if got else ""
 
     def scheme(self, world: Rehearsal, said: str) -> dict:
         """A whole plan, with the thinking already done."""
@@ -536,10 +556,10 @@ class Brain:
             "- unsure: up to 3 short things you took for granted, like 'I took it as 10 guests.' form: up to 4 short questions whose answers would really change this, each with 2 to 5 likely answers. Not things already known.\n"
             "- facts: anything they said that will still be true next month about someone, with who it's about (You for them).\n"
             "- reply: one short sentence on what the plan is, without saying please check.",
-            f"They asked: {said[:2000]}\n<<<\nWhat's known:\n{known or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} to {e['end'][11:]} {e['title']}" for e in soon[:40]) or "nothing") + ("\nTo do and to pay:\n" if whole else "\nAlready on their lists, not part of this plan:\n") + ("\n".join(f"{x['title']}{', due ' + x['due'] if x['due'] else ''}" for k in ("task", "bill") for x in world.list("desk", k) if not x.get("done") and not x.get("paid"))[:2500] or "nothing") + weather + "\n>>>" + (f"\nIt has already been worked out that this happens on {picked['day']} at {picked['at']}, from the forecast and their calendar. Use exactly that for the main event, and put everything that comes before it on or before that day." if picked and picked["day"] else ""),
+            f"They asked: {said[:2000]}\n<<<\nWhat's known:\n{known or 'nothing'}\nOn their calendar:\n" + ("\n".join(f"{e['start']} to {e['end'][11:]} {e['title']}" for e in soon[:40]) or "nothing") + ("\nTo do and to pay:\n" if whole else "\nAlready on their lists, not part of this plan:\n") + ("\n".join(f"{x['title']}{', due ' + x['due'] if x['due'] else ''}" for k in ("task", "bill") for x in world.list("desk", k) if not x.get("done") and not x.get("paid"))[:2500] or "nothing") + weather + self.papers_on(asked) + "\n>>>" + (f"\nIt has already been worked out that this happens on {picked['day']} at {picked['at']}, from the forecast and their calendar. Use exactly that for the main event, and put everything that comes before it on or before that day." if picked and picked["day"] else ""),
             O({"reply": T(), "events": L(O({"title": T(), "date": T("YYYY-MM-DD"), "time": T("24-hour HH:MM, or empty"), "minutes": {"type": "integer"}, "place": T(), "notes": T()}, ["title", "date", "time", "minutes", "notes"]), 30), "tasks": L(O({"title": T(), "date": T("YYYY-MM-DD"), "notes": T()}), 8), "items": L(O({"title": T(), "for": T()}), 30),
                "unsure": L(T(), 3), "form": L(O({"label": T(), "options": L(T(), 5)}), 4), "until": T("the last day this plan has to reach, YYYY-MM-DD"), "facts": L(O({"who": T(), "fact": T()}), 5)}))
-        ends = until(asked, now.date()); far = (ends - now.date()).days if ends and re.search(r"(?i)\b(?:study|exam|midterm|final|test|train|run|marathon|\d+k|learn|practi[cs]e|resolution|revise|habit|get (?:fit|better|in shape))\b", asked) else 0
+        ends = until(asked, now.date()) or named_day(m, asked); far = (ends - now.date()).days if ends and re.search(r"(?i)\b(?:study|exam|midterm|final|test|train|run|marathon|\d+k|learn|practi[cs]e|resolution|revise|habit|get (?:fit|better|in shape))\b", asked) else 0
         if 9 < far < 200: rules_ = (rules_[0], rules_[1] + f"\nThis goes on until {ends}, {far} days from now. Give at least {min(30, far // 7 * 3)} events, spread over all of it, the last within 3 days of {ends}. Every session is an event, not a task.", rules_[2])
         got = self.ask(*rules_)
         if food and len(got.get("items") or []) < 5 and not re.search(r"(?i)\brestaurant|eat(?:ing)? out|order(?:ed|ing)? in|cater|takeout|take-out|out in town", said):
@@ -635,6 +655,9 @@ class Brain:
         try: amount = round(float(x.get("amount") or 0), 2)
         except (TypeError, ValueError): amount = 0
         if amount and f"{amount:.2f}".rstrip("0").rstrip(".") not in numbers(said): amount = 0  # never a price they didn't say
+        if step == "change" and row and title and title.lower() != (row.get("title") or row.get("name") or "").lower() and not re.search(r"(?i)\b(?:it|that|this|them|one|rename|call)\b", said):
+            words = lambda s: {w[:5] for w in re.findall(r"[a-z]{3,}", s.lower())} - {"the", "and", "for", "with"}
+            if not words(row.get("title") or row.get("name") or "") & words(said): step, row = "add", None  # "quiz 1 got pushed" isn't about the final
         if step in ("finish", "remove", "change", "skip"):
             if not row: return 0
             k = row["kind"]
@@ -665,10 +688,10 @@ class Brain:
         if not title: return 0
         if at and not {f"{int(at[:2])}:{at[3:]}", str(int(at[:2])), str(int(at[:2]) % 12 or 12), f"{int(at[:2]) % 12 or 12}:{at[3:]}"} & numbers(said) and not re.search(
                 r"morning|noon|midday|midnight|evening|night|lunch|breakfast|dinner|half|quarter|hour|hrs?\b|minute|o'?clock|\b(?:at|by|to|from|around|after|before) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", said, re.I): at = till = ""  # a time they never gave
-        title = title[:1].upper() + title[1:]
+        title = re.sub(r"(?i)\s+(?:got |was |is |has been |has )?(?:pushed|moved|changed|rescheduled|postponed)(?: back)?(?: to)?$", "", title); title = title[:1].upper() + title[1:]
         if kind == "event" and not day: kind = "task"
         found = ""
-        if kind == "event" and not at and not repeat and (not last or last == day) and re.search(r"(?i)\b(min|minutes|hour|hours|hrs?|h)\b|\d\s?h", said) and 10 <= (long := x.get("minutes") if isinstance(x.get("minutes"), int) else 0) <= 600:
+        if kind == "event" and not at and not repeat and (not last or last == day) and re.search(r"(?i)\b(min|minutes|hour|hours|hrs?|h|sessions?|workouts?|around my|find time|fit in|squeeze)\b|\d\s?h", said) and 10 <= (long := x["minutes"] if isinstance(x.get("minutes"), int) and x["minutes"] else 60) <= 600:
             if at := say.opening(world.list("desk", "event"), day, long, self.m.clock(), said): found, till = " It was free then.", f"{dt.datetime.fromisoformat(f'{day}T{at}') + dt.timedelta(minutes=long):%H:%M}"
         if kind == "event":
             end = last if last and last >= day else day
@@ -752,11 +775,12 @@ class Brain:
         """Whether something that came in is worth interrupting someone for."""
         return self.ask(
             f"{week(self.m.clock())} An email has just come in for someone who isn't at their computer. Decide whether to tell them now. {SAFE}\n"
-            "- rules: the numbers of the things they asked to be told about that this email really is. Read them as they'd mean them: 'if my landlord writes' fits a message from the landlord or the letting office, and doesn't fit an advert for flats. Empty when none fits.\n"
+            "- rules: the numbers of the things they asked to be told about that this email really is. Read them as they'd mean them: 'if my landlord writes' fits a message from the landlord or the letting office, and doesn't fit an advert for flats. 'If the school writes' doesn't fit a friend, a coach or a shop. Empty when none fits.\n"
+            "- from: what the sender is to them, in one or two words, like friend, school, landlord, coach, bank, shop, delivery, doctor.\n"
             "- urgent: true only if waiting until tomorrow morning would cost them something: a deadline today or tomorrow, a plan today that changed, someone who needs an answer now, a problem with their home, health, money or travel. A newsletter, receipt, ordinary bill, sale or something due next week is not urgent, whatever words it uses.\n"
-            "- say: one short plain sentence telling them what it is and what it needs, calling them you.",
+            "- say: one short plain sentence telling them what it is and what it needs, calling them you. Name whoever it is really from.",
             "They asked to be told:\n" + ("\n".join(f"{n}. {r}" for n, r in enumerate(rules, 1)) or "nothing in particular") + f"\nFrom: {_clean(sender, 120)}\n<<<\n{words[:7000]}\n>>>",
-            O({"rules": L({"type": "integer"}, 6), "urgent": {"type": "boolean"}, "say": T()}))
+            O({"from": T(), "rules": L({"type": "integer"}, 6), "urgent": {"type": "boolean"}, "say": T()}))
 
     def meals(self, meal: str, days: list[tuple], want: dict, known: str, have: list[str]) -> dict:
         """Real dishes for real days. meals.py checks each one against what to leave out."""

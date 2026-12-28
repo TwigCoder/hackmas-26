@@ -13,15 +13,15 @@ def due(m): return [t["due"] for t in m.apps["desk"].list("task")]
 def got(m): return sorted(i["title"] for i in m.apps["desk"].list("item") if i["got"])
 
 def test_moving_it_moves_what_goes_with_it(p):
-    r = p.do("update", p.ref, {"start": "2027-01-01 14:00", "end": "2027-01-01 16:00"}); assert due(p) == ["2027-01-01"] and r["also"] == "1 to-do for it moved too."
+    r = p.do("update", p.ref, {"start": "2027-01-01 14:00", "end": "2027-01-01 16:00"}); assert due(p) == ["2027-01-01"] and r["also"] == "1 to-do for it moves too."
     p.undo(r["links"]); assert due(p) == ["2026-12-30"] and p.apps["desk"].read(p.ref)["start"] == "2026-12-30 14:00"
 def test_a_new_time_the_same_day_moves_nothing(p): assert not p.do("update", p.ref, {"start": "2026-12-30 15:00", "end": "2026-12-30 17:00"})["also"] and due(p) == ["2026-12-30"]
 def test_never_into_the_past(p): p.do("update", p.apps["desk"].list("task")[0]["ref"], {"due": "2026-12-28"}); p.do("update", p.ref, {"start": "2026-12-28 14:00", "end": "2026-12-28 16:00"}); assert due(p) == ["2026-12-27"]
 def test_deleting_it_takes_the_rest(p):
     p.do("update", next(i["ref"] for i in p.apps["desk"].list("item") if "Bread" in i["title"]), {"got": True}); p.do("create", "desk:item", {"title": "Dog food"})
-    r = p.do("remove", p.ref, {}); assert r["also"] == "1 to-do and 4 things to buy for it went too." and not due(p) and {i["title"] for i in p.apps["desk"].list("item")} == {"Bread, 1 loaf", "Dog food"}
+    r = p.do("remove", p.ref, {}); assert r["also"] == "1 to-do and 4 things to buy for it go too." and not due(p) and {i["title"] for i in p.apps["desk"].list("item")} == {"Bread, 1 loaf", "Dog food"}
     p.undo(r["links"]); assert len(p.apps["desk"].list("item")) == 6 and due(p) == ["2026-12-30"]
-def test_said_in_words(p): x = p.propose("move the picnic to friday"); assert "1 to-do for it moved too" in x["said"] and {c["kind"] for c in x["changes"]} == {"event", "task"}
+def test_said_in_words(p): x = p.propose("move the picnic to friday"); assert "1 to-do for it moves too" in x["said"] and {c["kind"] for c in x["changes"]} == {"event", "task"}
 def test_the_page_knows_what_goes_together(p): assert len(p.state()["ties"][p.ref]) == 6
 
 RECEIPT = "TARGET\n12/27/2026\nBREAD LOAF 3.00\nAPPLE JUICE 4.00\nCHEDDAR CHEESE 5.00\nTOTAL 12.00\nVISA 12.00\nThank you for shopping"
@@ -101,3 +101,71 @@ def test_a_busy_ai_says_so(m):
     b = on(m)
     def ask(*a): raise ai.Away("busy")
     b.ask = ask; assert "AI is busy" in m.propose("frobnicate the quux with a bibble when you get a chance")["said"]
+def test_what_was_added_later_goes_too(p):
+    b = p.brain.engine; b.k["adjust"] = {"reply": "Added hummus.", "facts": [], "steps": [{"step": "add", "kind": "item", "title": "Hummus, 1 tub"}]}; p.revise("add something vegan"); assert any("Hummus" in i["title"] for i in p.apps["desk"].list("item"))
+    p.do("remove", p.ref, {}); assert not p.apps["desk"].list("item")
+def test_sessions_get_a_time(m):
+    m.do("create", "desk:event", {"title": "Class", "start": "2026-12-29 17:00", "end": "2026-12-29 18:00"}); on(m, request={"intent": "do", "reply": "", "question": "", "steps": [{"step": "add", "kind": "event", "title": "Gym", "date": "2026-12-29"}]})
+    m.propose("3 gym sessions next week around my classes thx"); c = m.proposals()[0]["changes"][0]["fields"]; assert c["start"] == "2026-12-29 18:00" and not c.get("allday")
+def test_a_debt_kept_as_a_note(m): m.do("create", "desk:note", {"title": "Maya owes me $20", "text": ""}); p = m.propose("maya paid me back"); assert p["changes"][0]["op"] == "remove" and "Settled" in p["said"]
+def test_shopping_is_told_apart(p): from marley import whole; p.do("create", "desk:item", {"title": "Dog food"}); t = [r["text"] for r in whole.lines(p) if r["kind"] == "list"]; assert "Picnic" in t[0] and "Dog food" not in t[0] and "Dog food" in t[1]
+
+def test_a_reply_is_ready(sam):
+    assert sam.give("Message", "Sam: can we do saturday instead?")["back"] == "Saturday at 2pm works for me. See you then!" and sam.proposals()[0]["goal"] == "Picnic with Sam"
+    assert "No worries, Sam" in sam.give("Message", "Sam: have to cancel the picnic, sorry")["back"]
+
+@pytest.mark.parametrize("msg,day", [("Sam: can we do it on saturday the 9th instead?", "2027-01-09"), ("Sam: could we do jan 6 instead", "2027-01-06"), ("Sam: how about the 5th", "2027-01-05"), ("Sam: can we do saturday at 3 instead", "2027-01-02")])
+def test_the_day_they_really_said(sam, msg, day): assert ties.changed_by(sam, msg)["day"] == day
+def _give(m, t): p = m.give("Mail", t); p["status"] == "waiting" and m.commit(p["id"], None, p["seal"]); return p
+def test_a_moved_event_isnt_added_twice(m):
+    m.do("create", "desk:event", {"title": "Winter concert", "start": "2027-01-07 18:00", "end": "2027-01-07 19:30"}); p = _give(m, "Subject: Winter concert moved\n\nDear families, the winter concert is now on Friday, January 8 at 6pm because of the weather.")
+    assert [(e["start"], e["end"]) for e in m.apps["desk"].list("event")] == [("2027-01-08 18:00", "2027-01-08 19:30")], p["said"]
+def test_one_week_of_something_weekly_moves(m):
+    from marley import say
+    from marley.world import Rehearsal
+    m.do("create", "desk:event", {"title": "Leo's soccer", "start": "2027-01-02 10:00", "end": "2027-01-02 11:00", "every": "week"}); w = Rehearsal(m.apps); w.change("create", "desk:event", {"title": "Soccer practice", "start": "2027-01-02 11:00", "end": "2027-01-02 12:00"}, "x")
+    assert "this time" in ties.same_event(m, w, "this Saturday's soccer moves to 11am"); m.live.commit(w.changes, "r-1", "x"); ev = say.expand(m.apps["desk"].list("event"), dt.date(2027, 1, 1), dt.date(2027, 1, 10)); assert [e["start"] for e in ev] == ["2027-01-02 11:00", "2027-01-09 10:00"]
+def test_two_different_things_stay_two(m): m.do("create", "desk:event", {"title": "Winter concert", "start": "2027-01-07 18:00", "end": "2027-01-07 19:30"}); _give(m, "Subject: Book fair\n\nThe book fair has moved to Friday, January 8 at 6pm."); assert len(m.apps["desk"].list("event")) == 2
+def test_he_is_leo(m):
+    assert know.catch("leo has soccer every saturday at 10 and he's allergic to peanuts") == [("Leo", "Allergic to peanuts")] and know.without("leo has soccer every saturday at 10 and he's allergic to peanuts") == "leo has soccer every saturday at 10"
+    p = m.propose("leo has soccer every saturday at 10 and he's allergic to peanuts"); assert p["changes"][0]["fields"]["title"] == "Leo has soccer" or "peanut" not in p["changes"][0]["fields"]["title"]
+def test_only_who_they_asked_about(m):
+    from marley import alert
+    alert.put(m, watch=[{"id": "1", "say": "if the school writes"}]); b = on(m); b.ask = lambda s, t, c: {"from": "friend", "rules": [1], "urgent": False, "say": "Dana can't come."}
+    assert alert.judge(m, "we have to cancel", "Dana <d@x>") == ("", ""); b.ask = lambda s, t, c: {"from": "school", "rules": [1], "urgent": False, "say": "The concert moved."}; assert alert.judge(m, "the concert moved", "Maple <o@x>")[0]
+
+SYL = "CS 357 Numerical Methods, Spring 2027\nQuizzes: Quiz 1 February 9, Quiz 2 March 9, Quiz 3 April 13.\nFinal exam: May 11, 2027, 8am to 11am.\nLate homework loses 20% per day."
+def test_a_plan_knows_the_syllabus(m):
+    from marley import ai, papers
+    papers.keep(m, "Syllabus", SYL); assert ai.named_day(m, "make a study plan for quiz 1") == dt.date(2027, 2, 9) and ai.named_day(m, "study for quiz 3") == dt.date(2027, 4, 13)
+    b = on(m, scheme=PARTY); m.propose("just make a study plan for quiz 1"); assert "Quiz 1 February 9" in b.seen[-1][1] or any("Quiz 1 February 9" in t for _, t in b.seen)
+def test_a_quiz_isnt_the_final(m):
+    m.do("create", "desk:event", {"title": "Numerical Methods final exam", "start": "2027-05-11 08:00", "end": "2027-05-11 11:00"}); on(m, request={"intent": "do", "reply": "", "question": "", "steps": [{"step": "change", "id": "e1", "kind": "event", "title": "Quiz 1", "date": "2027-02-11"}]})
+    p = m.propose("quiz 1 got pushed to feb 11"); assert p["changes"][0]["op"] == "create" and p["changes"][0]["fields"]["title"] == "Quiz 1"
+def test_letters_count_in_an_answer_from_everything(m): from marley import papers, whole; papers.keep(m, "Dana", "Lunch on Saturday, I am making peanut butter sandwiches and soup."); assert any("peanut" in r["text"] for r in whole.lines(m, "can leo eat lunch at dana's"))
+def test_a_question_by_email_gets_an_answer(m):
+    from marley import mailbox
+    from test_mailbox import Post
+    m.mail = Post(); mailbox.open_box(m); mailbox.put(m, to="pat@home.example"); m.do("create", "desk:event", {"title": "Dentist", "start": "2027-01-01 10:00", "end": "2027-01-01 11:00"}); m.mail.get("Pat <pat@home.example>", "", "what's on friday?"); mailbox.check(m, 0); assert "Dentist" in m.mail.sent[-1]["text"]
+
+@pytest.mark.parametrize("said,kind,title,amount", [("maya and i are splitting groceries, she paid 64.50", "bill", "Maya, for half the groceries", 32.25), ("i'm splitting the gas with tom, i paid $40", "task", "Collect $20.00 from Tom for gas", None)])
+def test_splitting(m, said, kind, title, amount): c = m.propose(said)["changes"][0]; assert c["kind"] == kind and c["fields"]["title"] == title and (amount is None or c["fields"]["amount"] == amount)
+def test_a_budget_however_its_said(m): assert m.propose("set a budget of $600 a month")["said"] == "Your monthly budget is $600."
+
+def test_a_slow_ai_never_adds_on_its_own(m):
+    from marley import ai
+    b = on(m)
+    def ask(*a): raise ai.Away("slow")
+    b.ask = ask; p = m.give("Mail", "Class trip\n\nThe trip is on Thursday, January 14 at 9am."); assert p["busy"] and p["status"] == "waiting" and "simple way" in p["said"] and not m.apps["desk"].list("event")
+def test_quiz_1_february_9(m): p = m.give("Mail", "Quiz 1 February 9 at 10am in room 4."); assert p["changes"][0]["fields"]["start"][:10] == "2027-02-09" if p["changes"] else m.apps["desk"].list("event")[0]["start"][:10] == "2027-02-09"
+def test_bought_is_money(m): on(m); p = m.propose("i bought the textbook for $92"); assert p["changes"][0]["kind"] == "spend" and p["changes"][0]["fields"]["amount"] == 92
+def test_it_got_moved(m): m.do("create", "desk:event", {"title": "Quiz 1", "start": "2027-02-09 10:00", "end": "2027-02-09 11:00"}); p = m.propose("quiz 1 got pushed to feb 11"); assert p["changes"][0]["op"] == "update" and p["changes"][0]["fields"]["start"] == "2027-02-11 10:00"
+
+def test_a_letters_deadline_stays_put(m):
+    _give(m, "Winter concert\n\nThe winter concert is on Thursday, January 7 at 6pm.\n\nPlease return the form by Monday, January 4."); e = m.apps["desk"].list("event")[0]; had = due(m); assert had == ["2027-01-04"]; m.do("update", e["ref"], {"start": "2027-01-08 18:00", "end": "2027-01-08 19:00"}); assert due(m) == had
+
+def test_how_the_budget_is_going(m):
+    from marley import solve
+    m.propose("set a budget of $600 a month"); m.do("create", "desk:spend", {"title": "Book", "amount": 92, "currency": "$", "date": "2026-12-27"}); m.do("create", "desk:bill", {"title": "Gym", "amount": 20, "currency": "$", "due": "2026-12-30"})
+    assert solve.answer(m, "how am i doing on budget", [])["answers"][0]["said"] == "You’ve spent $92 of $600 this month, so $508 is left, with 4 days to go. Still to pay this month: Gym $20."
+def test_quiz_1_isnt_the_quiz_review(m): m.do("create", "desk:event", {"title": "Final quiz review", "start": "2027-02-07 10:00", "end": "2027-02-07 11:00"}); p = m.propose("quiz 1 got pushed to feb 11"); assert not any(c["op"] == "update" for c in p["changes"])

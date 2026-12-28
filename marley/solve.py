@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from . import ai, outside, papers, say, whole
+from . import ai, money as spending, outside, papers, say, whole
 from .ai import Away
 from .world import Refused
 
@@ -147,6 +147,7 @@ def answer(m, q: str, new: list[str]) -> dict:
     if near := outside.nearby(m, q): return near
     got = look(m, q, list(dict.fromkeys([*new, *likely(m, q)]))[:8]) if new or CLAIM.search(q) else None
     if got: return {"question": q, "answers": [], "related": [], "how": "ai", "papers": len(papers.listed(m)), "solved": got}
+    if not new and whole.CROSS.search(q) and not papers.exact(m, q) and not spending.answer(m, q) and (got := whole.answer(m, q)): return got  # needs more than one of their things at once
     out = papers.ask(m, q)
     if not out.get("told") and not out["answers"] and "agenda" not in out:
         if not new and (got := whole.answer(m, q) or outside.answer(m, q)): return got

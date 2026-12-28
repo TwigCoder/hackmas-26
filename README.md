@@ -56,6 +56,9 @@ Anyone can start without signing up. An email and password then keep what they'v
 | Add a grocery receipt or a bank statement | The receipt goes to Money and ticks off the shopping list. A payment ticks off the bill it paid | Nothing |
 | "Sam: can't make it, can we do Saturday?" | Paste it or let it arrive by email. The plan you had with Sam moves, with its to-dos, and says if you're free. If Sam cancels, it all comes off. From someone new, it waits for you | Nothing |
 | "What's my share of the rent?" | Answers from everything you keep at once. Sums are done in code from your real figures (`whole.py`) | Gemini |
+| A syllabus | Every quiz, weekly homework, lectures on both days and the final. Then "make a study plan for quiz 1" uses the course's own topics and stops at the quiz | Gemini |
+| "The concert is now on Friday" | Moves the one you have. For something weekly, only that week changes | Nothing |
+| "Maya and I are splitting groceries, she paid 64.50" | Works out the half and which way it's owed. "Maya paid me back" settles it | Nothing |
 | "I'm sick, clear my day tomorrow" | Takes everything off that day, and says what | Nothing |
 | "Sam is vegetarian" | Meals already planned with Sam are checked, and you're told if one has meat in it | Nothing |
 | "Just plan me a relaxing Sunday" | Say "just" or "surprise me" to skip the questions | Gemini |

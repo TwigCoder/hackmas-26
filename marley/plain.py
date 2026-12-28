@@ -118,7 +118,7 @@ def add_hour(clock: str) -> str:
 
 def pick(world: Rehearsal, kinds: list[str], said: str, calendar: str = "desk", live=lambda r: True) -> dict | None:
     """The one thing you mean by "the dentist". None if there isn't one; asks if there are several."""
-    words = [w.rstrip("s") for w in re.findall(r"[a-z0-9]{2,}", said.lower()) if w not in ("the", "my", "our", "bill", "appointment", "for", "to", "from", "list", "on", "calendar", "reminder", "about", "of", "and")]
+    words = [w.rstrip("s") for w in re.findall(r"[a-z0-9]{2,}|(?<= )\d\b", said.lower()) if w not in ("the", "my", "our", "bill", "appointment", "for", "to", "from", "list", "on", "calendar", "reminder", "about", "of", "and")]
     rows = [{**x, "kind": k} for k in kinds for x in world.list(calendar if k == "event" else "desk", k) if live(x)]
     name = lambda x: x.get("title") or x.get("name") or ""
     hits = [x for x in rows if words and all(re.search(rf"\b{re.escape(w)}", name(x).lower()) for w in words)]
@@ -128,6 +128,19 @@ def pick(world: Rehearsal, kinds: list[str], said: str, calendar: str = "desk", 
         names = list(dict.fromkeys(f"“{name(x)}”" for x in hits))
         raise Refused(f"I found {len(names)} that match: {', '.join(names[:4])}. Say a little more of the name.")
     return min(hits, key=lambda x: x.get("start") or x.get("due") or "9") if hits else None
+
+
+SPLIT = re.compile(r"(?i)^(?:(?P<a>\w+) and (?:i|me)|(?:i|we)(?:'m| am|'re| are)?|me and (?P<b>\w+)|i and (?P<c>\w+))\s+(?:are |'re |am )?(?:split(?:ting)?|shar(?:e|ing)|going halves on)\s+(?:the |our )?(?P<what>[\w' ]{3,40}?)(?:\s+with (?P<d>\w+))?(?:\s*[,;.]|\s+and|\s+but)+\s*(?P<who>i|he|she|they|\w+)\s+(?:already |just )?(?:paid|spent|put in|covered)\s+(?P<sym>[£$€])?\s?(?P<n>\d[\d,]*(?:\.\d\d?)?)\s*[.!]*$")
+
+
+def halves(g: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
+    """"Maya and I are splitting groceries, she paid 64.50": what's owed, and which way."""
+    m = SPLIT.match(g)
+    other = m and next((x for x in (m["a"], m["b"], m["c"], m["d"]) if x), "")
+    if not other: return None
+    s = m["sym"] or ("$" if us else "£"); half = round(float(m["n"].replace(",", "")) / 2, 2); who, what = other.capitalize(), m["what"].strip()
+    if m["who"].lower() == "i": world.change("create", "desk:task", {"title": f"Collect {s}{half:,.2f} from {who} for {what}"}, f"Half of {s}{float(m['n']):,.2f}"); return f"{who} owes you {s}{half:,.2f} for {what}. I’ve put it on your to-dos."
+    world.change("create", "desk:bill", {"title": f"{who}, for half the {what}", "amount": half, "currency": s, "due": ""}, f"Half of {s}{float(m['n']):,.2f}"); return f"You owe {who} {s}{half:,.2f} for {what}. I’ve put it with your bills."
 
 
 def spent(g: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
@@ -228,6 +241,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
                 return "Off the shopping list."
         if verb in ("paid", "got", "bought", "picked up", "tick off", "check off", "cross off"): raise Refused(f"I couldn't find “{m.group(2)}” on your lists.")
     if m := re.match(r"(\w+) (?:has |just |finally )*(?:paid|payed) (?:me|us) back\b", g, re.I):
+        if owed := next((n for n in world.list("desk", "note") if m[1].lower() in f"{n['title']} {n.get('text', '')}".lower() and re.search(r"(?i)\bowes?\b|\blent\b|\bborrowed\b", f"{n['title']} {n.get('text', '')}")), None): world.change("remove", owed["ref"], None, "They paid you back"); return f"Settled. I took off “{owed['title']}”."
         if row := next((t for t in world.list("desk", "task") if not t["done"] and m[1].lower() in t["title"].lower() and re.search(r"(?i)\b(?:collect|owes?|get back|lent|borrowed)\b|[£$€]\d", t["title"])), None): return tick(world, {**row, "kind": "task"}, now, us)
     if m := re.match(r"(?:rename|call)\s+(.+?)\s+(?:to|as)\s+(.+)$", g, re.I):
         if row := pick(world, ["item", "task", "event", "bill", "note"], m.group(1), calendar, live):
@@ -244,6 +258,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
     if re.match(r"(?:delete|erase|clear|remove) (?:everything|all(?: my data)?|my (?:data|account))$", g, re.I):
         raise Refused("To delete everything, open Settings and choose “Delete everything”. It can't be undone.")
     m = re.match(r"(?:move|reschedule|push(?: back)?|change|shift|postpone|switch)\s+(.+?)\s+(?:to|till|until|for)\s+(.+)$", g, re.I)
+    if not m and (x := re.match(r"(?:my |the |our )?(.+?)\s+(?:got|was|has been|is|has)\s+(?:pushed|moved|changed|rescheduled|postponed)(?: back)?\s+to\s+(.+)$", g, re.I)) and pick(world, ["event", "task", "bill"], x[1], calendar, live): m = x
     if m:
         _, day, clock = when(m.group(2), now, us)
         row = pick(world, ["event", "task", "bill"], m.group(1), calendar, live) if day or clock else None
@@ -381,7 +396,7 @@ def understand(goal: str, world: Rehearsal, now: dt.datetime | None = None, us: 
     # "rent 1450 due on the 1st": a bill needs no currency sign to be a bill
     g = re.sub(r"^(?:pay (?:the |my |our )?)?(rent|mortgage|[a-z' ]{2,30}?\b(?:bill|rent|insurance|fees?|membership|subscription))\s+(?:is\s+)?(\d[\d,]*(?:\.\d\d)?)\b(?!\s*(?:am|pm|:|st|nd|rd|th|days|weeks|/))(?=.*\b(?:due|by|on|month|week|year)\b)",
                lambda m: f"{m[1] if re.search('bill$', m[1], re.I) else m[1]} {next((b['currency'] for b in world.list('desk', 'bill') if b['currency']), '$' if us else '£')}{m[2]}", g, flags=re.I) if len(g) < 120 else g
-    if len(g) < 200 and "\n" not in g and (done := spent(g, world, now, us)):
+    if len(g) < 200 and "\n" not in g and (done := halves(g, world, now, us) or spent(g, world, now, us)):
         return done
     if len(g) < 200 and "\n" not in g and (done := shapes(g, world, now, us, calendar)):
         return done

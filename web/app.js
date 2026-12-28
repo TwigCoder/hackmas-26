@@ -287,6 +287,7 @@ function card(p) {
   const recipe = p.recipe && ['post', 'day'].includes(p.recipe) && !S.routines.some(r => r.recipe === p.recipe);
   return el('article', { class: 'card' }, el('div', { class: 'ring open' }), el('div', { class: 'top' }, el('h2', {}, p.goal), text ? el('p', {}, text) : '', many ? el('p', {}, `There are ${p.changes.length} here, so look down the list before you agree.`) : ''), lanes(p.race),
     el('div', { class: 'rows' }, rest.map((c, i) => change(p, c, set, rest[i - 1]))),
+    p.back ? el('div', { class: 'back2' }, el('p', { class: 'hint' }, 'A reply you could send'), el('p', {}, p.back), el('button', { class: 'act', type: 'button', onclick: () => copyIt(p.back, 'Copied.')() }, 'Copy it')) : '',
     el('div', { class: 'feet' }, el('button', { class: 'btn main', 'data-f': 'go', type: 'button', disabled: !n || !!busy || S.stopped, onclick: go }, busy === 'commit' ? 'Working' : !n ? 'Nothing ticked' : n === 1 ? (rest.length === 1 ? `${verb} it` : `${verb} 1`) : all ? `${verb} all ${n}` : `${verb} ${n}`),
       el('button', { class: 'btn', 'data-f': 'no', type: 'button', disabled: !!busy, onclick: () => act('dismiss', async () => { await api('dismiss', { id: p.id }); toast('Dismissed.'); }) }, 'Dismiss'), el('button', { class: 'act', type: 'button', onclick: () => { opened.delete(p.id); draw(); } }, 'Later'),
       out && flagged ? el('p', {}, 'I left some unticked for you to decide.') : '',

@@ -39,7 +39,7 @@ def catch(typed: str) -> list[tuple[str, str]]:
     """(who, fact) for anything said about somebody. A question isn't a fact, and neither is a plan."""
     if len(typed) > 1500 or re.search(r"\?\s*$", typed) and "." not in typed: return []
     typed = LOWER.sub(lambda x: x[0] if x[2] in COMMON else x[1] + x[2].capitalize() + x[3], typed)  # "sam is vegetarian"
-    typed = re.sub(r"\s+and\s+(?=[A-Z][a-z]+ (?:is|loves|likes|hates|prefers|enjoys|avoids|can['’]?t|doesn['’]?t) )", ". ", typed)
+    typed = _named(typed); typed = re.sub(r"\s+and\s+(?=[A-Z][a-z]+ (?:is|loves|likes|hates|prefers|enjoys|avoids|can['’]?t|doesn['’]?t) )", ". ", typed)
     out = []
     for m in MINE.finditer(typed): out.append((YOU, m["says"], m["rest"]))
     for m in THEIRS.finditer(typed):
@@ -52,6 +52,22 @@ def catch(typed: str) -> list[tuple[str, str]]:
         if not bare and (reader.DATES.search(rest) or reader.SOON.search(rest) or reader.CLOCK.search(rest)): continue
         good += [(who, p[:1].upper() + p[1:]) for p in re.split(r"\s+and\s+(?=(?:loves|likes|hates|prefers|enjoys|avoids|can|doesn|is)\b)", _tidy(says, rest))]
     return list(dict.fromkeys(good))[:6]
+
+
+HE = re.compile(r"(?i)(?:,\s*|\s+)(?:and|but|because|since|,)\s+(?:he|she|they)(?:['’](?:s|re)| is| are)?\s+(?=(?:allergic|vegan|vegetarian|pescatarian|halal|kosher|gluten|dairy|lactose|picky|really|only|loves?|likes?|hates?|prefers?|enjoys?|avoids?|can['’]?t|doesn['’]?t|don['’]?t)\b)")
+
+
+def _named(typed: str) -> str:
+    """"Leo has soccer and he's allergic to peanuts": he is Leo."""
+    x = HE.search(typed); who = x and re.search(r"(?:^|\b(?:my (?:son|daughter|brother|sister|friend|roommate) )?)([A-Za-z][a-z]{1,13})(?:['’]s)?\b", typed)
+    if not who or who[1].lower() in COMMON and who[1].lower() not in ("mom", "mum", "dad", "grandma", "grandpa"): return typed
+    bare = re.match(r"(?i)(?:allergic|vegan|vegetarian|pescatarian|halal|kosher|gluten|dairy|lactose|picky)", typed[x.end():]); return f"{typed[:x.start()]}. {who[1].capitalize()} {'is ' if bare else ''}{typed[x.end():]}"
+
+
+def without(typed: str) -> str:
+    """What's left to do once the facts are taken out, or nothing when that isn't clear."""
+    t = _named(typed); x = re.search(r"\. (?=[A-Z][a-z]+ (?:is|loves|likes|hates|prefers|enjoys|avoids|can|doesn|don))", t)
+    return t[:x.start()].strip() if t != typed and x and len(t[:x.start()]) > 8 else ""
 
 
 def only(typed: str) -> bool:

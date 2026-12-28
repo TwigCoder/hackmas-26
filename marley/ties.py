@@ -18,9 +18,9 @@ _flat = lambda s: re.sub(r"[^a-z0-9]+", " ", str(s).lower()).strip()
 
 def goes_with(m) -> dict[str, list[str]]:
     """{event: the to-dos and shopping made for it}. A plan with one event owns everything in it; with several, each owns what names it."""
-    runs: dict[str, dict] = {}
+    runs: dict[str, dict] = {}; joined = m.journal.get("joined") or {}
     for l in m.journal.links().values():
-        if l["op"] == "create" and l["status"] == "done" and l["app"] == "desk" and l["run"] != "you" and l["kind"] in ("event", "task", "item"): runs.setdefault(l["run"], {}).setdefault(l["kind"], []).append(l)
+        if l["op"] == "create" and l["status"] == "done" and l["app"] == "desk" and l["run"] != "you" and l["kind"] in ("event", "task", "item"): runs.setdefault(joined.get(l["run"], l["run"]), {}).setdefault(l["kind"], []).append(l)
     desk, out = m.apps["desk"], {}
     for kinds in runs.values():
         events, rest = [l for l in kinds.get("event", []) if desk.read(l["ref"])], [l for l in kinds.get("task", []) + kinds.get("item", []) if desk.read(l["ref"])]
@@ -49,7 +49,7 @@ def follow(m, world: Rehearsal) -> str:
     """Adds what should move or go along with the events being changed. Returns what to say about it."""
     moved = [c for c in world.changes if c["app"] == "desk" and c["kind"] == "event" and c["before"] and not c["before"].get("every") and (c["op"] == "remove" or c["op"] == "update" and c["fields"].get("start", c["before"]["start"])[:10] != c["before"]["start"][:10])]
     if not moved: return ""
-    near = anchors(m)
+    near = anchors(m); read = {l["ref"] for l in m.journal.links().values() if l["op"] == "create" and l["kind"] == "task" and l["run"] != "you" and (m.journal.get(f"proposal/{l['run']}") or {}).get("given")}  # a deadline in a letter is theirs, so it stays put
     ties, desk, today, out = goes_with(m), m.apps["desk"], m.clock().date(), []; touched = {c["ref"] for c in world.changes}
     for c in moved:
         was, name = c["before"], c["before"]["title"]; rows = [(r, desk.read(r)) for r in [*ties.get(c["ref"], []), *([] if c["op"] == "remove" else near.get(c["ref"], []))] if r not in touched]; tasks = items = 0
@@ -58,13 +58,13 @@ def follow(m, world: Rehearsal) -> str:
             task = ref.startswith("desk:task/")
             if row.get("done") or row.get("got") or row.get("every"): continue
             if c["op"] == "remove": world.change("remove", ref, {}, f"It was for {name}")
-            elif not task or not row.get("due"): continue
+            elif not task or not row.get("due") or ref in read: continue
             else:
                 due = max(today, _d(row["due"]) + (_d(c["fields"]["start"]) - _d(was["start"])))
                 if str(due) == row["due"]: continue
                 world.change("update", ref, {"due": str(due)}, f"It goes with {name}")
             tasks, items = tasks + task, items + (not task)
-        if tasks or items: out.append(f"{_n(items, tasks)} for it {'went' if c['op'] == 'remove' else 'moved'} too.")
+        if tasks or items: one = tasks + items == 1; out.append(f"{_n(items, tasks)} for it {('goes' if one else 'go') if c['op'] == 'remove' else 'moves' if one else 'move'} too.")
     return " ".join(out)
 
 
@@ -166,7 +166,9 @@ def changed_by(m, text: str, sender: str = "") -> dict | None:
         w = next((n for n, d in enumerate(DAYS) if re.search(rf"\b{d[:3]}(?:{d[3:]}|\b)", part.lower())), None)
         try: _, d, t = plain.when(plain.tidy(part), now, m.us)
         except Exception: d = t = ""
-        if w is not None: near = [held + dt.timedelta(days=n) for n in range(-6, 8)]; d = str(min((x for x in near if x.weekday() == w and x >= today), key=lambda x: abs((x - held).days), default=held))
+        nth = re.search(r"(?i)\b(?:the )?(\d{1,2})(?:st|nd|rd|th)\b", part)
+        if nth and not re.search(r"(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", part): d = str(min((x for x in (held + dt.timedelta(days=n) for n in range(-20, 32)) if x.day == int(nth[1]) and x >= today), key=lambda x: abs((x - held).days), default="")) or d  # "saturday the 30th"
+        elif w is not None and not (d and re.search(r"\d", re.sub(r"(?i)\d{1,2}(?::\d\d)?\s*(?:am|pm)|\bat \d+", "", part))): near = [held + dt.timedelta(days=n) for n in range(-6, 8)]; d = str(min((x for x in near if x.weekday() == w and x >= today), key=lambda x: abs((x - held).days), default=held))
         if d and d != str(held): day = day or d
         if not t and e["start"][11:] and (h := re.search(r"(?i)\b(?:do|at|make it|say|till|until|to|about|around|for)\s+(\d{1,2})(?::([0-5]\d))?\b(?!\s*(?:th|st|nd|rd|people|of us|days?|weeks?|hours?|min))", part)) and 1 <= int(h[1]) <= 12: n = int(h[1]) % 12 + 12 * (e["start"][11:13] >= "12" or int(h[1]) < 8); t = f"{n:02d}:{h[2] or '00'}"  # "can we do 8" about dinner is 8pm
         if t and t != e["start"][11:]: at = at or t
@@ -178,11 +180,12 @@ def rearrange(m, x: dict, world: Rehearsal) -> str:
     """Makes that change to your calendar, and says how it fits."""
     from . import fit
     e, who = x["event"], x["who"]
-    if not x["day"]: world.change("remove", e["ref"], {}, f"{who} called it off"); return f"{who} can’t make it, so {e['title']} comes off your calendar."
+    if not x["day"]: world.change("remove", e["ref"], {}, f"{who} called it off"); x["back"] = f"No worries, {who}! Let’s find another day soon."; return f"{who} can’t make it, so {e['title']} comes off your calendar."
     whole, long = e.get("allday"), dt.datetime.fromisoformat(e["end"]) - dt.datetime.fromisoformat(e["start"]); start = dt.datetime.fromisoformat(f"{x['day']} {x['time'] or e['start'][11:]}")
     f = {"start": f"{start:%Y-%m-%d %H:%M}", "end": f"{start + long:%Y-%m-%d %H:%M}", **({"allday": False} if whole and x["time"] else {})}; world.change("update", e["ref"], f, f"{who} asked for {say.day(x['day'], m.us)}")
     hits = [] if whole else fit.on(m.apps["desk"].list("event"), x["day"], f["start"][11:], f["end"][11:], e["ref"]); when = say.day(x["day"], m.us) + ("" if whole else f" at {say.clock(f['start'][11:])}")
     other = fit.free(m.apps["desk"].list("event"), x["day"], f["start"][11:], int(long.total_seconds() // 60), m.clock(), e["ref"]) if hits else ""
+    x["back"] = f"I’ve got something on at {say.clock(f['start'][11:])}. How about {say.clock(other)}?" if other else f"I can’t do {_d(x['day']):%A}, sorry. Is there another day that works?" if hits else f"{_d(x['day']):%A}{'' if whole else ' at ' + say.clock(f['start'][11:])} works for me. See you then!"
     return f"{who} asked to move {e['title']} to {when}. " + (f"You have {hits[0]['title']} then" + (f", but you’re free at {say.clock(other)}." if other else ".") if hits else "You’re free then.")
 
 
@@ -198,4 +201,31 @@ def same_bill(m, world: Rehearsal, text: str = "") -> str:
         new = {k: v for k, v in (("amount", f.get("amount")), ("due", f["due"])) if v and v != b[k]}
         if new: world.change("update", b["ref"], new, c["why"])
         out.append(f"It’s your {b['title']}: " + (f"{b['currency']}{f['amount']:,.2f} this time, not {b['currency']}{b['amount']:,.2f}, so I’ve changed it." if "amount" in new else f"due {say.day(f['due'], m.us)} now, so I’ve changed it." if new else "you already have it."))
+    return " ".join(out)
+
+
+# -- the same event, somewhere else
+MOVED = re.compile(r"(?i)\b(?:moved|moves|moving|changed to|now (?:on|at)|rescheduled|new (?:date|time)|postponed|brought forward|instead of|has changed|time change|date change)\b")
+PLAIN = set("the a an and of for at to with on in my our your meeting event day class practice appointment time new date".split())
+
+
+def same_event(m, world: Rehearsal, text: str) -> str:
+    """"The concert is now on Friday" moves the one you have. For something weekly, only that week's changes."""
+    if not MOVED.search(text): return ""
+    held = [f"{c['before']['title']} moves to {say.day(c['fields']['start'][:10], m.us)}" + ("" if (c.get("after") or {}).get("allday") else f" at {say.clock(c['fields']['start'][11:])}") + "." for c in world.changes if c["op"] == "update" and c["kind"] == "event" and c["before"] and c["fields"].get("start")]
+    out, words = held, lambda s: {re.sub(r"s$", "", w) for w in _flat(s).split()} - PLAIN - {"s"}
+    for c in [c for c in world.changes if c["op"] == "create" and c["kind"] == "event" and c["app"] == "desk" and not c["fields"].get("every")]:
+        f, d = c["fields"], _d(c["fields"]["start"]); near = []
+        for e in m.apps["desk"].list("event"):
+            if not (words(e["title"]) & words(f["title"]) or words(e["title"]) and words(e["title"]) <= words(text)) or e["start"][:16] == f["start"][:16]: continue
+            days = [x for x in say.days_of(e, d - dt.timedelta(days=21), d + dt.timedelta(days=21)) if x >= m.clock().date()]
+            if e.get("every"): days = [x for x in days if abs((x - d).days) <= 3]
+            if days: near.append((e, min(days, key=lambda x: abs((x - d).days))))
+        if len(near) != 1 or any(c["n"] in x["needs"] for x in world.changes): continue
+        e, was = near[0]; whole = f.get("allday"); when = say.day(str(d), m.us) + ("" if whole else f" at {say.clock(f['start'][11:])}")
+        if e.get("every"): world.change("update", e["ref"], {"skip": [*(e.get("skip") or []), str(was)]}, c["why"]); c["fields"]["title"] = e["title"]; c["after"] = {**(c.get("after") or {}), "title": e["title"]}; out.append(f"{e['title']} is {when} this time, so I’ve changed that one."); continue
+        n = c["n"]; world.changes.remove(c)
+        for x in world.changes: x["n"] -= x["n"] > n; x["needs"] = [k - (k > n) for k in x["needs"]]
+        long = dt.datetime.fromisoformat(e["end"]) - dt.datetime.fromisoformat(e["start"]); start = f"{d} {e['start'][11:]}" if whole and not e.get("allday") else f["start"]
+        world.change("update", e["ref"], {"start": start, "end": f"{dt.datetime.fromisoformat(start) + long:%Y-%m-%d %H:%M}", **({"place": f["place"]} if f.get("place") and f["place"] != e.get("place") else {})}, c["why"]); out.append(f"{e['title']} moves to {when}, so I’ve changed it.")
     return " ".join(out)

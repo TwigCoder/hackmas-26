@@ -192,9 +192,15 @@ def selling(subject: str, text: str) -> str:
     return s if len(s) < 90 else s[:88].rsplit(" ", 1)[0] + "…"
 
 
+def unjoined(text: str) -> str:
+    """"Quiz 1 February 9" is quiz 1, on the 9th."""
+    return re.sub(rf"(?i)\b(\d{{1,2}}) (?=(?:{MON})\.? \d{{1,2}}\b(?!:|\s*(?:am|pm)))", r"\1, ", text)
+
+
 def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: str = "", us: bool = False, calendar: str = "desk", gone: list | None = None, home=None) -> dict:
     """Propose what a letter asks for. Returns a tally of what was found."""
     subject = re.sub(r"^\s*(re|fwd?|fw):\s*", "", subject or "", flags=re.I).strip() or "Letter"
+    text = unjoined(text)
     seen, found, today = set(), defaultdict(int), now.date()
     known = {(e["title"].lower(), e["start"][:10]) for e in world.list(calendar, "event")}
     for d in world.list("desk", "bill"): seen.add(("had", "bill", d["title"], d["due"]))

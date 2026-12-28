@@ -135,6 +135,13 @@ MONTHS = "january february march april may june july august september october no
 
 def answer(m, q: str) -> dict | None:
     """"How much did I spend on groceries last month?" is a sum, so it's added up."""
+    if re.search(r"(?i)\bbudget\b", q) and not re.search(r"(?i)\b(?:can i|should|afford|for (?:the|my|our|a))\b", q):
+        s = summary(m); cap, c, today = s["budget"], s["symbol"], m.clock().date(); spent = (s["months"].get(f"{today:%Y-%m}") or {}).get("total", 0); f = lambda v: f"{c}{v:,.2f}".replace(".00", "")
+        if not cap: said = "You haven’t set a budget yet. Say “my budget is $600 a month”."
+        else:
+            end = say.following(today.replace(day=1), "month"); left = (end - today).days - 1; owed = [b for b in m.apps["desk"].list("bill") if not b["paid"] and b["due"] and b["due"] < str(end)]
+            said = f"You’ve spent {f(spent)} of {f(cap)} this month, so {f(cap - spent) + ' is left' if spent <= cap else f(spent - cap) + ' over'}" + (f", with {left} day{'s' * (left != 1)} to go." if left else ". It’s the last day of the month.") + (f" Still to pay this month: {', '.join(b['title'] + ' ' + f(b['amount']) for b in owed[:4])}." if owed else "")
+        return {"question": q, "answers": [{"said": said, "kind": "money", "title": "Budget", "ref": ""}], "related": [], "how": "yours", "papers": 1}
     if not ASK.search(q) or re.search(r"\b(?:can|should|spend (?:time|the day|the night|christmas))\b", q, re.I): return None
     today, low = m.clock().date(), q.lower()
     this = today.replace(day=1)

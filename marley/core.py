@@ -155,6 +155,7 @@ class Marley:
         if mine and know.only(said) and not re.match(r"(?i)(?:note|remember)\b", said):
             back = " and ".join(dict.fromkeys(x["who"] if x["who"] != know.YOU else "you" for x in learned))
             return {"id": "", "status": "empty", "goal": said, "changes": [], "said": (f"I’ll remember that about {back}." if back else "I know that already.") + next((f" {e['title']} has {x[2]} on the menu, so you may want to change that." for e in ahead.plans(self, 14) if (x := ties.wont_eat(self, e)) and x[0] in {f["who"] for f in learned}), ""), "learned": learned}
+        if learned and (rest := know.without(said)): goal = rest  # what was only worth remembering isn't part of the job
         p = self._propose(goal, *a, **k)
         for w, f in self.heard:
             if x := know.add(self, w, f): learned.append(x)
@@ -206,7 +207,7 @@ class Marley:
         learned = [x for w, f in [*know.catch(said), *self.heard] if (x := know.add(self, w, f))]
         if not world.changes: return {"said": got["reply"] or "I couldn’t see what to change.", "learned": learned, "changed": 0}
         p = self.settle(world, said, got["reply"], {"plain": True, "guess": True, "ai": True}); d = self.commit(p["id"], None, p["seal"])
-        self.journal.set("plan", {**plan, "runs": [*plan["runs"], p["id"]], "at": time.time()})
+        self.journal.set("plan", {**plan, "runs": [*plan["runs"], p["id"]], "at": time.time()}); self.journal.set("joined", dict([*(self.journal.get("joined") or {}).items(), (p["id"], plan["runs"][0])][-200:]))  # what's added later belongs to it too
         return {"said": got["reply"] or "Changed.", "learned": learned, "changed": len(p["changes"]), "links": [r["link"] for r in d["results"] if r["status"] == "done"]}
 
     def start_over(self) -> None:
@@ -221,7 +222,7 @@ class Marley:
         goal = goal.strip()
         if origin == "you": goal = alert.LATER.sub("Remind me ", goal)  # "message me at 5 to call mom"
         typed, goal = goal, goal[:1].upper() + goal[1:]
-        if hit := re.match(r"(?:set |make |change )?(?:my |our |the )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b", plain.tidy(typed), re.I):
+        if hit := re.match(r"(?:i want |give me |set |make |change |keep |put )*(?:me |up )?(?:my |our |the |an? )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b", plain.tidy(typed), re.I):
             v = money.budget(self, hit.group(1).replace(",", ""))
             return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": f"Your monthly budget is {money.symbol(self)}{v:,.0f}."}
         if re.match(r"what (?:should|can|do|could) (?:i|we) (?:cook|make|eat|have for dinner)\b", typed, re.I): recipe, goal = "dinners", ""
@@ -239,6 +240,8 @@ class Marley:
                 if not world.changes: return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": did}
                 return self.settle(world, goal, did, {"plain": True, "guess": True, "ai": True}, origin, hold)
             if origin == "you" and not recipe and re.match(r"(?i)(?:text|message|call|ring|wish) (?!me\b)\w+\b.{3,80}\b(?:today|tonight|tomorrow|on \w+day)[.!]?$", typed.strip()): typed = goal = f"remind me to {typed[:1].lower()}{typed[1:]}"
+            if origin == "you" and not recipe and len(typed) < 120 and re.match(r"(?i)(?:i |we )?(?:just )?(?:bought|spent|paid)\b.*[£$€]\s?\d", typed) and not re.search(r"(?i)\b(?:remind|and (?:add|also|need|remind)|every|bill|rent|owe|back)\b", typed) and (did := plain.spent(plain.tidy(typed), world, self.clock(), self.us)): return self.settle(world, goal, did, {"plain": True}, origin, hold)
+            if origin == "you" and not recipe and len(typed) < 200 and (did := plain.halves(plain.tidy(typed), world, self.clock(), self.us)): return self.settle(world, goal, did, {"plain": True}, origin, hold)
             if origin == "you" and not recipe and not straight and len(typed) < 400: typed = meet.named(self, typed)
             if origin == "you" and not recipe and not self.made_up and (told := alert.wants(self, typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": told}
             if origin == "you" and not recipe and (x := meet.asked(self, typed, straight) or (len(typed) < 1500 and re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*(?::|said|says|texted|wants|asked)", typed) and meet.consider(self, typed))): return x if x.get("status") == "form" else {"id": "", "status": "meet", "goal": typed, "changes": [], "said": x["name"], "meet": x["id"]}
@@ -358,7 +361,7 @@ class Marley:
         if p.get("scam"):
             if p["changes"]: self.dismiss(p["id"]); p = {**p, "status": "empty", "changes": []}; self.journal.set(f"proposal/{p['id']}", p)
             return p
-        if self.letter and p["status"] == "waiting" and first is not False and (first or self.journal.get("first") is not False) and not self.stopped and "trick an assistant" not in gist:
+        if self.letter and p["status"] == "waiting" and first is not False and (first or self.journal.get("first") is not False) and not self.stopped and "trick an assistant" not in gist and not p.get("busy"):
             if clear := [c["n"] for c in p["changes"] if not c.get("unsure") and not c["flags"]]:
                 return self.commit(p["id"], clear, by="marley")
         return p
@@ -426,21 +429,25 @@ class Marley:
         body, sly = ai.orders(body)
         if self.model:
             return self._study(subject, body, [])
-        if not real and not self.trial and (x := ties.changed_by(self, body, sender)): return {**self.propose(goal=subject, work=lambda w: ties.rearrange(self, x, w), hold=True), "settled": True}
-        read, gone = {}, []
+        if not real and not self.trial and (x := ties.changed_by(self, body, sender)): 
+            p = {**self.propose(goal=x["event"]["title"], work=lambda w: ties.rearrange(self, x, w), hold=True), "settled": True, "back": x.get("back", "")}
+            if p.get("id"): self.journal.set(f"proposal/{p['id']}", p)
+            return p
+        read, gone, late = {}, [], []
         def work(w):
             if self.brain.on:
                 try:
                     if got := self.brain.letter(w, subject, body, "calendar" if "calendar" in self.apps else "desk", sender, real):
-                        read.update(got); same = ties.same_bill(self, w, f"{subject} {body[:1500]}")
+                        read.update(got); same = " ".join(x for x in (ties.same_bill(self, w, f"{subject} {body[:1500]}"), ties.same_event(self, w, f"{subject} {body[:3000]}")) if x)
                         return same or reader.tell(got["found"], subject)
-                except ai.Away: pass
-            told = self._letter(w, subject, body, now, gone); return ties.same_bill(self, w, f"{subject} {body[:1500]}") or told
+                except ai.Away: late.append(1)
+            told = self._letter(w, subject, body, now, gone); return " ".join(x for x in (ties.same_bill(self, w, f"{subject} {body[:1500]}"), ties.same_event(self, w, f"{subject} {body[:3000]}")) if x) or told
         p = self.propose(goal=subject, work=work, hold=True)  # give() decides what goes straight in
         if read:
             p["gist"], p["ai"] = read["gist"], True
             if low in ("pasted", "") or name.startswith("Photo") or re.search(r"\.(?:jpe?g|png|heic|webp|pdf)$|^img|\d{4}", low): self.letter = (read["about"][:1].upper() + read["about"][1:], self.letter[1]); p["goal"] = self.letter[0]
         if past := read.get("past") or gone: p["gone"] = past
+        if late: p["busy"] = True; p["said"] = f"{p['said']} My AI was busy, so I read this the simple way. Check it, or have me read it again.".strip()  # and nothing goes in until you have
         tell = "" if real else doorstep.imposter(sender, body) or (not read and doorstep.tell(sender, body)) or ""
         if read.get("scam") or tell:
             p["scam"], p["said"] = True, "This looks like a scam."; p["gist"] = ((read.get("gist") if read.get("scam") else "") or tell) + " Don’t open the link, reply or pay."

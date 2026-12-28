@@ -15,7 +15,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import money, remind, say, ties
+from . import know, money, remind, say, ties
 from .world import Refused
 
 FORECAST, PLACES = "https://api.open-meteo.com/v1/forecast", "https://geocoding-api.open-meteo.com/v1/search"
@@ -189,8 +189,9 @@ def notes(m) -> list[dict]:
         if e["start"][:10] > (today + dt.timedelta(days=1)).isoformat(): continue
         want = [i for i in items if len(flat(i["for"])) > 3 and (flat(i["for"]) in flat(e["title"]) or flat(e["title"]) in flat(i["for"]))]
         if want: add("ready", f"{e['ref']}|{e['start']}", f"{e['title']} is {_when(m, e['start'], e.get('allday'))}. Is everything ready?", f"Still on your list: {_and([_low(i['title']) for i in want[:8]])}.", [{"label": "Got it all", "got": [i["ref"] for i in want]}], e["ref"], 0, e["start"][:10])
-    for e in plans(m, 14):
-        if x := ties.wont_eat(m, e): add("diet", f"{e['ref']}|{x[0]}|{x[2]}", f"{e['title']} has {x[2]} on the menu.", f"You told me about {x[0]}: {_low(x[1])}.", [{"label": "Change the menu", "open": e["ref"]}] if e["ref"].startswith("desk:") else [], e["ref"], 1, e["start"][:10])
+    held = ties.goes_with(m) if any(ties.EATS.search(f["said"]) for f in know.rows(m)) else None
+    for e in plans(m, 14) if held is not None else []:
+        if x := ties.wont_eat(m, e, held): add("diet", f"{e['ref']}|{x[0]}|{x[2]}", f"{e['title']} has {x[2]} on the menu.", f"You told me about {x[0]}: {_low(x[1])}.", [{"label": "Change the menu", "open": e["ref"]}] if e["ref"].startswith("desk:") else [], e["ref"], 1, e["start"][:10])
     sorted_ = [t for x in desk.list("task") + desk.list("item") + desk.list("event") if re.search(r"\b(present|gift|card|birthday|party)\b", t := flat(f"{x['title']} {x.get('for', '')}"))]
     for p in desk.list("person"):
         if not p["birthday"]: continue

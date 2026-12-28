@@ -103,6 +103,9 @@ def fits(rule: str, words: str, amounts: list[float]) -> bool:
     return bool(need) and all(re.search(rf"\b{re.escape(w.rstrip('s'))}", text) for w in need)
 
 
+WRITER = re.compile(r"(?i)\b(?:if|when|whenever|as soon as)\s+(?:my |the |our |a |an )?(?P<who>[\w' ]{3,30}?)\s+(?:writes?|e?mails?|repl(?:y|ies)|messages?|contacts? me|gets? back)\b")
+
+
 def judge(m, words: str, sender: str = "", amounts: list[float] | None = None, soon: bool = False, urgent: bool = True) -> tuple[str, str]:
     """(why it's worth telling you now, what to say). Empty when it can wait."""
     a = get(m); rules = [w["say"] for w in a["watch"]]; urgent = urgent and a["urgent"]
@@ -110,6 +113,7 @@ def judge(m, words: str, sender: str = "", amounts: list[float] | None = None, s
     if m.brain.on:
         try:
             got = m.brain.worth(rules, sender, words); hit = [n - 1 for n in got.get("rules") or [] if isinstance(n, int) and 0 < n <= len(rules)]
+            kind = f"{got.get('from') or ''} {sender} {words}".lower(); hit = [n for n in hit if not got.get("from") or not (w := WRITER.search(rules[n])) or any(x.rstrip("s") in kind for x in w["who"].lower().split() if len(x) > 2 and x not in ("the", "someone", "anyone", "from"))]  # it has to be from who they said
             line = ai._clean(got.get("say"), 240); line = line if line and ai.grounded(line, words, sender, ai.week(m.clock())) else ""
             if hit: return f"You asked me to tell you {mine(rules[hit[0]])}.", line
             return ("This looks urgent.", line) if got.get("urgent") is True and urgent else ("", "")
@@ -129,7 +133,7 @@ def mail(m, sender: str, subject: str, words: str, found: list[dict]) -> bool:
     who = re.sub(r"\s*<.*$", "", sender).strip('" ') or sender; did = say.told([c for c in changes if c["op"] == "create"][:6], m.us) if changes else ""
     waits = any(p["status"] in ("waiting", "partly") for p in found)
     gist = line or next((g for p in found if (g := (p.get("letter") or {}).get("gist"))), "") or " ".join(words.split())[:300]
-    body = f"{who} wrote: {subject}\n\n{gist}" + (f"\n\n{'Waiting for you to check' if waits else 'I’ve added'}: {did}" if did else "") + f"\n\n{why}"
+    body = f"{who} wrote: {subject}\n\n{gist}" + (f"\n\n{'Waiting for you to check' if waits else 'I’ve added'}: {did}" if did else "") + "".join(f"\n\n{p['said']}" for p in found if p.get("said") and any(c["op"] != "create" for c in p.get("changes") or [])) + f"\n\n{why}"
     return send(m, f"mail|{sender}|{subject}|{words[:200]}", f"{who}: {subject}"[:120], body, wait=not why.startswith("This looks urgent"))
 
 
