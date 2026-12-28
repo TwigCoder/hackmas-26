@@ -39,6 +39,7 @@ def catch(typed: str) -> list[tuple[str, str]]:
     """(who, fact) for anything said about somebody. A question isn't a fact, and neither is a plan."""
     if len(typed) > 1500 or re.search(r"\?\s*$", typed) and "." not in typed: return []
     typed = LOWER.sub(lambda x: x[0] if x[2] in COMMON else x[1] + x[2].capitalize() + x[3], typed)  # "sam is vegetarian"
+    typed = re.sub(r"(?i)\b([a-z]{2,14}),? who(?:['’]s| is) (?=(?:a |an |also )?(?:vegan|vegetarian|pescatarian|halal|kosher|gluten|dairy|lactose|allergic|coeliac|celiac))", lambda x: x[0] if x[1].lower() in COMMON else f"{x[1].capitalize()}. {x[1].capitalize()} is ", typed)  # "jordan who's gluten free"
     typed = _named(typed); typed = re.sub(r"\s+and\s+(?=[A-Z][a-z]+ (?:is|loves|likes|hates|prefers|enjoys|avoids|can['’]?t|doesn['’]?t) )", ". ", typed)
     out = []
     for m in MINE.finditer(typed): out.append((YOU, m["says"], m["rest"]))

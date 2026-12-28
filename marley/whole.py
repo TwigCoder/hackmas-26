@@ -22,6 +22,9 @@ def letters(m, q: str, most: int = 12) -> list[dict]:
     rows = m.mind.all("paper")
     if not rows: return []
     marks = papers._plain(q, [r["text"] for r in rows]); best = [r for s, r in sorted(zip(marks, rows), key=lambda x: -x[0]) if s > .03][:most]
+    if m.mind.cloud and m.mind.online:  # Pinecone finds "peanut butter" for "what can't Leo eat", which shares no words with it
+        try: near = {d["_id"] for d in m.mind.cloud.like(m.mind.scope + "paper", q)}; best = [*(meant := [r for r in rows if r["id"] in near][:most // 2]), *(r for r in best if r not in meant)][:most]
+        except Exception: pass  # the words will do
     return [{"text": r["text"], "said": r["said"], "kind": "paper", "title": r["title"], "paper": r["paper"], "ref": ""} for r in best]
 
 

@@ -169,3 +169,33 @@ def test_how_the_budget_is_going(m):
     m.propose("set a budget of $600 a month"); m.do("create", "desk:spend", {"title": "Book", "amount": 92, "currency": "$", "date": "2026-12-27"}); m.do("create", "desk:bill", {"title": "Gym", "amount": 20, "currency": "$", "due": "2026-12-30"})
     assert solve.answer(m, "how am i doing on budget", [])["answers"][0]["said"] == "You’ve spent $92 of $600 this month, so $508 is left, with 4 days to go. Still to pay this month: Gym $20."
 def test_quiz_1_isnt_the_quiz_review(m): m.do("create", "desk:event", {"title": "Final quiz review", "start": "2027-02-07 10:00", "end": "2027-02-07 11:00"}); p = m.propose("quiz 1 got pushed to feb 11"); assert not any(c["op"] == "update" for c in p["changes"])
+
+def test_did_the_thing(m): m.do("create", "desk:task", {"title": "Call mom"}); assert m.propose("did the call mom thing")["changes"][0]["fields"] == {"done": True}
+def test_a_name_without_a_capital(sam): assert ties.changed_by(sam, "sam: hey running late, can we do 7?")["time"] == "19:00"
+def test_who_is_gluten_free(): assert know.catch("alex is bringing jordan who's gluten free") == [("Jordan", "Gluten free")]
+def test_a_plans_parts_can_overlap(m): on(m, scheme={**PARTY, "events": [{"title": "Party", "date": "2026-12-31", "time": "20:00", "minutes": 300, "notes": ""}, {"title": "Fireworks", "date": "2026-12-31", "time": "21:00", "minutes": 30, "notes": ""}]}); m.propose("just plan my new year's eve"); assert sorted(e["start"][11:] for e in m.apps["desk"].list("event")) == ["20:00", "21:00"]
+def test_before_the_year_ends(m):
+    from marley import papers
+    m.do("create", "desk:task", {"title": "Lab report", "due": "2026-12-29"}); m.do("create", "desk:task", {"title": "Later", "due": "2027-01-02"}); assert [r["title"] for r in papers.ask(m, "what's left before the end of the year")["agenda"]] == ["Lab report"]
+def test_what_to_cook_is_one_dinner(m): on(m); p = m.propose("what should i cook"); assert p["status"] == "form" and next(f["value"] for f in p["form"]["fields"] if f["id"] == "days") == "1"
+
+def test_a_reminder_to_plan_isnt_a_plan(m): on(m, scheme=PARTY, request={"intent": "do", "reply": "", "question": "", "steps": [{"step": "add", "kind": "task", "title": "Plan my week", "repeat": "week", "date": "2027-01-03"}]}); m.propose("every sunday night remind me to plan my week"); assert not m.apps["desk"].list("event")
+def test_everything_about_the_car(m):
+    m.do("create", "desk:event", {"title": "Drop car at shop", "start": "2026-12-28 09:00", "end": "2026-12-28 10:00"}); m.do("create", "desk:task", {"title": "Pick up car from shop"}); m.do("create", "desk:task", {"title": "Buy a card"})
+    p = m.propose("delete everything about the car"); assert sorted(c["before"]["title"] for c in p["changes"]) == ["Drop car at shop", "Pick up car from shop"]
+def test_skipping_a_one_off(m): m.do("create", "desk:event", {"title": "Gym", "start": "2026-12-29 07:00", "end": "2026-12-29 08:00"}); p = m.propose("skip gym this week"); assert p["changes"][0]["op"] == "remove"
+
+def test_letters_are_found_by_meaning(m):
+    from marley import papers, whole
+    papers.keep(m, "Dana", "Lunch on Saturday: peanut butter sandwiches."); papers.keep(m, "Bank", "Your statement is ready to view online."); hit = next(r for r in m.mind.all("paper") if "peanut" in r["text"])
+    class Cloud:
+        def like(self, where, q, *a): assert where.endswith("paper"); return [{"_id": hit["id"]}]
+    m.mind.cloud, m.mind.online = Cloud(), True; assert whole.letters(m, "zzz allergies qqq")[0]["title"] == "Dana"; m.mind.online = False; assert not whole.letters(m, "zzz qqq"); m.mind.cloud = None
+def test_cooking_for_who_is_coming(m):
+    m.do("create", "desk:event", {"title": "Dinner with Alex and Jordan (gluten free)", "start": "2026-12-28 19:00", "end": "2026-12-28 21:00"}); know.add(m, "Jordan", "Gluten free"); know.add(m, "Alex", "Allergic to nuts")
+    on(m, meals={"cost": 20, "meals": [{"date": "2026-12-28", "dish": "Roast chicken with potatoes", "minutes": 60, "steps": ["Roast it."], "buy": [{"name": "Chicken", "amount": "1"}]}]}); p = m.propose("what should i cook"); v = {f["id"]: f["value"] for f in p["form"]["fields"]}
+    assert v["people"] == "3" and "luten" in v["avoid"] and "nuts" in v["avoid"] and p["form"]["from"] == 1
+    from marley import meals; meals.answered(m, p["goal"], {**v, "meal": "dinner", "from": p["form"]["from"]}, False); e = m.apps["desk"].list("event"); assert len(e) == 1 and e[0]["notes"].startswith("Roast chicken")
+def test_the_same_to_do_twice(m):
+    from marley.world import Rehearsal
+    m.do("create", "desk:task", {"title": "Pick up my prescription", "due": "2026-12-28"}); w = Rehearsal(m.apps); w.change("create", "desk:task", {"title": "Pick up prescription", "due": "2027-01-02"}, "x"); ties.same_task(m, w); assert not w.changes

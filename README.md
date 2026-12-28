@@ -203,6 +203,17 @@ A whole-machine rewind creates an odd problem: it erases Marley's record of what
 | Survives a whole-Sprite rewind | The history is sealed and read back before every restore |
 | Matches an error to a fix that worked | Fused search, reranked, weighted by track record |
 
+Four questions asked on the live index on December 28, over the same four letters:
+
+| Question | Letter with the answer | Matching words alone | Pinecone |
+|---|---|---|---|
+| "Can I throw a party at midnight" | Lease: quiet hours are 10pm to 7am | Found nothing | Found it |
+| "How early do I have to tell my landlord I'm leaving" | Lease: 60 days written notice | Found nothing | Found it |
+| "I dropped my new phone, does anyone pay" | Card benefits: accidental damage, 90 days | Found the wrong letter | Found it |
+| "Is Dana's food safe for Leo" | Dana's message: PB&J | Found it | Found it |
+
+Gemini then answered all four correctly from what was found.
+
 Without Pinecone everything else still works: questions fall back to matching words, and there's no backup. **Delete everything** removes a home from Pinecone too.
 
 ## Safety

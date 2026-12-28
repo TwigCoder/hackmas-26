@@ -145,7 +145,7 @@ def wont_eat(m, e: dict, ties: dict | None = None) -> tuple[str, str, str] | Non
 # -- a friend changes something you've planned together
 OFF = re.compile(r"(?i)\b(?:can['’]?t|cannot|can not|won['’]?t be able to|not (?:going to|gonna) be able to|unable to) (?:make|do|come|attend|join)\b|\b(?:have|need|got) to (?:cancel|bail|skip|drop out|postpone)\b|\bcancel(?:l?ing|led)?\b|\bcall(?:ing)? (?:it )?off\b|\brain ?check\b|\bnot coming\b")
 SHIFT = re.compile(r"(?i)\b(?:instead|resched\w+|postpone|push (?:it|this|that)|move (?:it|this|that|the|our)|make it|(?:can|could|shall|should) (?:we|you) (?:do|make|move|meet|push|say)|how about|what about|works better|would .{0,20}work)\b")
-SAYS = re.compile(r"^\s*(?:from:?\s+)?([A-Z][a-zà-ÿ'’-]+)(?: [A-Z][\w'’-]+)?\s*(?::|(?:just )?(?:said|says|texted|messaged|wrote|asked)\b)")
+SAYS = re.compile(r"^\s*(?:from:?\s+)?((?!(?:subject|from|re|fwd?|note|todo|hi|hey|ps|date|to)\b)(?:[A-Z][a-zà-ÿ'’-]+|[a-z]{2,14}(?=:)))(?: [A-Z][\w'’-]+)?\s*(?::|(?:just )?(?:said|says|texted|messaged|wrote|asked)\b)")
 DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 
 
@@ -155,6 +155,7 @@ def changed_by(m, text: str, sender: str = "") -> dict | None:
     if len(text) > 1500 or not (off := OFF.search(text)) and not SHIFT.search(text): return None
     x = SAYS.search(text); who = (re.sub(r"[\"<].*", "", sender).split() or [""])[0] or (x[1] if x else "")
     if len(who) < 2: return None
+    who = who[:1].upper() + who[1:]
     now, low = m.clock(), text.lower(); today = now.date()
     rows = [e for e in m.apps["desk"].list("event") if not e.get("every") and e["end"][:10] >= str(today) and re.search(rf"\b{re.escape(who.lower())}\b", _flat(e["title"]))]
     if len(rows) > 1:
@@ -229,3 +230,14 @@ def same_event(m, world: Rehearsal, text: str) -> str:
         long = dt.datetime.fromisoformat(e["end"]) - dt.datetime.fromisoformat(e["start"]); start = f"{d} {e['start'][11:]}" if whole and not e.get("allday") else f["start"]
         world.change("update", e["ref"], {"start": start, "end": f"{dt.datetime.fromisoformat(start) + long:%Y-%m-%d %H:%M}", **({"place": f["place"]} if f.get("place") and f["place"] != e.get("place") else {})}, c["why"]); out.append(f"{e['title']} moves to {when}, so I’ve changed it.")
     return " ".join(out)
+
+
+def same_task(m, world: Rehearsal) -> None:
+    """"Your prescription is ready" doesn't add a second "Pick up prescription"."""
+    core = lambda s: frozenset(re.sub(r"s$", "", w) for w in _flat(s).split()) - {"the", "my", "your", "a", "from", "up", "for"}
+    had = {core(t["title"]) for t in m.apps["desk"].list("task") if not t["done"]}
+    for c in [c for c in world.changes if c["op"] == "create" and c["kind"] == "task" and core(c["fields"]["title"]) in had]:
+        n = c["n"]
+        if any(n in x["needs"] for x in world.changes): continue
+        world.changes.remove(c)
+        for x in world.changes: x["n"] -= x["n"] > n; x["needs"] = [k - (k > n) for k in x["needs"]]

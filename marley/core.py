@@ -38,6 +38,7 @@ PLAIN = re.compile(r"(?:to-?do:|spent |i spent |buy |add [\w ]+ to (?:the |my )?
 LONG = re.compile(r"(?s).{75,}|\n|\balso\b|\boh and\b|[.;!]\s+\w", re.I)
 
 
+REMIND = re.compile(r"(?i)\b(?:remind|message|email|text) me\b|\breminder\b")  # "remind me to plan my week" isn't asking for the plan
 PLANS = re.compile(r"(?i)\b(?:plan(?!s\b| b\b)|organi[sz]e|arrange|prepare (?:me )?for|prep for|(?:get|getting) (?:me )?ready for|help (?:me )?(?:with|plan|study|prepare|pack|get)|study (?:plan|for)|throw(?:ing)? (?:a|an))\b")
 
 
@@ -225,7 +226,7 @@ class Marley:
         if hit := re.match(r"(?:i want |give me |set |make |change |keep |put )*(?:me |up )?(?:my |our |the |an? )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b", plain.tidy(typed), re.I):
             v = money.budget(self, hit.group(1).replace(",", ""))
             return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": f"Your monthly budget is {money.symbol(self)}{v:,.0f}."}
-        if re.match(r"what (?:should|can|do|could) (?:i|we) (?:cook|make|eat|have for dinner)\b", typed, re.I): recipe, goal = "dinners", ""
+        if re.match(r"what (?:should|can|do|could) (?:i|we) (?:cook|make|eat|have for dinner)\b", typed, re.I) and not (self.brain.on and not self.trial): recipe, goal = "dinners", ""
         world, extra, said = Rehearsal(self.apps, goal), {}, ""
         if work:
             said = work(world) or ""
@@ -245,8 +246,8 @@ class Marley:
             if origin == "you" and not recipe and not straight and len(typed) < 400: typed = meet.named(self, typed)
             if origin == "you" and not recipe and not self.made_up and (told := alert.wants(self, typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": told}
             if origin == "you" and not recipe and (x := meet.asked(self, typed, straight) or (len(typed) < 1500 and re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*(?::|said|says|texted|wants|asked)", typed) and meet.consider(self, typed))): return x if x.get("status") == "form" else {"id": "", "status": "meet", "goal": typed, "changes": [], "said": x["name"], "meet": x["id"]}
-            if origin == "you" and not recipe and self.brain.on and not self.trial and "Details:" not in typed and (had := meals.wants(typed)): return meals.start(self, typed, had, straight)
-            if origin == "you" and not recipe and self.brain.on and not self.trial and not straight and "Details:" not in typed and PLANS.search(typed) and not re.search(r"(?i)\bjust (?:plan|do|pick)\b|\bsurprise me\b|\bno questions\b", typed):
+            if origin == "you" and not recipe and self.brain.on and not self.trial and "Details:" not in typed and (had := meals.wants(typed) or (re.match(r"(?i)what (?:should|can|could) (?:i|we) (?:cook|make|eat)\b(?!.*\bweek)", typed) and {"meal": "dinner", "days": "1"})): return meals.start(self, typed, had, straight)
+            if origin == "you" and not recipe and self.brain.on and not self.trial and not straight and "Details:" not in typed and PLANS.search(typed) and not REMIND.search(typed) and not re.search(r"(?i)\bjust (?:plan|do|pick)\b|\bsurprise me\b|\bno questions\b", typed):
                 try: asks = self.brain.questions(typed)
                 except ai.Away: asks = []
                 if fit.wants(typed) and not self.journal.get("town"): asks = [{"id": "town", "label": "Which town are you in?", "kind": "text", "hint": "So I can check the weather", "value": ""}, *asks[:4]]
@@ -313,7 +314,7 @@ class Marley:
 
     def _think(self, world, typed: str) -> dict | None:
         """What the model makes of a messy request. None when it can't help, so the rules can."""
-        if PLANS.search(typed.split("Details:")[0]):
+        if PLANS.search(typed.split("Details:")[0]) and not REMIND.search(typed):
             try: got = self.brain.scheme(world, typed)
             except ai.Away: got = None
             if got and got["made"]: return {**got, "ideas": True}
@@ -438,7 +439,7 @@ class Marley:
             if self.brain.on:
                 try:
                     if got := self.brain.letter(w, subject, body, "calendar" if "calendar" in self.apps else "desk", sender, real):
-                        read.update(got); same = " ".join(x for x in (ties.same_bill(self, w, f"{subject} {body[:1500]}"), ties.same_event(self, w, f"{subject} {body[:3000]}")) if x)
+                        read.update(got); ties.same_task(self, w); same = " ".join(x for x in (ties.same_bill(self, w, f"{subject} {body[:1500]}"), ties.same_event(self, w, f"{subject} {body[:3000]}")) if x)
                         return same or reader.tell(got["found"], subject)
                 except ai.Away: late.append(1)
             told = self._letter(w, subject, body, now, gone); return " ".join(x for x in (ties.same_bill(self, w, f"{subject} {body[:1500]}"), ties.same_event(self, w, f"{subject} {body[:3000]}")) if x) or told

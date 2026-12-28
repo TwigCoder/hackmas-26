@@ -197,6 +197,15 @@ def shapes(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) 
     if (m := re.search(rf"\b(on|every)?\s*((?:{names})s?(?:\s*(?:,\s*and|,|and|&)\s*(?:{names})s?)+)\b", g, re.I)) and (m.group(1) or "").lower() + ("s" if re.search(r"days\b", m.group(2), re.I) else "") not in ("", "on"):
         said = [understand(f"{g[:m.start()]} every {d.rstrip('sS')} {g[m.end():]}", world, now, us) for d in re.findall(names, m.group(2), re.I)]
         if all(said): return " ".join(said)
+    if (m := re.match(r"(?:delete|remove|cancel|get rid of|take off|clear)\s+(?:everything|anything|all(?: the)?(?: stuff| things)?)\s+(?:about|to do with|for|related to|with)\s+(?:the |my |our )?(.+)$", g, re.I)) and calendar == "desk":
+        words = {re.sub(r"s$", "", w) for w in re.findall(r"[a-z0-9]+", m[1].lower())} - {"the", "a", "my"}; names = []
+        for k in ("event", "task", "bill", "item", "note"):
+            for r in world.list("desk", k):
+                if words and words <= {re.sub(r"s$", "", w) for w in re.findall(r"[a-z0-9]+", f"{r['title']} {r.get('for', '')}".lower())} and not r.get("done") and not r.get("got") and not r.get("paid"): world.change("remove", r["ref"], None, "You asked me to"); names.append(r["title"])
+        if names: return f"That’s {len(names)} thing{'s' * (len(names) != 1)}: {', '.join(names[:6])}{' and more' if len(names) > 6 else ''}."
+        raise Refused(f"I couldn't find anything about “{m[1]}”.")
+    if (m := re.match(r"(?:skip|miss)\s+(.+?)\s+(this week|today|tomorrow|this weekend|tonight)$", g, re.I)) and calendar == "desk" and (one := pick(world, ["event"], m[1], calendar, lambda x: not x.get("every") and today.isoformat() <= x["start"][:10] <= (today + dt.timedelta(days=6)).isoformat())) and not pick(world, ["event"], m[1], calendar, lambda x: bool(x.get("every"))):
+        world.change("remove", one["ref"], None, "You asked me to skip it"); return f"{one['title']} is off for {m[2].lower()}."
     if (m := re.match(r"(?:skip|miss|no|cancel)\s+(.+)$", g, re.I)) and calendar == "desk":
         what, day, _ = when(re.sub(r"\b(?:this|next) week\b", " ", m.group(1), flags=re.I), now, us)
         a = dt.date.fromisoformat(day) if day else today + dt.timedelta(days=7 - today.weekday()) if re.search("next week", g, re.I) else today
@@ -229,6 +238,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
         return "Everything's off the shopping list." if rows else "Your shopping list is already empty."
     m = re.match(r"(?:i(?:'ve| have)?\s+)?(?:(?:just|already)\s+)*(paid|got|bought|picked up|did|done|finished|completed|mark|tick off|finish|complete|check off|cross off)(?:\s+with)?:?\s+(.+?)(?:\s+(?:as )?(?:done|paid|off|already|today))?$", g, re.I)
     if m:
+        if m.group(2).lower().endswith(" thing"): m = re.match(r"(\S+(?: up| off)?)\s+(?:the |that |my )?(.+?)\s+thing$", g, re.I) or m  # "did the call mom thing"
         verb = m.group(1).lower()
         order = ["bill", "task"] if verb == "paid" else ["item", "task"] if verb in ("got", "bought", "picked up") else ["task", "bill", "item"]
         for kind in order:

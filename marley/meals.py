@@ -42,8 +42,24 @@ def wants(typed: str) -> dict | None:
     return out
 
 
+COMING = re.compile(r"^(?:Dinner|Lunch|Breakfast) with (.+?)(?: \(.*\))?$")
+
+
+def guests(m, meal: str, day: dt.date | None = None) -> dict | None:
+    """The meal already in the calendar with somebody coming, in the next few days or on that one."""
+    now = m.clock(); first = day or now.date()
+    for e in say.expand(m.apps["desk"].list("event"), first, first if day else first + dt.timedelta(days=3)):
+        x = COMING.match(e["title"])
+        if x and e["title"].lower().startswith(meal) and not e.get("place") and not e.get("every") and e["end"] > f"{now:%Y-%m-%d %H:%M}": return {**e, "names": [n.strip() for n in re.split(r",| and |&", x[1]) if n.strip()]}
+    return None
+
+
 def form(m, typed: str, had: dict) -> dict:
     """The questions, with everything already known filled in."""
+    host = guests(m, had["meal"]) if had.get("days") == "1" and not had.get("from") else None
+    if host:  # what they're really asking is what to cook for the people who are coming
+        cant = [r["said"] for r in know.rows(m) if r["who"].split()[0].lower() in {n.split()[0].lower() for n in host["names"]} and re.match(r"(?i)(?:allergic|doesn[’']t eat|can[’']?t|vegan|vegetarian|pescatarian|halal|kosher|gluten|dairy|avoids|hates)", r["said"])]
+        had = {**had, "people": had.get("people") or str(min(6, 1 + len(host["names"]))), "from": (dt.date.fromisoformat(host["start"][:10]) - m.clock().date()).days or 0, "avoid": had.get("avoid") or ", ".join(re.sub(r"(?i)^(?:allergic to|doesn[’']t eat|can[’']?t (?:eat|have|stand)|avoids|hates)\s+", "", c) for c in cant)}
     meal, prefs, s = had["meal"], m.journal.get(f"prefs/{had['meal']}") or {}, "$" if m.us else "£"
     v = lambda k, d="": str(had.get(k) or prefs.get(k) or d)
     facts = [r["said"] for r in know.about(m, "food diet allergy", [])]; avoid = ", ".join(re.sub(r"(?i)^(?:allergic to|doesn’t (?:eat|like)|hates|avoids|dislikes|can['’]?t (?:eat|stand|have))\s+", "", f) for f in facts if re.match(r"(?i)(?:allergic|doesn’t (?:eat|like)|hates|avoids|dislikes|can['’]?t (?:eat|stand|have))", f))
@@ -91,7 +107,8 @@ def plan(m, a: dict, typed: str = "") -> dict:
         if hit := next((w for w in bad if re.search(rf"\b{re.escape(w)}(?:e?s)?\b", whole) and not re.search(rf"\b{re.escape(w)}[- ]free\b|\bno {re.escape(w)}", whole)), None): dropped.append((dish, hit)); continue
         seen.add(x["date"]); mins = x.get("minutes") if isinstance(x.get("minutes"), int) else 0; how = [" ".join(str(s).split())[:160] for s in x.get("steps") or [] if str(s).strip()][:5]
         clash = next((e for e in out if e["start"][:10] == x["date"]), None)
-        got_ = world.change("create", "desk:event", {"title": f"{meal.capitalize()}: {dish}", "start": f"{x['date']} {lo}", "end": f"{x['date']} {hi}", "notes": "\n".join(([f"{mins} minutes"] if mins else []) + [f"{n}. {s}" for n, s in enumerate(how, 1)])},
+        host = guests(m, meal, dt.date.fromisoformat(x["date"]))
+        got_ = world.change("update", host["ref"], {"notes": "\n".join([dish, *([f"{mins} minutes to make"] if mins else []), *(f"{n}. {s}" for n, s in enumerate(how, 1))])}, f"For dinner with {' and '.join(host['names'])}") if host else world.change("create", "desk:event", {"title": f"{meal.capitalize()}: {dish}", "start": f"{x['date']} {lo}", "end": f"{x['date']} {hi}", "notes": "\n".join(([f"{mins} minutes"] if mins else []) + [f"{n}. {s}" for n, s in enumerate(how, 1)])},
                             (f"{mins} minutes to make" if mins else "") + (f". You have {clash['title']} then, so it’s one to take with you" if clash else ""))
         for name, amount in needs:
             if name: buy.setdefault(name.lower(), [name, [], []]); buy[name.lower()][1].append(amount); buy[name.lower()][2].append(dish); first.setdefault(name.lower(), got_["ref"])

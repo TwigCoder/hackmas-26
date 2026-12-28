@@ -71,6 +71,12 @@ def agenda(m, q: str) -> dict | None:
     if s := SHOW.match(q):  # "how's my week looking" and "show me my bills" are the same question
         what, more = next((s[n].lower(), s[n + 1]) for n in (1, 3, 5) if s[n]); day = WHEN.search(more)
         q = f"what bills are due {day[0] if day else ''}".strip() if "bill" in what else "what's on " + (day[0] if day else {"day": "today", "week": "this week", "weekend": "this weekend", "month": "this month"}.get(what, what if WHEN.fullmatch(what) else "coming up")); todo = re.match("to-?do|task", what)
+    if x := re.search(r"(?i)\b(?:before|by|until|till)\s+(?:the\s+)?end of (?:the |this )?(week|month|year)\b", q):  # "what's left before the end of the year"
+        today = m.clock().date(); last = {"week": today + dt.timedelta(days=6 - today.weekday()), "month": say.following(today.replace(day=1), "month") - dt.timedelta(days=1), "year": dt.date(today.year, 12, 31)}[x[1].lower()]
+        if (last - today).days <= 62 and re.match(r"(?i)what|anything|show|list", q):
+            desk, a, b = m.apps["desk"], str(today), str(last)
+            rows = [{"when": e["start"][:10], "time": "" if e.get("allday") else e["start"][11:], "kind": "event", "title": e["title"], "note": e.get("place", "")} for e in say.expand(desk.list("event"), today, last) if e["start"][:10] >= a] + [{"when": t["due"], "time": t.get("time", ""), "kind": "task", "title": t["title"], "note": ""} for t in desk.list("task") if not t["done"] and t["due"] and t["due"] <= b] + [{"when": t["due"], "time": "", "kind": "bill", "title": t["title"], "note": f"{t['currency']}{t['amount']:,.2f}"} for t in desk.list("bill") if not t["paid"] and t["due"] and t["due"] <= b]
+            return {"question": q, "answers": [], "how": "yours", "papers": 1, "say": "", "agenda": sorted(rows, key=lambda r: (r["when"], r["time"] or "~")), "name": f"before the end of the {x[1].lower()}", "money": False}
     if not WHAT.search(q) or len(q) > 70 or re.search(r"\b(list|shopping|menu|bring|wear|for|about)\b", q, re.I):
         return None
     today, hit = m.clock().date(), WHEN.search(q)

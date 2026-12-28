@@ -552,6 +552,7 @@ class Brain:
             "- If there's food, name every dish in the notes of the event, and give every ingredient for all of them as items, with amounts for everyone. Never write only 'the prepared food'.\n"
             "- tasks: only things a person has to do with their own hands, like ordering the cake or sending the message, each on a sensible day before. Not more than 6.\n"
             "- items: exact things to buy with amounts for the number of people, like 'Vegetarian pizzas, 4 large'. Never 'party food' or 'snacks'.\n"
+            + ("- Amounts in pounds, ounces, cups and packs, never grams or litres.\n" if self.m.us else "") +
             "- Use what's known about them and the people involved, and keep clear of what's on their calendar. Never put a price on anything they didn't. Never say anything is booked, sent or ordered: planning doesn't do that. Never state a forecast. Never name a park, trail, restaurant, shop or address they didn't mention: say 'a trail nearby' instead.\n"
             "- unsure: up to 3 short things you took for granted, like 'I took it as 10 guests.' form: up to 4 short questions whose answers would really change this, each with 2 to 5 likely answers. Not things already known.\n"
             "- facts: anything they said that will still be true next month about someone, with who it's about (You for them).\n"
@@ -577,6 +578,7 @@ class Brain:
         known_ = _flat(f"{said} {known}"); named = lambda s: re.sub(r"\s+(?:at|in|on|to)\s+(?:the\s+)?((?:[A-Z][\w'’]+)(?:\s+(?:of\s+|the\s+)?[A-Z][\w'’]+)+)", lambda x: x[0] if _flat(x[1]) in known_ else "", s)  # a made-up trail isn't somewhere to go
         noweather = lambda s: " ".join(x for x in re.split(r"(?<=[.!?])[ ]+", s) if not fit.SKY.search(x)) if fit.wants(asked) else s  # the forecast speaks for itself
         note = lambda x: noweather(_honest(re.sub(r"[ \t]+", " ", str(x.get("notes") or "")).strip()[:1200]))
+        base = world.list("desk", "event")  # what was on before this plan. Its own parts can sit side by side
         owed = {t["title"].lower() for k in ("task", "bill") for t in world.list("desk", k)}
         checked, busy_, evs = list(picked["said"]) if picked else [], [], [x for x in got.get("events") or [] if isinstance(x, dict)]
         if picked and picked["day"] and evs:  # the day and time come from the forecast and the calendar, not from the model
@@ -589,8 +591,8 @@ class Brain:
             if not isinstance(x, dict) or not (day := _date(x.get("date"))) or day < today or not (title := named(_clean(x.get("title"), 90))) or LAZY.match(title) or (title.lower(), str(day)) in there: continue
             at = _time(x.get("time")); long = x.get("minutes") if isinstance(x.get("minutes"), int) and 10 <= x["minutes"] <= 900 else 60; found = ""
             if not at and long < 600: at = say.opening(world.list("desk", "event"), day, long, now, said); found = " You’re free then." if at else ""
-            elif at and long < 600 and (hits := fit.on(world.list("desk", "event"), str(day), at, fit._hm(at, long))):
-                new = "" if fit.TIMED.search(asked) else fit.free(world.list("desk", "event"), str(day), at, long, now)
+            elif at and long < 600 and (hits := fit.on(base, str(day), at, fit._hm(at, long))):
+                new = "" if fit.TIMED.search(asked) else fit.free(base, str(day), at, long, now)
                 if new: checked.append(f"I moved {_clean(title, 50)} from {say.clock(at)} to {say.clock(new)} on {say.day(day, m.us)}, because you have {hits[0]['title']}."); at = new
                 else: checked.append(f"{_clean(title, 50)} overlaps {hits[0]['title']} on {say.day(day, m.us)}" + (". You gave the time, so I left it." if fit.TIMED.search(asked) else ", and there’s no other room that day."))
             if at: busy_.append(at)
