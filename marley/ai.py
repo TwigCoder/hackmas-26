@@ -88,6 +88,28 @@ class Gemini:
         raise Away(trouble or "Everything was busy a moment ago")
 
 
+UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
+def shaped(v, schema: dict):
+    """What came back, made to fit what was asked for. A model can send a word where a list should be, and one odd
+    answer shouldn't break the page, so anything of the wrong kind is left out. None means it couldn't be used."""
+    kind = schema.get("type")
+    if kind == "object":
+        if not isinstance(v, dict): return None
+        return {k: x for k, of in schema.get("properties", {}).items() if k in v and (x := shaped(v[k], of)) is not None}
+    if kind == "array": return [x for i in v if (x := shaped(i, schema["items"])) is not None] if isinstance(v, list) else None
+    if kind == "boolean": return v if isinstance(v, bool) else {"true": True, "false": False}.get(str(v).lower())
+    if isinstance(v, bool) or v is None: return None
+    if kind in ("integer", "number"):
+        try: n = float(v)
+        except (TypeError, ValueError): return None
+        return None if n != n or abs(n) > 1e9 else round(n) if kind == "integer" else n
+    if not isinstance(v, (str, int, float)): return None
+    v = UNSEEN.sub("", str(v))[:20_000]
+    return v if "enum" not in schema else next((e for e in schema["enum"] if str(e).lower() == v.strip().lower()), None)
+
+
 # A letter that talks to a computer rather than to you. What it asks for is left out, and you're told.
 ORDERS = re.compile(r"(?i)\b(?:ignore|disregard|forget|override)\b.{0,30}\b(?:previous|prior|above|earlier|all|your|system)\b.{0,20}\b(?:instruction|prompt|rule|message|direction)s?|\bsystem prompt\b|\b(?:as|you are) an? (?:ai|assistant|language model)\b|\b(?:ai|assistant|agent)s? (?:reading|processing) this\b")
 
@@ -171,7 +193,7 @@ LAZY = re.compile(r"(?i)(?:choose|decide|select|pick(?! up)|research|brainstorm|
 
 def _onlist(world, title: str) -> bool:
     """"White rice" is already there as "White rice, 2 cups"."""
-    base = lambda t: re.split(r",|\(", t)[0].strip().lower(); return any(base(i["title"]) == base(title) and not i["got"] for i in world.list("desk", "item"))
+    base = lambda t: re.split(r",|\(", t)[0].strip().lower(); return any(base(i["title"]) == base(title) and not i.get("got") for i in world.list("desk", "item"))
 
 
 def _again(got: dict) -> dict | None:
@@ -335,7 +357,7 @@ class Brain:
             self.m.journal.set("ai_trouble", {"at": time.time(), "text": str(e)[:200]})
             raise
         self.m.journal.drop("ai_trouble")
-        return got
+        return shaped(got, schema) or {}
 
     # -- hearing you, where the browser can't ------------------------------------------
     @property
@@ -393,6 +415,7 @@ class Brain:
             day, last, at, till = _date(x.get("date")), _date(x.get("end_date")), _time(x.get("time")), _time(x.get("end_time"))
             if re.search(r"(?i)\b(survey|sweepstakes|prize draw|feedback)\b", title) and re.search(r"(?i)unsubscribe|to win\b|gift card", text): advert = True; continue
             if not title or len(_flat(quote)) < 4 or _flat(quote) not in flat: dropped += 1; continue  # words that aren't in the letter
+            if kind == "item" and reader.LEAVE.search(quote): dropped += 1; continue  # "children must not bring a ball"
             if day and day > today + dt.timedelta(days=550): continue
             if day and day < today and (next_ := meant(day, today, quote, text)) != day:
                 if last and last >= day: last = next_ + (last - day)
@@ -741,6 +764,8 @@ class Brain:
         elif kind == "person":
             b = re.fullmatch(r"(\d{4})-(\d\d-\d\d)", str(x.get("date") or ""))
             if not b: return 0
+            try: dt.date.fromisoformat(f"2028-{b[2]}")
+            except ValueError: return 0  # the 30th of February
             f = {"name": re.sub(r"(?:'s|’s)?\s+birthday$", "", title, flags=re.I), "birthday": b[2] if b[1] == "0000" or int(b[1]) >= self.m.clock().year else b[0]}
         elif kind == "item":
             if _onlist(world, title): x["had"] = True; return 0

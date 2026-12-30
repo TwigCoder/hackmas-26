@@ -151,7 +151,7 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 
 ## Tests
 
-1,166 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
+1,175 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
 
 | Test | Result |
 |---|---|
@@ -190,7 +190,7 @@ Add the **Pinecone** connector in the Fly dashboard, limited to Sprites named `h
 fly auth login
 ./scripts/deploy.sh practice    # the version anyone can sign up to
 ./scripts/deploy.sh mine        # just yours, with your apps connected
-./scripts/check.sh practice
+./scripts/check.sh practice    # uses it like a new visitor, then cleans up
 ./scripts/check.sh mine         # this one really saves and restores the whole Sprite
 ```
 

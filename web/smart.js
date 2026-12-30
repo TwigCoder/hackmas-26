@@ -120,7 +120,7 @@ function apply(s, q) {  // the same change, made to the copy on this phone
 /* Called when the network fails. Returns an answer if this can wait, or nothing if it can't. */
 function wait_(path, body) {
   if (!S || world) return;
-  if (path === 'propose' && body.goal && !asking(body.goal)) { const t = cap(body.goal.replace(/^to-do: /, '')); path = 'do'; body = { op: 'create', target: 'desk:task', fields: { title: t.slice(0, 200) } }; }
+  if (path === 'propose' && body.goal && !asking(body.goal)) { const t = cap(body.goal.replace(/^to-do: /, '')); path = 'do'; body = { goal: body.goal, op: 'create', target: 'desk:task', fields: { title: t.slice(0, 200) } }; }  // a to-do until it can be worked out
   else if (path !== 'do' || !/^desk:/.test(body.target) || /^desk:\w+\/off-/.test(body.target)) return;
   const q = { ...body, ref: `desk:${body.target.replace(/^desk:/, '').split('/')[0]}/off-${Date.now()}-${queued.length}` };
   queued.push(q); saveQueue(); apply(S, q); setOffline(true);
@@ -132,8 +132,15 @@ async function sendQueue() {
   if (sending || !queued.length) return setOffline(false); sending = true; let lost_ = 0;
   try {
     while (queued.length) {
-      const { ref, ...q } = queued[0];
-      const r = await fetch('/api/do', { method: 'POST', headers: heads(), body: JSON.stringify(q) });
+      const { ref, goal, ...q } = queued[0], send = (path, body) => fetch('/api/' + path, { method: 'POST', headers: heads(), body: JSON.stringify(body) });
+      let r = null;
+      if (goal) {  // typed with no signal, so it's worked out now. If it needs a conversation, it stays a to-do
+        r = await send('propose', { goal }); if (r.status === 429 || r.status >= 500) break;
+        const p = r.ok ? await r.json() : {};
+        if (p.sure && !S.stopped) r = await send('commit', { id: p.id, chosen: p.changes.map(c => c.n), seal: p.seal });
+        else if (!(p.status === 'done' || p.status === 'waiting' && p.id || p.status === 'empty' && p.said)) r = null;
+      }
+      if (!r || !r.ok && goal) r = await send('do', q);
       if (r.status === 429 || r.status >= 500) break;
       if (!r.ok) lost_++;  // it was changed or deleted somewhere else, and that wins
       queued.shift(); saveQueue();

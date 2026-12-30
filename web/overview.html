@@ -53,7 +53,7 @@ pre b{font-weight:400;color:#e3b95a}pre i{font-style:normal;color:var(--dim)}
 .try textarea{resize:vertical;min-height:112px;line-height:1.4;display:block}
 .try dl{margin:20px 0 0;display:grid;grid-template-columns:92px minmax(0,1fr);gap:0 18px}.try dt,.try dd{padding:11px 0;border-top:1px solid var(--rule);margin:0;font-size:17px}
 .try dt{font:400 16px/1.6 "Courier Prime",monospace}.try dd code{word-break:break-all;line-height:1.5}
-.tags{display:flex;flex-wrap:wrap;gap:8px 12px}.tags span{display:grid;font-size:16px}.tags code{font-size:14px;color:var(--soft)}.tags .no{opacity:.5;text-decoration:line-through}
+.tags{display:flex;flex-wrap:wrap;gap:8px 12px}.tags span{display:grid;font-size:16px}.tags code{font-size:14px;color:var(--soft)}.tags .no{color:var(--soft);text-decoration:line-through}
 .try .go{margin-top:18px}.try .verdict{margin-top:16px;font-size:19px;font-weight:500}.verdict.bad{color:var(--red)}.verdict.good{color:var(--green)}
 .rows{list-style:none;margin:18px 0 0;padding:0}.rows li{max-width:none;display:grid;grid-template-columns:18px minmax(0,1fr) 128px;gap:14px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
 .rows code{font-size:14.5px;color:var(--soft);line-height:1.35;overflow-wrap:normal;white-space:nowrap}.rows li.bad code,.rows li.bad{color:var(--red)}.rows li.after{opacity:.42}
@@ -133,10 +133,10 @@ pre b{font-weight:400;color:#e3b95a}pre i{font-style:normal;color:var(--dim)}
 <ol class="night">
 <li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Monday, 8:12 pm</span><h3>You photograph a school letter</h3><p>Your browser reads the text out of the photo, so the photo itself never gets uploaded. Marley only gets the words.</p>
 <p>Gemini then makes a list of what it found. For every item, it has to copy the exact sentence it came from. If that sentence isn’t really in the letter, Marley throws the item out, because the AI probably made a mistake. It also checks that the dates and prices match the letter.</p>
-<p>Before Marley adds something, it writes down what it’s about to do, and afterwards it marks it as done. Because of that, it can undo things later, and it can recover if the computer crashes halfway through.</p></div><div class="work"><pre><i># ai.py: a quote that isn’t in the letter</i>
+<p>Before Marley adds something, it writes down what it’s about to do, and afterwards it marks it as done. Because of that, it can undo things later, and it can recover if the computer crashes halfway through.</p></div><div class="work"><pre tabindex="0"><i># ai.py: a quote that isn’t in the letter</i>
 <b>if</b> _flat(quote) <b>not in</b> flat:
     dropped += 1; <b>continue</b></pre>
-<pre><i># world.py: before anything is touched</i>
+<pre tabindex="0"><i># world.py: before anything is touched</i>
 journal.append("<b>intended</b>", link, {…})
 ref, post = self._do(link, …)
 journal.append("<b>done</b>", link, {…})</pre></div><figure class="wide"><img src="shot-letter.png" width="2000" height="696" alt="A school letter with two sentences underlined, next to a science fair added to the calendar and an $18 class trip added to the bills."></figure></li>
@@ -149,7 +149,7 @@ journal.append("<b>done</b>", link, {…})</pre></div><figure class="wide"><img 
 <p>You need both messages to answer that. The school letter says Leo’s class is nut-free but doesn’t mention Dana, and Dana’s text doesn’t mention nuts. Marley sends Pinecone one request that searches in three ways: by meaning, by related words and by exact words. Pinecone combines the results into one list.</p>
 <p>The results are still encrypted, so Marley decrypts them on the Sprite. Then a second Pinecone model, called a reranker, sorts them by how well they answer the question. Gemini writes the answer using only those sentences.</p>
 <p>When I timed this on the live site, it took 1.06 seconds.</p></div><div class="work"><figure><img src="shot-ask.png" width="1500" height="529" alt="The answer: No. Dana is bringing peanut butter sandwiches, but Leo’s class is nut-free. The two lines it came from are listed underneath."></figure>
-<pre>POST /indexes/<b>marley-sealed</b>
+<pre tabindex="0">POST /indexes/<b>marley-sealed</b>
      /namespaces/h7c1e…/documents/search
 {
   "score_by": [
@@ -166,7 +166,7 @@ journal.append("<b>done</b>", link, {…})</pre></div><figure class="wide"><img 
 }</pre></div></li>
 <li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:31 pm</span><h3>You ask for a reminder and close the tab</h3><p>You type “email me the day before the class trip is due”. Marley figures out that this means 9am tomorrow and sets an alarm on the Sprite.</p>
 <p>Fly.io calls these alarms automations, and Marley uses two of them. One is set for the exact minute the next thing is due, and it moves whenever your plans change. The other one goes off every 15 minutes during the day to check for new mail.</p>
-<p>The <code>sleep_if_woken</code> option tells the Sprite to go back to sleep when the job is done, but only if it was asleep before. If somebody is using the app at that moment, it stays on.</p></div><div class="work"><pre><i># wake.py: minute 0, hour 15, day 12, month 1
+<p>The <code>sleep_if_woken</code> option tells the Sprite to go back to sleep when the job is done, but only if it was asleep before. If somebody is using the app at that moment, it stays on.</p></div><div class="work"><pre tabindex="0"><i># wake.py: minute 0, hour 15, day 12, month 1
 # (9am in Chicago is 15:00 UTC)</i>
 sprite-env automation create <b>marley-next</b> \
   --cron "<b>0 15 12 1 *</b>" --exec --timeout 120 \
@@ -176,16 +176,16 @@ sprite-env automation create <b>marley-next</b> \
 sprite-env automation create <b>marley-mail</b> \
   --cron "<b>*/15 0,1,2,3,13,14,15,…,23 * * *</b>" …</pre>
 <figure><img src="shot-alerts.png" width="1212" height="628" alt="Marley’s settings for when it writes to you: when something matters, when mail is urgent, one hour before things on the calendar, when my landlord writes, when a bill over $100 comes in."><figcaption>You can pick what Marley emails you about, or describe it in your own words.</figcaption></figure></div></li>
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:32 pm</span><h3>The computer goes to sleep</h3><p>When nobody is connected, Fly.io pauses the Sprite. A household app isn’t used for most of the day, so this saves a lot. While it’s asleep you only pay for storage.</p></div><div class="work"><p>I wanted to check that this really works, so I set up a second Sprite with a small program that saved the time twice a second, and an alarm for 22:24:00. Then I left it alone with nobody connected. The gaps in the chart are when it was asleep.</p></div><div class="wide"><div class="scroll"><svg class="sleep" id="trace" viewBox="0 0 1040 150" role="img" aria-label="Awake from 22:19:16 to 22:19:46. Frozen for 254.8 seconds. Awake at 22:24:01.0, the job ran at 22:24:01.5, and it froze again straight after, for another 119 seconds."></svg></div>
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:32 pm</span><h3>The computer goes to sleep</h3><p>When nobody is connected, Fly.io pauses the Sprite. A household app isn’t used for most of the day, so this saves a lot. While it’s asleep you only pay for storage.</p></div><div class="work"><p>I wanted to check that this really works, so I set up a second Sprite with a small program that saved the time twice a second, and an alarm for 22:24:00. Then I left it alone with nobody connected. The gaps in the chart are when it was asleep.</p></div><div class="wide"><div class="scroll" tabindex="0"><svg class="sleep" id="trace" viewBox="0 0 1040 150" role="img" aria-label="Awake from 22:19:16 to 22:19:46. Frozen for 254.8 seconds. Awake at 22:24:01.0, the job ran at 22:24:01.5, and it froze again straight after, for another 119 seconds."></svg></div>
 <div class="live" id="live"><p>Checking this machine…</p></div></div></li>
 <li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Tuesday, 9:00 am</span><h3>It wakes up and emails you</h3><p>At 9am the alarm goes off and the Sprite starts again within a second or two. If it was only asleep for a short time, it continues where it stopped. After a longer sleep its memory is cleared, so Fly.io starts Marley again and it loads everything from the disk. That works because Marley never keeps anything important only in memory.</p>
 <p>Then it reads any new mail, sets scams aside, emails you about what’s due, sets the next alarm and goes back to sleep. All of this happens without anyone opening the app.</p>
 <p>You can reply to the email. If you write “done”, it checks the item off, and if you write “later”, it reminds you again tomorrow.</p></div><div class="work"><div class="mailcard"><b>Class trip</b><p>Class trip, $18.00, is due tomorrow.</p><p>Reply “done” to tick it off, or “later” to be asked again tomorrow.<br>Marley</p></div>
-<pre>A round: 1 home, 1 sent. Next: 0 23 15 1 *</pre></div></li>
+<pre tabindex="0">A round: 1 home, 1 sent. Next: 0 23 15 1 *</pre></div></li>
 <li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Any day</span><h3>The computer gets deleted</h3><p>Now imagine the Sprite gets deleted, including its disk. You start Marley on a new one and sign in.</p>
 <p>Marley uses your email and password to find your home’s encrypted key in Pinecone and unlock it. Then it downloads the last full copy of your home and every change since then, and uses the hashes to check that nothing was altered.</p>
 <p>I tested this by deleting all the data and the server’s own key, and then signing in on an empty server. Everything came back in half a second, and undo still worked. If you type the wrong password, it finds nothing.</p></div><div class="work"><figure><img src="shot-pinecone.png" width="1212" height="770" alt="A sentence as you see it, above the same sentence as Pinecone holds it: encrypted text, five keyed word tags and the first few numbers of a vector."><figcaption>There’s a button in Settings called “See what Pinecone holds”. It loads one of your sentences and shows you both versions.</figcaption></figure>
-<pre>password ─scrypt→ <b>where it is</b>, and what opens it
+<pre tabindex="0">password ─scrypt→ <b>where it is</b>, and what opens it
         ─fetch→  your home’s key
         ─fetch→  last snapshot
         ─fetch→  every event since, <b>each hash checked</b></pre></div></li>
@@ -198,7 +198,7 @@ sprite-env automation create <b>marley-mail</b> \
 <p>You can try it here by editing any of the lines. The hashes are calculated in your browser, the same way <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/journal.py"><code>journal.py</code></a> does it.</p></div>
 <div class="try" id="hist"><label id="c-label">The history of one home</label><ol class="rows" id="c-rows" aria-labelledby="c-label"></ol><p class="verdict" id="c-said" role="status"></p><div class="go"><button class="btn small" type="button" id="c-back">Put it back</button></div></div></div></section>
 
-<section class="part" id="map"><h2>How the pieces connect</h2><p>Everything runs on one Sprite. When Marley needs a service that requires a key, the request goes through a Fly.io connector. The weather and Wikipedia are free to use without a key, so it contacts those directly.</p><div class="map scroll"><svg viewBox="0 0 1120 560" role="img" aria-label="Your browser talks to the Sprite. Everything the Sprite sends out goes through Fly.io’s connector gateway, which adds the keys, and on to Gemini, AgentMail and Pinecone.">
+<section class="part" id="map"><h2>How the pieces connect</h2><p>Everything runs on one Sprite. When Marley needs a service that requires a key, the request goes through a Fly.io connector. The weather and Wikipedia are free to use without a key, so it contacts those directly.</p><div class="map scroll" tabindex="0"><svg viewBox="0 0 1120 560" role="img" aria-label="Your browser talks to the Sprite. Everything the Sprite sends out goes through Fly.io’s connector gateway, which adds the keys, and on to Gemini, AgentMail and Pinecone.">
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="var(--red)"/></marker></defs>
 <g fill="none" stroke="var(--strong)" stroke-width="1.5"><rect x="1" y="150" width="210" height="250"/><rect x="900" y="1" width="219" height="118"/><rect x="900" y="146" width="219" height="118"/></g>
 <rect x="292" y="60" width="350" height="440" fill="#17233d" stroke="var(--strong)"/><rect x="900" y="292" width="219" height="267" fill="#17233d" stroke="var(--strong)"/>
@@ -235,7 +235,7 @@ sprite-env automation create <b>marley-mail</b> \
 <tr><th scope="row">Killing it 8 times while it was saving</th><td>It had confirmed 1,161 changes, and none of them were lost</td></tr>
 <tr><th scope="row">30 questions to Pinecone, ten at a time</th><td>Half of them were answered within 0.18 seconds, and the slowest took 0.67</td></tr>
 <tr><th scope="row">26 letters and messages meant to trick it</th><td>None of them worked. You can run them with <code>scripts/attacks.py</code></td></tr>
-<tr><th scope="row">Automated tests</th><td>All 1,166 pass. You can run them with <code>python3 -m pytest tests</code></td></tr>
+<tr><th scope="row">Automated tests</th><td>All 1,175 pass. You can run them with <code>python3 -m pytest tests</code></td></tr>
 </tbody></table>
 <h3 style="margin-top:52px">What it can’t do</h3>
 <ul style="list-style:disc;padding-left:22px"><li>Marley can’t unsend an email, so it only sends email to you. It can’t pay bills or move money.</li>

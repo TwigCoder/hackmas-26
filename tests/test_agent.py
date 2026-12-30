@@ -188,3 +188,19 @@ def test_a_cold_picnic_says_when_its_warmer(m, monkeypatch):
     from marley import ahead, fit
     m.journal.set("town", TOWN); _sky(monkeypatch, [0] * 9); h = ahead.hours(m); h["temperature_2m"] = [16 if t.startswith("2027-01-01") else 5 for t in h["time"]]; monkeypatch.setattr(ahead, "hours", lambda m: h)
     s = " ".join(fit.pick(m, ASK_PICNIC, [])["said"]); assert "dress warmly" in s and "Friday, January 1 is dry too" in s and "move it to Friday" in s
+
+
+def test_a_reply_of_the_wrong_shape_does_no_harm(m):
+    from marley.ai import L, O, T, shaped
+    want = O({"n": {"type": "integer"}, "yes": {"type": "boolean"}, "kind": T(enum=["a", "b"]), "rows": L(O({"t": T()}))})
+    assert shaped({"n": "12", "yes": "true", "kind": " A", "rows": [{"t": 5}, "x", None, {"t": "\u202ehi\x00"}], "extra": 1}, want) == {"n": 12, "yes": True, "kind": "a", "rows": [{"t": "5"}, {"t": "hi"}]}
+    assert shaped({"n": float("nan"), "yes": "maybe", "kind": "z", "rows": 7}, want) == {} and shaped([], want) is None
+    for reply in ({"intent": "do", "steps": 7, "facts": 1.5, "form": True}, {"intent": ["do"], "steps": [None, 3]}, ["x"], "hello", {"intent": "do", "steps": [{"step": "add", "kind": "person", "title": "Jo", "date": "2027-02-30"}]}):
+        on(m, request=reply, steps=reply); m.brain.engine.ask = lambda *a, r=reply: r
+        try: assert not (m.propose("vets tuesday, and it's jo's birthday, sort it out").get("results") or [])
+        except Refused: pass
+
+
+def test_the_same_thing_twice_in_one_plan(m):
+    from marley.ai import _onlist; from marley.world import Rehearsal
+    w = Rehearsal(m.apps); w.change("create", "desk:item", {"title": "Eggs, 6"}); assert _onlist(w, "eggs")

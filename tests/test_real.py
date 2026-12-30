@@ -101,3 +101,16 @@ def test_a_sign_in_code_is_not_a_scam(m):
     assert not read(m, "Your verification code is 482913. It expires in 10 minutes. Never give it to anyone. If you didn't request this, ignore this email.", warning="It asks you to use a code.").get("scam")
     assert read(m, "Hi it's your bank. Your code is 482913, reply with it so we can stop the payment.", warning="It asks for a code.").get("scam")
 def test_how_to_cancel_is_not_a_plan_to_cancel(m): read(m, "To cancel, send a letter at least 7 days before January 17, 2027.", e("task", "Cancel membership", "2027-01-10", "To cancel, send a letter at least 7 days before January 17, 2027.")); assert [t["title"] for t in m.apps["desk"].list("task")] in (["Last day to cancel membership"], []) and "Cancel membership" not in str(m.apps["desk"].list("task"))
+
+
+@pytest.mark.parametrize("line, want", [("Children should bring a packed lunch. Nobody may bring peanut butter, because of an allergy in the class.", ["Packed lunch"]), ("Children must not bring a ball.", []), ("Please bring a towel but not goggles.", ["Towel"]), ("Bring a coat, never bring sweets.", ["Coat"]), ("You don't need a bag.", []), ("Please bring a hat, a coat and some water.", ["Hat", "Coat", "Water"])])
+def test_what_to_leave_at_home_is_not_shopping(tmp_path, line, want):
+    from marley.core import Marley
+    m = Marley(tmp_path / "s", connected={}); m.clock = lambda: dt.datetime(2026, 12, 28, 9)
+    assert [c["fields"]["title"] for c in m.give("Letter", f"Maple School\n\nOur trip is on Thursday, January 21 at 9am.\n{line}")["changes"] if c["kind"] == "item"] == want
+
+
+def test_the_ai_cant_add_what_to_leave_at_home(tmp_path):
+    m = Marley(tmp_path / "s", connected={}); m.clock = lambda: dt.datetime(2026, 12, 28, 9); m.journal.set("ai", True)
+    m.brain.engine = type('E', (), {'name': 'Test', 'ask': lambda self, *a: ({"about": "Trip", "entries": [{"kind": "item", "title": "Ball", "quote": "Children must not bring a ball"}, {"kind": "item", "title": "Hat", "quote": "Please bring a hat"}]})})()
+    assert [c["fields"]["title"] for c in m.give("Letter", "Maple School\n\nPlease bring a hat. Children must not bring a ball.")["changes"]] == ["Hat"]

@@ -101,7 +101,7 @@ def hold(m, x: dict) -> dict:
     f = {"title": title, "start": x["start"], "end": x["end"], "place": ", ".join(s for s in (x["place"], spot.get("street", "")) if s), "notes": "Not agreed yet."}
     if x.get("ref") and m.apps["desk"].read(x["ref"]): m.do("update", x["ref"], f)
     else:
-        w.change("create", "desk:event", f, "A hold, so nothing else goes there"); p = m.settle(w, title, "", {"plain": True, "guess": True}); d = m.commit(p["id"], None, p["seal"]); x["ref"] = next((m.journal.links()[r["link"]]["ref"] for r in d["results"] if r["status"] == "done"), "")
+        w.change("create", "desk:event", f, "A hold, so nothing else goes there"); p = m.settle(w, title, "", {"plain": True, "guess": True, "ai": True}); d = m.commit(p["id"], None, p["seal"]); x["ref"] = next((m.journal.links()[r["link"]]["ref"] for r in d["results"] if r["status"] == "done"), "")
     x["reply"] = reply(m, x); return _put(m, x)
 
 

@@ -26,6 +26,7 @@ CLOCK = re.compile(r"\b(\d{1,2})(?:[:.](\d\d))?\s*(am|pm)\b|\b([01]?\d|2[0-3])[:
 MONEY = re.compile(r"([£$€])\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d\d)?")
 LAST = re.compile(r"\b(by|before|due|deadline|no later than|return(?:ed)? .{0,20}by|rsvp|respond|reply|until|closes?|expires?|payable|pay)\b", re.I)
 ASKS = re.compile(r"\b(please|need(?:s)? to|must|remember to|don'?t forget|make sure|required to|kindly)\b", re.I)
+LEAVE = re.compile(r"(?i)\b(?:no ?(?:body|one)|not|never|cannot|without|avoid|(?:do|ca|wo|must|should|may)n['’]t)\b[^.:\n]{0,40}?\b(?:bring|pack|need|provide)")  # "nobody may bring" is the opposite
 BRING = re.compile(r"\b(?:bring|pack|(?:will|children|you(?:'ll|’ll)?|they|pupils|students) need|provide)\b(?! (?:to|access|entry|someone|somebody|help|time|permission)\b)[^.:\n]*?(?::|\b(?:a|an|the|their|your|some)\b)\s*([^.\n]+)", re.I)
 JUNK = re.compile(r"unsubscribe|view (?:this email )?in (?:your )?browser|manage (?:your )?preferences", re.I)
 SELL = re.compile(r"\b(\d+% off|sale|offer|deal|discount|shop now|newsletter|don'?t miss|last chance|limited time)\b", re.I)
@@ -273,7 +274,8 @@ def letter(world: Rehearsal, subject: str, text: str, now: dt.datetime, source: 
                     if end < start: end = "23:59"
                 events.append(({"title": subject, "start": f"{d} {start}", "end": f"{last} {end}", **({} if times else {"allday": True})}, name_of(s, a, z),
                                f"It says: {short(s, 120)}{guess}" + ""))
-        b = BRING.search(s)
+        b = BRING.search(re.split(r"(?i),?\s*\b(?:but (?:not?|please don|do not|don)|never|because|since|as (?:we|there|the)|rather than|instead of)\b", s)[0])
+        if b and LEAVE.search(s[:b.end()]): b = None
         if b and not re.search(r"\b(back|together|forward)\b", b.group(1)):
             for thing in re.split(r",|\band\b|&", b.group(1)):
                 thing = re.sub(r"^(?:(?:a|an|the|some|their|your|wear)\s+)+", "", thing.strip(), flags=re.I)
