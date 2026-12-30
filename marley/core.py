@@ -34,7 +34,7 @@ MCP_PATHS = {"tavily_mcp": ("tavily", "Tavily", "/mcp")}
 
 
 # More than one thing said at once, or a long way of saying it. The model reads these first.
-PLAIN = re.compile(r"(?:to-?do:|spent |i spent |buy |add [\w ]+ to (?:the |my )?(?:shopping|list)|hi\b|hello\b|hey\b|thanks?\b|thank you\b|help$)", re.I)
+PLAIN = re.compile(r"(?:(?:i )?spent |(?:buy|add) (?!.*\b(?:for|before|by|if|when|whatever|everything|stuff|ingredients|same|next|calendar|at|on)\b)(?:[\w'-]+[, ]*){1,6}$|(?:hi|hello|hey|thanks?|thank you|help)(?: marley)?[\s!.]*$)", re.I)  # too simple to be worth a round trip. Everything else goes to the AI first
 LONG = re.compile(r"(?s).{75,}|\n|\balso\b|\boh and\b|[.;!]\s+\w", re.I)
 
 
@@ -259,7 +259,7 @@ class Marley:
                 return self.settle(world, goal, did, {"plain": True, "guess": True, "ai": True}, origin, hold)
             if origin == "you" and not recipe and re.match(r"(?i)(?:text|message|call|ring|wish) (?!me\b)\w+\b.{3,80}\b(?:today|tonight|tomorrow|on \w+day)[.!]?$", typed.strip()): typed = goal = f"remind me to {typed[:1].lower()}{typed[1:]}"
             if origin == "you" and not recipe and len(typed) < 120 and re.match(r"(?i)(?:i |we )?(?:just )?(?:bought|spent|paid)\b.*[£$€]\s?\d", typed) and not re.search(r"(?i)\b(?:remind|and (?:add|also|need|remind)|every|bill|rent|owe|back)\b", typed) and (did := plain.spent(plain.tidy(typed), world, self.clock(), self.us)): return self.settle(world, goal, did, {"plain": True}, origin, hold)
-            if origin == "you" and not recipe and len(typed) < 200 and (did := plain.halves(plain.tidy(typed), world, self.clock(), self.us) or plain.later(plain.tidy(typed), world, self.clock(), self.us) or ties.called_off(self, typed, world) or (re.match(r"(?i)(?:skip|no|miss)\s+\w", typed) and not typed.rstrip().endswith("?") and not plain.NEXT.search(typed) and plain.shapes(plain.tidy(typed), world, self.clock(), self.us, "desk"))): return self.settle(world, goal, did, {"plain": True}, origin, hold)
+            if origin == "you" and not recipe and len(typed) < 200 and (did := plain.halves(plain.tidy(typed), world, self.clock(), self.us) or plain.later(plain.tidy(typed), world, self.clock(), self.us) or ties.called_off(self, typed, world) or (re.match(r"(?i)(?:skip|no|miss)\s+\w", typed) and not typed.rstrip().endswith("?") and not plain.NEXT.search(typed) and self._skipped(world, typed))): return self.settle(world, goal, did, {"plain": True}, origin, hold)
             if origin == "you" and not recipe and not straight and len(typed) < 400: typed = meet.named(self, typed)
             if origin == "you" and not recipe and not self.made_up and (told := alert.wants(self, typed)): return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": told}
             if origin == "you" and not recipe and (x := meet.asked(self, typed, straight) or (len(typed) < 1500 and re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*(?::|said|says|texted|wants|asked)", typed) and meet.consider(self, typed))): return x if x.get("status") == "form" else {"id": "", "status": "meet", "goal": typed, "changes": [], "said": x["name"], "meet": x["id"]}
@@ -331,6 +331,13 @@ class Marley:
         self.journal.set(f"proposal/{p['id']}", p); self.mind.wake.set()  # copied now, not in half a minute
         alone = self.trust.alone(p["changes"]) if p["status"] == "waiting" and not self.stopped and not hold else []
         return self.commit(p["id"], alone, by="marley") if alone else p
+
+    def _skipped(self, world, typed: str) -> str | None:
+        """Leaving out one time of something. When the rules can't find it, the AI gets a try before you're told no."""
+        try: return plain.shapes(plain.tidy(typed), world, self.clock(), self.us, "desk")
+        except Refused:
+            if self.brain.on: return None
+            raise
 
     def _think(self, world, typed: str) -> dict | None:
         """What the model makes of a messy request. None when it can't help, so the rules can."""

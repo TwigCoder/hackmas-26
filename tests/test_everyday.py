@@ -5,7 +5,7 @@ import pytest
 
 from marley import papers
 from marley.world import Refused
-from test_agent import m
+from test_agent import m, on
 
 
 @pytest.fixture
@@ -105,3 +105,15 @@ def test_several_things_at_once(home, said, kinds): assert [c[1] for c in got(ho
 
 
 def test_owing_somebody_isnt_spending(home): assert got(home, "owe Dave $20")[1][0][1] == "task"
+
+
+@pytest.mark.parametrize("said", ["hey can you figure out when I'm free to call the plumber", "swimming is cancelled this week", "skip dinner", "the vet is at 11 not 10", "buy a gift for whoever has a birthday next", "Leo needs new shoes", "add everything for tacos to the list", "I'm out of town next week", "running low on coffee"])
+def test_the_ai_gets_it_first(home, said):
+    brain = on(home)
+    try: home.propose(said)
+    except Refused: pass  # the AI had nothing either
+    assert any("steps" in props for props, _ in brain.seen), said
+
+
+@pytest.mark.parametrize("said", ["buy milk", "hi", "thanks marley", "spent $12 on lunch"])
+def test_not_worth_asking_the_ai(home, said): brain = on(home); home.propose(said); assert not brain.seen

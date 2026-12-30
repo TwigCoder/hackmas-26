@@ -24,7 +24,7 @@ function firstPage() {
   const name = el('input', { type: 'text', id: 'myname', autocomplete: 'given-name', maxlength: '40' });
   const one = el('form', { class: 'step', onsubmit: e => { e.preventDefault(); go(1); } }, 
     el('h1', {}, 'Snap the letter. Skip the paperwork.'),
-    el('p', { class: 'big' }, 'I’m Marley. Give me a letter, a school flyer or a bank statement, and I’ll put the dates in your calendar, the jobs on your to-do list and the bills where you can see them.'),
+    el('p', { class: 'big' }, 'I’m Marley, an AI agent for your home. Give me a letter or a bank statement, or just tell me what you need. I’ll work out what needs doing, do it, and show you what I did.'),
     el('label', { class: 'field' }, el('span', {}, 'What’s your first name?'), name), el('div', { class: 'go' }, el('button', { class: 'btn main' }, 'Get started'), el('button', { class: 'act', type: 'button', onclick: () => { location.hash = 'tour'; } }, 'Take the tour first')),
     signedIn() ? '' : el('p', { class: 'have' }, 'Already have an account? ', el('button', { class: 'act', type: 'button', onclick: () => openSign('in') }, 'Sign in')),
     el('p', { class: 'have' }, el('a', { class: 'act', href: 'overview.html' }, 'Overview of the project (for judges)')),
@@ -43,10 +43,10 @@ function firstPage() {
   const ai = el('div', { class: 'step', hidden: true }), brain = again => {
     const a = S.ai, choose = async on => { try { if (a.there) await api('ai', { on }); go(2); } catch (e) { look1.textContent = e.message; } }, look1 = el('p', { class: 'hint', role: 'status' });
     const check = async b => { b.disabled = true; b.textContent = 'Checking'; try { S = await api('connect', {}); brain(true); if (!S.ai.there) ai.querySelector('[role=status]').textContent = 'Nothing’s connected yet. It can take a few seconds after you finish on Fly.io.'; } catch (e) { look1.textContent = e.message; b.disabled = false; b.textContent = 'Check again'; } };
-    ai.replaceChildren(el('h1', { tabindex: '-1' }, a.there ? 'Turn on your AI' : 'Connect an AI'), el('p', { class: 'big' }, 'It reads your letters, understands messy requests, makes plans and answers questions.'), plugs(),
+    ai.replaceChildren(el('h1', { tabindex: '-1' }, a.there ? 'Turn on your AI' : 'Connect an AI'), el('p', { class: 'big' }, 'This is what does the thinking. It reads your letters, works out what you mean, makes plans, writes emails and answers questions.'), plugs(),
       a.there ? el('p', { class: 'hint' }, aiSays().split('. ').slice(1).join('. ')) : el('p', { class: 'hint' }, 'Connect one on Fly.io, then come back here. Your key stays with Fly.io, and I never see it.'), look1,
       el('div', { class: 'go' }, a.there ? el('button', { class: 'btn main', type: 'button', onclick: () => choose(true) }, `Turn on ${a.name}`) : el('button', { class: 'btn main', type: 'button', onclick: e => check(e.currentTarget) }, 'Check again'),
-        el('button', { class: 'btn', type: 'button', onclick: () => choose(false) }, 'Carry on without AI'), el('button', { class: 'act', type: 'button', onclick: () => go(0) }, 'Back')));
+        el('button', { class: 'act', type: 'button', onclick: () => choose(false) }, 'Carry on without AI'), el('button', { class: 'act', type: 'button', onclick: () => go(0) }, 'Back')));
     if (again) ai.querySelector('h1').focus({ preventScroll: true });
   };
   brain();

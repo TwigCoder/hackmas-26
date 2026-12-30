@@ -504,7 +504,7 @@ addEventListener('keydown', e => {
   else if (cmd && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undoLast(); }
   else if (e.key === 'Escape' && (undoing || editing)) { e.preventDefault(); undoing = editing = null; draw(); }
 });
-const holder = $('q').placeholder = matchMedia('(max-width:620px)').matches ? 'Type, paste or add a photo' : 'Type anything, paste a letter, or drop in a photo or file';
+const holder = $('q').placeholder = matchMedia('(max-width:620px)').matches ? 'Ask me to do something' : 'Ask me to do something, or drop in a letter, photo or file';
 for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => thing(b.dataset.add);
 $('share').onclick = async () => { const text = S.desk.item.filter(i => !i.got).map(i => `• ${i.title}${i.for ? `, for ${i.for}` : ''}`).join('\n'); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'Shopping list', text }); else { await navigator.clipboard.writeText(text); toast('Shopping list copied.'); } } catch { /* they changed their mind */ } };
 $('leave').onclick = e => { e.preventDefault(); location.hash = ''; };

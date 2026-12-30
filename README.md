@@ -1,6 +1,6 @@
 # Marley
 
-Marley is an AI agent that runs a household's paperwork. You take a photo of a school letter, and it reads it, puts the trip in your calendar, adds the form to your to-do list and reminds you the day before. It does the same with bills, receipts, bank statements and email.
+Marley is an AI agent that runs a household's paperwork. You take a photo of a school letter, and the AI reads it, works out what needs doing and does it. It puts the trip in your calendar, adds the form to your to-do list and reminds you the day before. It does the same with bills, receipts, bank statements and email.
 
 It does the work first and then shows you what it did. If something is wrong, you say so in your own words and it fixes it. If you don't want it at all, you press Undo.
 
@@ -22,7 +22,24 @@ Open the link it prints. The first page has three things on it:
 
 You don't have to sign up. If you add an email and password later, you can open your home on another device.
 
-Without any connectors, Marley uses rules, which work for clearly written letters and everyday requests like "swimming is at 5 this week". Connect Gemini and it can also plan things, understand messier requests and answer questions in full sentences.
+Connect Gemini when it asks, or add your own key in Settings (Google has a free plan). It's what does the thinking. If you skip it, Marley falls back to simple rules, which are fine for reminders and tidy letters but can't plan anything.
+
+## What the AI does
+
+Every letter and nearly everything you type goes to the AI first. It decides what you meant, what needs doing and how to do it. Because AI models sometimes make things up, and this one can change your calendar, regular code checks each decision before it happens.
+
+| Its job | What the AI does | What the code checks |
+|---|---|---|
+| Read letters | It reads the whole letter and works out what matters to you: the dates, what you owe, what to sign and what to bring. | The exact words have to be in the letter. The dates and prices have to match them. |
+| Understand messy requests | "vets tuesday at 3, we're out of milk, and mia's recital moved to the 16th" becomes three separate changes. If you then type "actually make it 4", it knows you mean the vet. | It can only change things that are really on your lists, and it can't delete anything until you say yes. |
+| Ask before it plans | It decides which questions would change the plan, skips what it already knows, and fills in its best guess for the rest. | It gets five questions at most. |
+| Make the plan | It writes the menu, the shopping list with amounts, the to-dos and the invitation, using what it knows about the people coming. | The day and time come from your real calendar and the forecast. Every dish is checked against allergies. Steps like "choose a recipe" are thrown out, because that's its job. |
+| Work out who pays | It reads your warranty, card benefits and lease together and finds the lines that settle it. | The lines have to be word for word. The amount and the deadline are calculated in code. |
+| Write for you | It writes letters, replies and claims with your details in them, and rewrites them if you want them shorter or firmer. | It leaves gaps for anything it doesn't know, and you're the one who sends it. |
+| Decide what can't wait | When you say "message me if my landlord writes", it judges each new email against that. | It can only email you, and 12 times a day at most. |
+| Learn from you | When you say why something was wrong, it turns that into a rule. It checks the rule before it does something similar. | You can read and delete every rule in Settings. |
+
+The instructions it's given and most of the checks are in `marley/ai.py`.
 
 ## What you can ask it
 
@@ -61,14 +78,14 @@ Marley can't pay bills or move money, and it only ever sends email to you. Anyth
 ## How a request works
 
 ```
-you ──▶ planner ──▶ rehearsal ──▶ checks ──▶ history ──▶ your calendar and lists
-        (AI or      (a copy of     (your       (written        │
-         rules)      your things)   rules)      down first)    ▼
+you ──▶ the AI  ──▶ rehearsal ──▶ checks ──▶ history ──▶ your calendar and lists
+        (decides    (a copy of     (your       (written        │
+         what to do) your things)   rules)      down first)    ▼
                                                           Pinecone (encrypted)
 ```
 
-1. The AI, or the rules if there's no AI, suggests changes.
-2. They're tried on a copy of your things first (`world.py`).
+1. The AI works out what to change.
+2. The changes are tried on a copy of your things first (`world.py`).
 3. Marley checks them. A date or price has to come from words that are really in the letter, or it's dropped. An answer has to name the lines it used. If you've told Marley before not to do something like this, it stops (`ai.py`, `lessons.py`).
 4. Each change is written to a history file, along with how to reverse it, and only then made (`journal.py`).
 5. An encrypted copy goes to Pinecone.
@@ -134,7 +151,7 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 
 ## Tests
 
-1,151 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
+1,164 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
 
 | Test | Result |
 |---|---|
