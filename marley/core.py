@@ -238,6 +238,8 @@ class Marley:
         goal = goal.strip()
         if origin == "you": goal = alert.LATER.sub("Remind me ", goal)  # "message me at 5 to call mom"
         typed, goal = goal, goal[:1].upper() + goal[1:]
+        if (hit := re.match(r"(?i)(?:i want |give me |set |make |change |keep |put )*(?:me |up )?(?:my |our |the |an? )(?:monthly )?((?!set |make |change |keep |put |give )[a-z][a-z ]{2,20}?) budget\b.*\d", goal.strip())) and hit[1].lower().strip() not in ("monthly", "spending", "total", "overall", "whole", "home", "family", "household"):
+            return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": f"I keep one budget for the whole month, not a separate one for {hit[1].lower().strip()}. To set it, say something like “my budget is {money.symbol(self)}2,800”."}
         if hit := re.match(r"(?:i want |give me |set |make |change |keep |put )*(?:me |up )?(?:my |our |the |an? )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b", plain.tidy(typed), re.I):
             v = money.budget(self, hit.group(1).replace(",", ""))
             return {"id": "", "status": "empty", "goal": goal, "changes": [], "said": f"Your monthly budget is {money.symbol(self)}{v:,.0f}."}

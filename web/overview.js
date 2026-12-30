@@ -46,7 +46,7 @@
   async function check() {
     const real = await Promise.all(events.map(digest)), bad = real.findIndex((h, n) => h !== events[n].hash);
     [...$('c-rows').children].forEach((li, n) => { li.className = bad < 0 || n < bad ? '' : n === bad ? 'bad' : 'after'; li.lastChild.textContent = n === bad ? real[n].slice(0, 12) : events[n].hash.slice(0, 12); });
-    bad < 0 ? say('c-said', `All ${events.length} entries check out.`, true) : say('c-said', `The history is broken at entry ${bad + 1}, so nothing after it is believed.`, false);
+    bad < 0 ? say('c-said', `All ${events.length} entries match their hashes.`, true) : say('c-said', `Entry ${bad + 1} doesn’t match its hash anymore, so Marley wouldn’t trust it or anything after it.`, false);
   }
 
   /* -- when machines slept -- */
@@ -65,24 +65,24 @@
     const box = $('live'); let d; try { d = await (await fetch('/api/live')).json(); } catch { d = null; }
     if (!d || !d.now) return void box.remove();
     const p = d.pinecone, out = [];
-    if (!d.sprite) out.push(make('p', 'This copy of Marley is running on a laptop, which doesn’t sleep. On the Sprite, its own log shows here.'));
+    if (!d.sprite) out.push(make('p', 'You’re looking at a copy of Marley on a laptop, so there’s no sleep log to show. On the Sprite, you’d see it here.'));
     else {
       const from = Math.max(d.since, d.now - 86400), naps = d.naps.filter(n => n[1] > from).map(([a, b]) => [Math.max(a, from), b]), slept = naps.reduce((s, [a, b]) => s + b - a, 0), last = naps[naps.length - 1];
-      out.push(make('p', last ? `The machine serving this page has been asleep for ${long(slept)} of the last ${long(d.now - from)}. It last woke ${long(d.now - last[1])} ago, after ${long(last[1] - last[0])}.` : `The machine serving this page has been awake for ${long(d.now - from)}, since its log started. It sleeps when nobody’s connected.`));
+      out.push(make('p', last ? `The Sprite running this page has been asleep for ${long(slept)} of the last ${long(d.now - from)}. It last woke up ${long(d.now - last[1])} ago, after sleeping for ${long(last[1] - last[0])}.` : `The Sprite running this page has been awake for ${long(d.now - from)}, which is as far back as its log goes. It goes to sleep when nobody is connected.`));
       if (last) { const svg = document.createElementNS(NS, 'svg'), w = d.now - from; svg.setAttribute('viewBox', '0 0 1000 26'); svg.setAttribute('class', 'sleep'); svg.setAttribute('aria-hidden', 'true'); svg.style.marginTop = '12px';
-        put(svg, 'rect', { x: 0, y: 0, width: 1000, height: 26, fill: 'var(--green)' }); for (const [a, b] of naps) put(svg, 'rect', { x: (a - from) / w * 1000, y: 0, width: Math.max(1, (b - a) / w * 1000), height: 26, fill: 'var(--night)' }); out.push(svg, make('p', 'Green is awake. Blue is asleep.')); }
+        put(svg, 'rect', { x: 0, y: 0, width: 1000, height: 26, fill: 'var(--green)' }); for (const [a, b] of naps) put(svg, 'rect', { x: (a - from) / w * 1000, y: 0, width: Math.max(1, (b - a) / w * 1000), height: 26, fill: 'var(--night)' }); out.push(svg, make('p', 'Green means awake and blue means asleep.')); }
     }
-    if (p && p.pieces) out.push(make('p', `Pinecone is holding ${p.pieces.toLocaleString()} locked pieces for ${p.homes} home${p.homes === 1 ? '' : 's'} right now, and took ${p.ms} ms to say so.`));
+    if (p && p.pieces) out.push(make('p', `Pinecone currently stores ${p.pieces.toLocaleString()} encrypted pieces for ${p.homes} home${p.homes === 1 ? '' : 's'}. It took ${p.ms} ms to answer just now.`));
     box.replaceChildren(...out);
   }
 
   window.marleyParts = { lock, open, digest, split, stem, hex };
   document.addEventListener('DOMContentLoaded', () => {
     trace($('trace')); live(); fetch('film.mp4', { headers: { Range: 'bytes=0-0' } }).then(r => r.ok || document.querySelector('.film').remove(), () => {});
-    if (!sub) { for (const id of ['lock', 'hist']) $(id).replaceChildren(make('p', 'This part needs a secure page (https), because it uses your browser’s own encryption.')); return; }
+    if (!sub) { for (const id of ['lock', 'hist']) $(id).replaceChildren(make('p', 'This only works on a secure page (https), because it uses the encryption built into your browser.')); return; }
     key = fresh(); draw(); write();
     $('line').addEventListener('input', draw); $('l-new').addEventListener('click', () => { key = fresh(); draw(); }); $('c-back').addEventListener('click', write);
-    $('l-open').addEventListener('click', async () => say('l-said', `Opened: “${await open(key, got.all, got.tag)}”`, true));
-    $('l-wrong').addEventListener('click', async () => { try { await open(fresh(), got.all, got.tag); } catch { say('l-said', 'That key doesn’t open it. Nothing comes out, not even part of it.', false); } });
+    $('l-open').addEventListener('click', async () => say('l-said', `It says: “${await open(key, got.all, got.tag)}”`, true));
+    $('l-wrong').addEventListener('click', async () => { try { await open(fresh(), got.all, got.tag); } catch { say('l-said', 'That key doesn’t work, so you can’t read any of it.', false); } });
   });
 })();

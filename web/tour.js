@@ -13,30 +13,30 @@ const ahead_ = k => S.ahead.some(a => a.kind === k), sent = () => S.proposals.fi
 const nextUp = () => el('button', { class: 'btn main', type: 'button', onclick: () => { tick(TOUR[tourAt()]); draw(); } }, 'Next');
 // [step, chapter, where to point, when it's done, when it applies]
 const STEPS = {
-  move: ['Meet the family'],
-  today: ['Your day', () => on('today', 'Start with today', () => [buttonIn(inNeeds(/library/i), /Done/) || inNeeds(/library/i), 'Start with what needs you', 'The library books were due yesterday. Press Done.']), () => !S.reminders.some(r => /library/i.test(r.text))],
-  rain: ['Your day', () => on('today', 'Back to today', () => [buttonIn(inNeeds(/soccer/i), /Remind/) || inNeeds(/soccer/i), 'Rain on the match', 'I check plans against the forecast. Get a reminder to pack.']), () => !ahead_('weather'), () => ahead_('weather')],
-  clash: ['Your day', () => on('today', 'Back to today', () => [buttonIn(inNeeds(/overlap/i), /dentist/i) || inNeeds(/overlap/i), 'Two things at once', 'Move the dentist to 2pm. The end time follows.']), () => !ahead_('clash'), () => ahead_('clash')],
+  move: ['Getting started'],
+  today: ['Today', () => on('today', 'Go to Today', () => [buttonIn(inNeeds(/library/i), /Done/) || inNeeds(/library/i), 'This is what needs doing today', 'The library books were due back yesterday. Press Done to say they’ve been returned.']), () => !S.reminders.some(r => /library/i.test(r.text))],
+  rain: ['Today', () => on('today', 'Go back to Today', () => [buttonIn(inNeeds(/soccer/i), /Remind/) || inNeeds(/soccer/i), 'It’s going to rain on Leo’s soccer', 'Marley checks the weather for anything outdoors. Press the button to get a reminder about what to bring.']), () => !ahead_('weather'), () => ahead_('weather')],
+  clash: ['Today', () => on('today', 'Go back to Today', () => [buttonIn(inNeeds(/overlap/i), /dentist/i) || inNeeds(/overlap/i), 'These two are at the same time', 'Mia’s dentist overlaps with the parent-teacher meeting. Press the dentist button and change the start time to 2pm.']), () => !ahead_('clash'), () => ahead_('clash')],
   letter: ['Letters and mail'], fix: ['Letters and mail'],
   cal: ['Letters and mail', () => {
-    const e = trip(), day = e.start.slice(0, 10); if (view !== 'calendar') return [navTo('calendar'), 'See where it went', `“${e.title}” is on the calendar now. Open it.`];
-    if (picked !== day) return showing !== day.slice(0, 7) ? [$(day > showing ? 'calNext' : 'calBack'), 'It’s in another month', 'Go to the month the trip is in.'] : [document.querySelector(`[data-day="${day}"]`).closest('.cell'), 'There it is', `Press ${fullDay(day)}. You can drag things to another day too.`];
-    return [[...$('dayList').querySelectorAll('.open')].find(b => b.textContent.startsWith(e.title)), 'Open it', 'You can change anything I add.'];
+    const e = trip(), day = e.start.slice(0, 10); if (view !== 'calendar') return [navTo('calendar'), 'See what got added', `“${e.title}” is on the calendar now. Open the calendar to find it.`];
+    if (picked !== day) return showing !== day.slice(0, 7) ? [$(day > showing ? 'calNext' : 'calBack'), 'It’s in a different month', 'Use the arrow to get to the month the trip is in.'] : [document.querySelector(`[data-day="${day}"]`).closest('.cell'), 'Here’s the trip', `Press ${fullDay(day)} to see what’s on. If a plan changes, you can drag it to another day.`];
+    return [[...$('dayList').querySelectorAll('.open')].find(b => b.textContent.startsWith(e.title)), 'Open the trip', 'You can edit anything Marley adds, in case it got something wrong.'];
   }, null, () => trip()],
   bill: ['Letters and mail'],
-  mail: ['Letters and mail', () => sent() && on('today', 'You’ve got mail', () => [buttonIn(inNeeds(/booster/i), /Add/) || inNeeds(/booster/i), 'From someone new, so I ask', 'After one yes, I sort their mail without asking.']), () => sent() && !open_(sent())],
-  say: ['Just say it', () => [$('ask'), 'Tell me things, however you like', S.ai.on ? 'Say several at once. Pick one, or type or say your own.' : 'Pick one, or type your own.', chips(S.trial.say)]],
-  ask: ['Just say it', () => [$('ask'), 'Ask instead of searching', 'I keep every letter.', chips(S.trial.ask)]],
+  mail: ['Letters and mail', () => sent() && on('today', 'You have a new email', () => [buttonIn(inNeeds(/booster/i), /Add/) || inNeeds(/booster/i), 'Marley asks when it doesn’t know the sender', 'This is the vet’s first email. Press Add, and it won’t ask about the vet again.']), () => sent() && !open_(sent())],
+  say: ['Telling and asking', () => [$('ask'), 'Tell Marley something', S.ai.on ? 'You can put a few things in one message. Pick one of these, or type your own.' : 'Pick one of these, or type your own.', chips(S.trial.say)]],
+  ask: ['Telling and asking', () => [$('ask'), 'Now ask a question', 'Marley keeps every letter you give it, so you can ask instead of looking through them.', chips(S.trial.ask)]],
   money: ['Money'],
-  pay: ['Money', () => on('money', 'See where it goes', () => [$('spend').querySelector('.bar-row'), 'This is where most of it goes', 'Press it to see each payment.']), null, () => S.money.files.length > 1],
-  price: ['Money', () => on('today', 'I noticed something', () => [buttonIn(inNeeds(/went up/i), /Update/) || inNeeds(/went up/i), 'A price crept up', 'I found it in that statement.']), () => !ahead_('price'), () => ahead_('price')],
-  dinners: ['Bigger jobs', () => open_(dinners()) ? on('today', 'Your dinners are ready', () => [$('needList').querySelector('.card .btn.main') || inNeeds(/dinner/i), 'Look it over, then add it', 'Quick meals on busy days, a shopping list, and no nuts for Leo.']) : [$('ask'), 'Hand over a bigger job', 'I’ll plan the week around what’s already on.', el('div', { class: 'tries' }, el('button', { class: 'btn small', type: 'button', onclick: () => ask({ recipe: 'dinners' }) }, 'Plan this week’s dinners'))], () => dinners() && !open_(dinners())],
-  write: ['Bigger jobs', () => [$('ask'), 'Get a letter written', 'I use what the gym’s own letter says. You send it.', chips([S.trial.cancel])]],
-  undo: ['You’re in charge', () => {
-    if (!S.desk.item.some(i => i.got)) return on('today', 'Everything can be undone', () => [$('todayShop').querySelector('.box'), 'Tick something off', 'Any item.']);
-    const b = $('toast').hidden ? null : $('toast').querySelector('button'); return b ? [b, 'Now take it back', 'Almost everything I do can be undone.'] : [$('ask'), 'Now take it back', 'Or ask for it.', chips(['Undo that'])];
+  pay: ['Money', () => on('money', 'Look at the spending', () => [$('spend').querySelector('.bar-row'), 'They spend the most on this', 'Press it to see each payment.']), null, () => S.money.files.length > 1],
+  price: ['Money', () => on('today', 'Marley found something', () => [buttonIn(inNeeds(/went up/i), /Update/) || inNeeds(/went up/i), 'One of their bills went up', 'The bank statement shows a higher price than the bill they had saved. Press Update to fix it.']), () => !ahead_('price'), () => ahead_('price')],
+  dinners: ['Bigger jobs', () => open_(dinners()) ? on('today', 'Your dinners are ready', () => [$('needList').querySelector('.card .btn.main') || inNeeds(/dinner/i), 'Check the plan, then add it', 'Busy evenings get quick meals, and there are no nuts because Leo is allergic. The ingredients go on the shopping list.']) : [$('ask'), 'Ask for something bigger', 'Marley can plan a week of dinners around what’s already on the calendar.', el('div', { class: 'tries' }, el('button', { class: 'btn small', type: 'button', onclick: () => ask({ recipe: 'dinners' }) }, 'Plan this week’s dinners'))], () => dinners() && !open_(dinners())],
+  write: ['Bigger jobs', () => [$('ask'), 'Have it write an email', 'The gym’s letter explains how to cancel, so Marley uses that. It writes the email and you send it.', chips([S.trial.cancel])]],
+  undo: ['Undo and settings', () => {
+    if (!S.desk.item.some(i => i.got)) return on('today', 'Try undoing something', () => [$('todayShop').querySelector('.box'), 'Check something off the list', 'It doesn’t matter which one.']);
+    const b = $('toast').hidden ? null : $('toast').querySelector('button'); return b ? [b, 'Now undo it', 'Press Undo. It works for almost everything Marley does.'] : [$('ask'), 'Now undo it', 'You can also ask for it in words.', chips(['Undo that'])];
   }, null, () => S.desk.item.length],
-  auto: ['You’re in charge', () => on('settings', 'You decide how much I do', () => [$('firstSet'), 'You decide how much I do', 'Choose Show me first to check everything before I add it.', nextUp()])] };
+  auto: ['Undo and settings', () => on('settings', 'One last thing, in Settings', () => [$('firstSet'), 'Choose how much Marley does by itself', 'Right now it adds things as soon as it reads them. If you’d rather check first, pick Show me first.', nextUp()])] };
 const TOUR = Object.keys(STEPS), TOUR_END = TOUR.length;
 const ticked = k => S.trial.done.includes(k);
 const tick = k => { if (!S || !S.trial || ticked(k)) return; S.trial.done.push(k); if (k !== 'today' && k !== 'undo') $('toast').hidden = true; api('trial', { what: 'done', part: k }).catch(() => { /* it'll be worked out again */ }); };
@@ -67,7 +67,7 @@ function lift(kid, label, give) {
 }
 
 // ---- moving in, and moving out
-const ROOMS = [['people', 'Leo, Mia, Jo and Grandma Rose', 'Their birthdays, allergies and shoe sizes. And Biscuit, the dog.'], ['week', 'Soccer, ballet, swimming and the vet', 'A full week, with one clash in it.'], ['lists', 'To-dos and shopping', 'One’s already late.'], ['bills', 'Six bills', 'Rent, electricity, the gym and the rest.'], ['letters', 'Five letters', 'From the school, the vet, the landlord, the gym and the pool.'], ['spending', 'Three months of spending', 'Sorted, with a budget.']];
+const ROOMS = [['people', 'Leo, Mia, Jo and Grandma Rose', 'Their birthdays, allergies and shoe sizes, and Biscuit the dog.'], ['week', 'What’s on this week', 'Soccer, ballet, the dentist and the vet. Two things are at the same time.'], ['lists', 'To-dos and shopping', 'One of the to-dos is already late.'], ['bills', 'Six monthly bills', 'Rent, electricity, internet, the gym and so on.'], ['letters', 'Five old letters', 'From the school, the vet, the landlord, the gym and the pool.'], ['spending', 'Three months of spending', 'From their bank, sorted into groups.']];
 let moving = -1;
 async function moveIn() {
   moving = 0; draw();
@@ -96,24 +96,24 @@ function drawTour() {
   document.body.dataset.tour = at == null ? '' : step || 'end';
   if (at == null || !(at === TOUR_END || ['move', 'letter', 'bill', 'money'].includes(step) || step === 'mail' && !sent())) { cardWas = null; return keyed(box, []); }
   if (cardWas !== at) { cardWas = at; setTimeout(() => scrollTo(0, 0)); }
-  const how = fine ? 'Drag it to the box at the top, or click it.' : 'Tap it.', head = (h, t) => [at < TOUR_END ? progress(at) : '', el('h2', {}, h), el('p', {}, t)], hold = (kid, label, give) => el('div', { class: 'desk' }, lift(kid, label, give));
+  const how = fine ? 'Drag it to the box at the top, or click it.' : 'Tap it to hand it over.', head = (h, t) => [at < TOUR_END ? progress(at) : '', el('h2', {}, h), el('p', {}, t)], hold = (kid, label, give) => el('div', { class: 'desk' }, lift(kid, label, give));
   const bank = () => el('figure', { class: 'paper bank' }, el('div', { class: 'from' }, 'This week’s spending'), el('div', { class: 'typed' }, 'GREENLEAF GROCERY\nFILMBOX\nPIZZA PLACE\nPIZZA PLACE\nMORNING STAR COFFEE'));
   const cards = {
-    move: () => [head('Meet the Parkers', 'Two kids, a dog and a busy week. Run their home for five minutes, then start your own.'),
+    move: () => [head('This is the Parker family', 'They have two kids, a dog and a busy week. You’ll use Marley to run their home for about five minutes. It’s separate from your own account, and it gets deleted when you’re done.'),
       el('ol', { class: 'rooms' }, ROOMS.map(([, a, b], i) => el('li', { class: i < moving ? 'in' : i === moving ? 'now' : '' }, el('i', { 'aria-hidden': 'true' }), el('div', {}, el('b', {}, a), el('small', {}, b))))),
-      moving < 0 ? el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: moveIn }, 'Move them in'), el('button', { class: 'act', type: 'button', onclick: () => leave(false) }, 'Not now')) : el('p', { role: 'status', class: 'hint' }, (ROOMS[moving] || ['', 'Ready'])[1])],
-    letter: () => [head('A letter comes home from school', how), hold(paper(S.you.letter, false), 'Give Marley the letter from school', () => act('give', async () => { await landed(await api('trial', { what: 'letter' })); tick('letter'); })), skips()],
-    bill: () => [head('The electric bill', `It’s usually ${cash({ currency: S.money.symbol, amount: 84 })}. ${how}`), hold(paper(S.trial.electric, false), 'Give Marley the electric bill', () => act('give', async () => landed(await api('trial', { what: 'bill' })))), skips()],
-    mail: () => [head('Mail comes straight to me', 'Forward letters to my address, or have your mail do it.'), hold(el('figure', { class: 'paper envelope' }, el('div', { class: 'from' }, 'Riverside Vets'), el('div', {}, 'Biscuit’s booster')), 'Let the vet’s email arrive', () => act('give', async () => { await api('trial', { what: 'mail' }); go('today'); })), skips()],
-    money: () => [head('Give me a bank statement', `I sort the spending and look for anything odd. ${how}`), hold(bank(), 'Give Marley this week’s statement', () => act('give', async () => { await api('trial', { what: 'statement' }); tick('money'); go('money'); })), skips()] };
-  keyed(box, [['card' + at, [at, busy, moving], () => el('article', { class: 'tour' }, at === TOUR_END ? [head('That’s the tour', `${cap(words(took().letters, 'letter'))} read, ${words(took().did, 'thing')} done.`),
-    el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: finish }, 'Start mine'), el('button', { class: 'btn', type: 'button', onclick: () => { strolling = true; draw(); } }, 'Keep looking around'))] : cards[step]())]]);
+      moving < 0 ? el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: moveIn }, 'Start the tour'), el('button', { class: 'act', type: 'button', onclick: () => leave(false) }, 'Not now')) : el('p', { role: 'status', class: 'hint' }, ROOMS[moving] ? `Adding: ${ROOMS[moving][1]}` : 'Ready')],
+    letter: () => [head('A letter comes home from school', `Marley will find the dates, the money and what to bring. ${how}`), hold(paper(S.you.letter, false), 'Give Marley the letter from school', () => act('give', async () => { await landed(await api('trial', { what: 'letter' })); tick('letter'); })), skips()],
+    bill: () => [head('This month’s electric bill', `They normally pay about ${cash({ currency: S.money.symbol, amount: 84 })}, so see if Marley notices anything. ${how}`), hold(paper(S.trial.electric, false), 'Give Marley the electric bill', () => act('give', async () => landed(await api('trial', { what: 'bill' })))), skips()],
+    mail: () => [head('Letters can come by email too', `Marley has its own email address that you can forward things to. Here’s one from the vet. ${how}`), hold(el('figure', { class: 'paper envelope' }, el('div', { class: 'from' }, 'Riverside Vets'), el('div', {}, 'Biscuit’s booster')), 'Let the vet’s email arrive', () => act('give', async () => { await api('trial', { what: 'mail' }); go('today'); })), skips()],
+    money: () => [head('Add a bank statement', `Marley sorts the payments into groups and points out anything that looks wrong. ${how}`), hold(bank(), 'Give Marley this week’s statement', () => act('give', async () => { await api('trial', { what: 'statement' }); tick('money'); go('money'); })), skips()] };
+  keyed(box, [['card' + at, [at, busy, moving], () => el('article', { class: 'tour' }, at === TOUR_END ? [head('That’s the end of the tour', `Marley read ${words(took().letters, 'letter')} and did ${words(took().did, 'thing')} along the way. Next you can start your own home, which will be empty.`),
+    el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: finish }, 'Start my own'), el('button', { class: 'btn', type: 'button', onclick: () => { strolling = true; draw(); } }, 'Keep looking around'))] : cards[step]())]]);
 }
 // In your own home: the offer of a tour, until you've had it or said no.
 function drawOffer() {
   const t = S.you.tour, box = $('tour'), over = what => act('tour', () => api('tour', { what }));
-  keyed(box, world || t.over ? [] : [['offer', [t.samples, busy], () => el('article', { class: 'tour' }, t.samples ? [el('h2', {}, 'Remove the examples?'), el('p', {}, 'They’re from the first tour.'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => over('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', onclick: () => over('over') }, 'Keep them'))]
-    : [el('h2', {}, 'Take the five-minute tour'), el('p', {}, 'Run a busy family’s home: sort the mail, fix a clash, plan the dinners. Your own account stays empty.'),
+  keyed(box, world || t.over ? [] : [['offer', [t.samples, busy], () => el('article', { class: 'tour' }, t.samples ? [el('h2', {}, 'Remove the example letters?'), el('p', {}, 'They’re left over from the tour you took before.'), el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => over('clear') }, 'Remove them'), el('button', { class: 'btn', type: 'button', onclick: () => over('over') }, 'Keep them'))]
+    : [el('h2', {}, 'Want a quick tour?'), el('p', {}, 'It takes about five minutes. You use Marley to run a family’s home, so you read their mail, fix a clash and plan their dinners. Nothing gets added to your own account.'),
       el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => { location.hash = 'tour'; } }, 'Start'), el('button', { class: 'btn', type: 'button', disabled: !!busy, onclick: () => over('over') }, 'Skip'))])]]);
 }
 
@@ -141,7 +141,7 @@ function place() {
   const r = lit.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight, gap = 14, phone = innerWidth < 700, below = r.bottom + gap + h < innerHeight - (phone ? 80 : 10), above = r.top - gap - h > 10, side = (!below && !above || !phone && $('nav').contains(lit)) && r.right + gap + w < innerWidth;
   const x = side ? r.right + gap : Math.max(12, Math.min(innerWidth - w - 12, r.left + Math.min(r.width / 2, 60) - 40)), y_ = side ? Math.max(10, Math.min(innerHeight - h - 10, r.top)) : below ? r.bottom + gap : above ? r.top - gap - h : innerHeight - h - (phone ? 90 : 10);
   const y = Math.max(8, Math.min(innerHeight - h - (phone ? 84 : 8), y_));
-  c.style.left = `${x}px`; c.style.top = `${y}px`; c.dataset.side = side ? 'right' : below ? 'below' : above ? 'above' : 'over'; c.style.setProperty('--at', `${Math.max(18, Math.min(w - 30, r.left + r.width / 2 - x - 7))}px`);
+  c.style.left = `${x}px`; c.style.top = `${y}px`; const t = $('toast'), b = t.getBoundingClientRect(); if (!t.hidden && !t.contains(lit) && b.top < y + h && b.bottom > y && b.left < x + w && b.right > x) t.hidden = true; c.dataset.side = side ? 'right' : below ? 'below' : above ? 'above' : 'over'; c.style.setProperty('--at', `${Math.max(18, Math.min(w - 30, r.left + r.width / 2 - x - 7))}px`);
 }
 addEventListener('scroll', place, { passive: true }); addEventListener('resize', place);
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => setTimeout(() => { if (d.id === 'write') hit('write'); if (S && !wants()) draw(); }));

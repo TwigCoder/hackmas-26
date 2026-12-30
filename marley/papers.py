@@ -192,6 +192,12 @@ def exact(m, q: str) -> dict | None:
         if who:
             b = dt.date.fromisoformat(who["birthday"]); age = today.year - b.year - ((today.month, today.day) < (b.month, b.day))
             out = f"{who['name']} is {age}, and turns {age + 1} on {b.strftime('%B')} {b.day}." if m.us else f"{who['name']} is {age}, and turns {age + 1} on {b.day} {b.strftime('%B')}.", "birthday", who["name"]
+    elif re.match(r"what(?:'s|’s| is| do (?:i|we)| should (?:i|we))?\s+(?:(?:still )?(?:need|have) (?:to (?:buy|get|pick up)\b(?: (?:at|from) (?:the )?(?:store|shops?|supermarket|market))?|(?:at|from) (?:the )?(?:store|shops?|supermarket|market))|(?:left )?(?:on|in) (?:the |my |our )?(?:shopping|grocery)(?: list)?)\W*$", q, re.I):
+        items = [i["title"] for i in desk.list("item") if not i["got"]]
+        out = ("On the shopping list: " + ", ".join(items[:60]) + "." if items else "Your shopping list is empty."), "list" if items else "none", "Shopping"
+    elif re.match(r"who(?:se|'s|’s|s) (?:birthday|bday) is (?:it )?(?:next|coming up|soon)|when(?:'s| is) the next birthday", q, re.I):
+        rows = sorted((min(d for y in (today.year, today.year + 1) if (d := f"{y}-{p['birthday'][-5:]}") >= today.isoformat()), p["name"]) for p in desk.list("person") if p.get("birthday"))
+        out = (f"{rows[0][1]}, on {say.day(rows[0][0], m.us)}." if rows else "I don’t have anyone’s birthday yet."), "birthday" if rows else "none", rows[0][1] if rows else "Birthdays"
     elif re.match(r"what(?:'s|’s| is| are we having) for (?:dinner|tea|supper)(?: tonight| today| (?P<t>tomorrow))?\??$", q, re.I):
         d = today + dt.timedelta(days="tomorrow" in q.lower()); word = "tomorrow" if d > today else "tonight"
         e = next((e for e in say.expand(desk.list("event"), d, d) if e["title"].lower().startswith("dinner")), None)

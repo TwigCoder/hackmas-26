@@ -253,7 +253,7 @@ function change(p, c, set, prev) {
     el('input', { type: 'checkbox', id, 'data-f': 'tick', checked: on, disabled: stop || !!busy, onchange: e => {
       const before = new Set(set);
       if (e.target.checked) needs(p.changes, [c.n]).forEach(n => { if (!made(p).has(n)) set.add(n); }); else needing(p.changes, c.n).forEach(n => set.delete(n));
-      const also = Math.abs(set.size - before.size) - 1; if (also > 0) toast(e.target.checked ? `That needs ${words(also, 'other thing')}, so I ticked ${also === 1 ? 'it' : 'them'} too.` : `I unticked ${words(also, 'thing')} that went with it.`);
+      const also = Math.abs(set.size - before.size) - 1; if (also > 0) toast(e.target.checked ? `That needs ${words(also, 'other thing')}, so I checked ${also === 1 ? 'it' : 'them'} too.` : `I unchecked ${words(also, 'thing')} that went with it.`);
       draw();
     } }),
     el('span', { class: 'app' }, c.kind === 'item' && (p.given || p.recipe === 'post') ? 'To bring' : LABEL[c.kind] || c.title),

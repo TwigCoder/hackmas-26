@@ -21,11 +21,11 @@ function thinking(name) {
 }
 
 const setAi = on => act('ai', async () => { await api('ai', { on }); toast(on ? 'AI is on. You can turn it off in Settings.' : 'AI is off. I’ll read things with my own rules.'); });
-const aiSays = () => `It reads your letters more carefully, understands you however you put things, and writes for you. The words you type, your lists and the text of your letters go to ${{ Gemini: 'Google’s Gemini, which may use them to improve its services', Claude: 'Anthropic', OpenAI: 'OpenAI' }[S.ai.own.end ? 'Gemini' : S.ai.name] || 'the AI you connect'}. Your photos stay on this device.`;
+const aiSays = () => `The AI helps me read your letters, understand what you type and write things for you. The words you type, your lists and the text of your letters go to ${{ Gemini: 'Google’s Gemini, which may use them to improve its services', Claude: 'Anthropic', OpenAI: 'OpenAI' }[S.ai.own.end ? 'Gemini' : S.ai.name] || 'the AI you connect'}. Your photos stay on this device.`;
 // What Marley runs on, and where to connect what's missing.
 function plugs() {
   const a = S.ai, p = S.pinecone.connected, row = (name, about, on, url, optional) => el('li', {}, el('div', {}, el('b', {}, name), el('small', {}, about)), on ? el('span', { class: 'on' }, 'Connected') : url ? el('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, `Connect${optional ? '' : ` ${name}`}`) : el('span', {}, 'Not connected'));
-  return el('ul', { class: 'plugs' }, a.there ? row(a.name, 'The AI. Reads, plans, answers and writes.', true) : a.options.map(o => row(o.name, o.about, false, o.url)), row('Pinecone', `The memory. Finds the right line in your letters by what it means, and keeps a backup.${S.pinecone.sealed ? ' It only ever holds locked copies.' : ''}`, p, a.memory), S.home && !world ? row('AgentMail', 'The mailbox. Letters can come straight here.', S.post.there, S.post.url) : '');
+  return el('ul', { class: 'plugs' }, a.there ? row(a.name, 'This is the AI. It reads letters, makes plans and answers questions.', true) : a.options.map(o => row(o.name, o.about, false, o.url)), row('Pinecone', `This is my memory. It finds the right line in your letters even if you use different words, and it keeps a backup.${S.pinecone.sealed ? ' It only ever holds locked copies.' : ''}`, p, a.memory), S.home && !world ? row('AgentMail', 'This gives me an email address, so you can forward letters to me.', S.post.there, S.post.url) : '');
 }
 let ownWrong = '';
 // Their own Gemini key, so they don't share the free allowance.
@@ -60,7 +60,7 @@ function drawTown() {
   keyed($('townSet'), [['t', [t, townPick, townWrong, busy], () => { const i = el('input', { type: 'text', id: 'town', autocomplete: 'address-level2', maxlength: '80', placeholder: S.you.us ? 'Austin, Texas' : 'Leeds' });
     return el('div', {}, el('h3', {}, 'Your town'), t ? el('p', { class: 'addr' }, el('b', {}, [t.name, t.area].filter(Boolean).join(', ')), el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: () => act('town', () => api('town', { name: '' })) }, 'Change')) : el('form', { onsubmit: e => { e.preventDefault(); i.value.trim() ? find_(i.value.trim()) : i.focus(); } }, el('label', { for: 'town', class: 'hid' }, 'Your town'), el('div', { class: 'inline' }, i, el('button', { class: 'btn small', disabled: !!busy }, 'Save'))),
       townPick && !t ? el('div', { class: 'go', role: 'group', 'aria-label': 'Which one?' }, el('span', {}, 'Which one?'), townPick.list.map((p, n) => el('button', { class: 'btn small', type: 'button', disabled: !!busy, onclick: () => find_(townPick.name, n) }, [p.name, p.area].filter(Boolean).join(', ')))) : '', townWrong ? el('p', { class: 'flag', role: 'alert' }, townWrong) : '',
-      el('p', { class: 'hint' }, 'I check your plans against the forecast. Only the town is sent. Weather by ', el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'), '.')); }]]);
+      el('p', { class: 'hint' }, 'I use this to check the weather for your plans. Nothing but the town is sent. Weather by ', el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'), '.')); }]]);
 }
 
 // ---- talking instead of typing
