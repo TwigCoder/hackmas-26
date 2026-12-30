@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Puts Marley on a Sprite. Run after `fly auth login`.
-#   ./scripts/deploy.sh practice   the version anyone can sign up to, with a separate home for each person
+#   ./scripts/deploy.sh shared     anyone with the link can have their own home
 #   ./scripts/deploy.sh mine       just yours, with your apps connected
 # The Sprite's address stays private to your Fly organization until you change that.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-MODE=${1:-practice}
+MODE=${1:-shared}
 case "$MODE" in
-  practice) NAME=${NAME:-hackmas-marley} ;;
+  shared|practice) MODE=shared; NAME=${NAME:-hackmas-marley} ;;
   mine)     NAME=${NAME:-hackmas-marley-mine} ;;
-  *) echo "Usage: $0 practice|mine"; exit 1 ;;
+  *) echo "Usage: $0 shared|mine"; exit 1 ;;
 esac
 LABEL=${LABEL:-env:production}; ORG=${ORG:-}
 FLY=$(command -v fly || command -v flyctl || echo "$HOME/.fly/bin/fly")
@@ -29,7 +29,7 @@ while [ -n "$PACK" ]; do on "printf %s '${PACK:0:60000}' >> /tmp/marley.b64"; PA
 on "mkdir -p $DIR $STATE && base64 -d /tmp/marley.b64 | tar xz -C $DIR && rm /tmp/marley.b64"
 # The film is too big to send that way, so the Sprite fetches it. Without it, the page for judges leaves it out.
 on "curl -fsSL --retry 2 -o $DIR/web/film.mp4 https://raw.githubusercontent.com/TwigCoder/hackmas-26/main/web/film.mp4 || rm -f $DIR/web/film.mp4"
-[ "$MODE" = practice ] && FLAG=1 || FLAG=0
+[ "$MODE" = shared ] && FLAG=1 || FLAG=0
 on "touch $STATE/settings.env && sed -i '/^MARLEY_PRACTICE=/d' $STATE/settings.env && echo MARLEY_PRACTICE=$FLAG >> $STATE/settings.env"
 
 on "python3 -m pip install -q cryptography"

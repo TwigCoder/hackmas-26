@@ -424,7 +424,7 @@ const landed = async (p, how = {}) => { heardOf(p); if (p.receipt) { go('money')
 async function giveFiles(files) {
   if (bucketOpen()) return addTo(files);  // it was asked for, so it goes there
   const list = [...files].slice(0, 6), eyes = f => Reader.can(f) && !(S.model && S.sees), look = list.find(eyes);
-  if (look && !S.readers) return trouble('I can’t read photos or PDFs yet. Copy the words in instead.');
+  if (look && !S.readers) return trouble('Reading photos and PDFs isn’t set up on this server. Copy the words in instead.');
   if (look) return check(look, list.length > 1 ? 'I’ll take these one at a time.' : '');
   act('give', async () => { for (const f of list) { toast(`Reading ${f.name}`); if (f.size > 2e7) throw Error(`${f.name} is too big. Try a photo of just the page you need.`); const [data, kind] = await shrink(f); await landed(await api('give', { name: f.name, data, kind })); } $('toast').hidden = $('toast').textContent.startsWith('Reading'); });
 }

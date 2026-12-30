@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Exercises a deployed Marley. Usage: ./scripts/check.sh practice|mine
-# practice uses it like a new visitor would (visit.py), then deletes the home it made.
+# Exercises a deployed Marley. Usage: ./scripts/check.sh shared|mine
+# shared uses it like a new visitor would (visit.py), then deletes the home it made.
 set -uo pipefail
-MODE=${1:-practice}; ORG=${ORG:-}
+MODE=${1:-shared}; [ "$MODE" = practice ] && MODE=shared; ORG=${ORG:-}
 [ "$MODE" = mine ] && NAME=${NAME:-hackmas-marley-mine} || NAME=${NAME:-hackmas-marley}
 FLY=$(command -v fly || command -v flyctl || echo "$HOME/.fly/bin/fly")
 on() { "$FLY" sprites exec -s "$NAME" ${ORG:+-o "$ORG"} -- bash -lc "$1"; }
 STATE=/home/sprite/marley-state
 for i in $(seq 30); do on "curl -fsS localhost:8080/healthz" >/dev/null 2>&1 && break; [ "$i" = 30 ] && { echo "Marley isn't answering"; exit 1; }; sleep 2; done
 
-if [ "$MODE" = practice ]; then
+if [ "$MODE" = shared ]; then
   on "echo $(base64 < "$(dirname "$0")/visit.py" | tr -d '\n') | base64 -d | python3 - http://localhost:8080"
   exit $?
 fi

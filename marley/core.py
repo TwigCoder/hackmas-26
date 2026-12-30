@@ -443,7 +443,7 @@ class Marley:
             data = ""
         if data:
             if not self.model or not self.model.sees:
-                raise Refused("I can't read photos or PDFs yet. Paste the words in instead, and I'll read those.")
+                raise Refused("Reading photos and PDFs isn't set up on this server. Paste the words in instead, and I'll read those.")
             return self._study(name or "Photo", "", [{"type": kind, "data": data}])
         if not text.strip():
             raise Refused("There's nothing in that")

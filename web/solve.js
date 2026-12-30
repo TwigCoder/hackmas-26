@@ -10,7 +10,7 @@ async function addTo(files) {
     try {
       if (f.size > 4e7) throw Error(`${f.name} is too big. Try only the pages that matter.`);
       let text, more = false;
-      if (Reader.can(f)) { if (!S.readers) throw Error('I can’t read photos or PDFs yet. Paste the words in instead.'); const r = await Reader.read(f, () => {}, 40); text = r.text; more = r.more; }
+      if (Reader.can(f)) { if (!S.readers) throw Error('Reading photos and PDFs isn’t set up on this server. Paste the words in instead.'); const r = await Reader.read(f, () => {}, 40); text = r.text; more = r.more; }
       else { text = await f.text(); if (text.includes('\u0000')) throw Error(`I can’t read ${f.name}. Try a PDF or a photo, or paste the words in.`); }
       if (!text.trim()) throw Error(`There are no words in ${f.name}.`);
       f0.files = [...(f0.files || []), { name: f.name || 'Photo', text: text.slice(0, 60000), more }];

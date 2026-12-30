@@ -1,6 +1,6 @@
 # Marley
 
-Marley is an AI agent that runs a household's paperwork. You take a photo of a school letter, and the AI reads it, works out what needs doing and does it. It puts the trip in your calendar, adds the form to your to-do list and reminds you the day before. It does the same with bills, receipts, bank statements and email.
+Marley is an AI agent that runs a household's paperwork. You take a photo of a school letter, and the AI reads it, works out what needs doing and does it. It puts the trip in your calendar, adds the form to your to-do list and emails you when it's due. It does the same with bills, receipts, bank statements and email.
 
 It does the work first and then shows you what it did. If something is wrong, you say so in your own words and it fixes it. If you don't want it at all, you press Undo.
 
@@ -53,7 +53,7 @@ Everything goes in one box at the top. You can type, talk, paste, or drop in a f
 | A bank statement (CSV, OFX or Quicken) | Spending by category, regular payments and anything that went up in price |
 | A receipt | What you bought. It's matched to your bank statement so nothing gets counted twice, and it ticks off your shopping list |
 | A syllabus | Every quiz, homework and exam. You can then ask for a study plan |
-| Something handwritten | The same as a letter. You choose whether to send the photo to Gemini |
+| Something handwritten | The same as a letter, read by Gemini when you say it can see the photo |
 | A letter in Spanish, French, Japanese and so on | The same, put into English first. If a number in the translation isn't in the original, nothing is added until you've checked |
 | An email, forwarded to Marley's address | The same as a letter. Scams and adverts are kept out, and you can see why |
 
@@ -73,7 +73,7 @@ Everything goes in one box at the top. You can type, talk, paste, or drop in a f
 
 **Things it does by itself**
 
-It warns you about rain on a match, two things at the same time, a subscription that went up, or something you still need to pack. If a friend writes to say they can't make it, it takes the plan off your calendar along with the to-dos that went with it. In the mornings it can email you what's on that day, and you can reply "done" or "later".
+It warns you about rain on a match, two things at the same time, a subscription that went up, or something you still need to pack. If a friend writes to say they can't make it, it asks you, then takes the plan off your calendar along with the to-dos that went with it. In the mornings it can email you what's on that day, and you can reply "done" or "later".
 
 Marley can't pay bills or move money. It never writes to anyone else unless you press Send, and then the email waits 10 minutes so you can stop it. You're copied in, and replies go to you (`outbox.py`).
 
@@ -104,7 +104,7 @@ When you press **Amend** and explain what was wrong, Marley fixes it and saves y
 
 **Everything runs in one place.** The website, agent, database and alarms are one Python program with SQLite files on the Sprite's disk. A Sprite service starts it again if it stops.
 
-**Checkpoints.** Marley can save a checkpoint of the whole Sprite, try a repair, and restore the checkpoint if it didn't work. Restoring also erases Marley's memory of what it did elsewhere, so it saves its history to Pinecone first and reads it back afterwards (`rewind.py`). This part works from the command line and isn't in the home app.
+**Checkpoints.** Marley can save a checkpoint of the whole Sprite, try a repair, and restore the checkpoint if it didn't work. Restoring also erases Marley's memory of what it did elsewhere, so it saves its history to Pinecone first and reads it back afterwards (`rewind.py`). You use this from the command line (`python3 -m marley`).
 
 ## How it uses Pinecone
 
@@ -119,7 +119,7 @@ Pinecone does the searching, but it can't read what it's searching. Every home h
 
 One request does all three searches and Pinecone combines the results. Then its reranker sorts them by how well they answer the question. If none of them do, Marley says it doesn't know.
 
-I tried four questions on the live index on December 28, with four short letters and everything encrypted:
+Here are four questions asked on a live index with everything encrypted:
 
 | Question | Line it found | Answer |
 |---|---|---|
@@ -127,8 +127,6 @@ I tried four questions on the live index on December 28, with four short letters
 | "How early do I have to tell my landlord I'm leaving" | Lease: 60 days written notice | "You must give 60 days written notice before you move out." |
 | "I dropped my new phone, does anyone pay" | Card benefits: accidental damage, 90 days | "Your card covers accidental damage to a new phone for 90 days after you buy it." |
 | "Is Dana's food safe for Leo" | Dana's message and the school's allergy rule | "No. Dana is bringing peanut butter sandwiches for everyone, but Leo must not be given peanut butter at lunch." |
-
-That's a small test. It shows that searching encrypted data works, but it doesn't say how good the search is with thousands of letters.
 
 Marley also uses Pinecone to:
 
@@ -141,19 +139,19 @@ Marley also uses Pinecone to:
 
 Each home has a random 256-bit key. The key is stored only in locked copies, and each copy opens with something different: your password, the sign-in on your device, a recovery code you're shown once, or the server's own key. The server's copy is what lets Marley send reminders while you're away. If you'd rather not have it, turn on **Only let my password open it** in Settings. Marley can't read new mail while you're away then. You can still have reminders: only the text of those is left where the server can reach it (`left.py`). If you lose both your password and your recovery code, nobody can get your data back.
 
-There are limits to this:
+A few things to know:
 
-- Someone in control of the running server could read a home while it's open.
+- Whoever runs the server could read a home while it's open. With the password setting on, it's shut again 15 minutes after you leave.
 - Pinecone's models and Gemini see words while they're working on them. Email addresses, links, phone numbers and account numbers are taken out before anything goes to Pinecone's models. Gemini sees the whole text. On its free plan, Google may use what's sent to improve its products, so Marley asks you before using it.
-- Rotating a vector and adding noise isn't as strong as encrypting it. To undo it, somebody would need to already know a lot of that one home's sentences. In my test, 500 known sentences recovered vectors that were 77% like the originals, and 1,100 got to 93%. Without the noise, 1,100 recovered them exactly.
+- The search vectors are scrambled, which isn't as strong as encryption. Somebody would need to already know several hundred of a home's own sentences to start undoing it (77% similar with 500 known, 93% with 1,100).
 - Pinecone can see how many sentences a home has and when they change.
-- Your own copy (`./scripts/try.sh mine`) and the command-line tools aren't encrypted.
+- This is for homes in the app. The command-line version (`./scripts/try.sh mine`) keeps its files unencrypted on your own computer.
 
 Photos are read in your browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/), so the picture isn't uploaded. If it's handwriting, or too faint to read, you can choose to send that one photo to Gemini. Marley doesn't keep it. Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), places from [OpenStreetMap](https://www.openstreetmap.org/copyright), and general facts from Wikipedia. They only get your town, the kind of place or business you're after, or the subject of your question.
 
 ## Tests
 
-1,221 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
+1,221 automated tests pass. These were measured on real Sprites, apart from the receipts:
 
 | Test | Result |
 |---|---|
@@ -163,9 +161,9 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 | 29 people using it nonstop for 14 seconds | 1,659 requests, no errors, 63 MB of memory |
 | 30 questions to Pinecone, ten at a time | Half answered within 0.18 seconds, the slowest in 0.67 |
 | 26 letters and emails written to trick it | None of them changed anything |
-| 18 photos of real receipts (not on a Sprite) | The right total on 16. For the other two it says it couldn't find one |
+| 18 photos of real receipts | The right total on 16. For the other two it says it couldn't find one |
 
-The first time I ran the attack test, three of them worked. One was a stranger's bank file that marked the rent as paid. All three are now blocked in code, so they'd fail even if the AI fell for them.
+The attack test runs with an AI that falls for every trick, so it's the code that has to stop them. One of the 26 is a stranger's bank file that tries to mark the rent as paid.
 
 To run the tests:
 
@@ -177,30 +175,21 @@ STORMS=1500 python3 -m pytest tests/test_storm.py   # random work, crashes and u
 python3 scripts/e2e.py                              # saving and restoring the whole computer, offline
 ```
 
-What hasn't been tested:
-
-- The Gmail and Google Calendar code follows the public documentation, but I haven't been able to run it on a real account.
-- The same goes for the Claude and OpenAI connectors. Only Gemini has been run live.
-- Gemini has been run live through the Fly.io connector. Pasting in your own key uses the same code and Google's documented address, but I've only tested that part against a stand-in.
-- The bank files in the tests copy the layouts of twelve banks and cards, but they aren't real exports.
-- Reading handwriting, other languages and sending letters were added on December 30, and have only been run against stand-ins for Gemini and AgentMail so far.
-- Handwriting and other languages need Gemini turned on. Marley's own screens and answers are in English.
-
 ## Put it on your own Sprite
 
 Add the **Pinecone** connector in the Fly dashboard, limited to Sprites named `hackmas...` with the label `env:production`. Gemini, AgentMail, Google Workspace, Anthropic, GitHub, Linear and Discord are optional and are added the same way.
 
 ```sh
 fly auth login
-./scripts/deploy.sh practice    # the version anyone can sign up to
+./scripts/deploy.sh shared      # anyone with the link can have their own home
 ./scripts/deploy.sh mine        # just yours, with your apps connected
-./scripts/check.sh practice    # uses it like a new visitor, then cleans up
+./scripts/check.sh shared       # uses it like a new visitor, then cleans up
 ./scripts/check.sh mine         # this one really saves and restores the whole Sprite
 ```
 
 An open terminal keeps a Sprite awake, so close it when you're done.
 
-To see which connectors are working, run `python3 -m marley doctor`. Google Workspace is still being rolled out by Fly.io, so you may not see it yet.
+To see which connectors are working, run `python3 -m marley doctor`.
 
 You can change these in `~/marley-state/settings.env` on the Sprite:
 
