@@ -88,6 +88,16 @@ async function cameBack() {
 const took = () => ({ letters: S.proposals.filter(p => p.letter).length, did: S.links.filter(l => l.status === 'done').length });
 
 let cardWas = null;
+// Straight into the tour on a laptop, where no AI is connected: a key here goes in their own home, and works in both.
+let keyWrong = '';
+function tourKey() {
+  const i = el('input', { type: 'password', id: 'tourkey', autocomplete: 'off', spellcheck: 'false', maxlength: '140' });
+  return el('form', { onsubmit: e => { e.preventDefault(); const key = i.value.trim(); if (!key) return i.focus(); act('ownkey', async () => { keyWrong = ''; try { await api('ai/own', { key }); toast('The AI is on.'); } catch (x) { keyWrong = x.message; } }); } },
+    el('label', { class: 'field' }, el('span', {}, 'The AI isn’t on yet. Add your Gemini key'), el('div', { class: 'inline' }, i, el('button', { class: 'btn main', disabled: !!busy }, busy === 'ownkey' ? 'Checking' : 'Turn it on'))),
+    keyWrong ? el('p', { class: 'flag', role: 'alert' }, keyWrong) : '',
+    el('p', { class: 'hint' }, 'Google gives you one for free. ', el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Get a key'), '. The tour works without it, but the AI is most of what you’d be seeing. What you type here goes to Google, which may use it to improve its services.'));
+}
+
 function drawTour() {
   $('trial').hidden = world !== 'tour'; $('trialEnd').onclick = () => finish(); document.body.dataset.tour = '';
   if (world !== 'tour') return drawOffer();
@@ -101,12 +111,13 @@ function drawTour() {
   const cards = {
     move: () => [head('This is the Parker family', 'They have two kids, a dog and a busy week. You’ll use Marley to run their home for about five minutes. It’s separate from your own account, and it gets deleted when you’re done.'),
       el('ol', { class: 'rooms' }, ROOMS.map(([, a, b], i) => el('li', { class: i < moving ? 'in' : i === moving ? 'now' : '' }, el('i', { 'aria-hidden': 'true' }), el('div', {}, el('b', {}, a), el('small', {}, b))))),
-      moving < 0 ? el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: moveIn }, 'Start the tour'), el('button', { class: 'act', type: 'button', onclick: () => leave(false) }, 'Not now')) : el('p', { role: 'status', class: 'hint' }, ROOMS[moving] ? `Adding: ${ROOMS[moving][1]}` : 'Ready')],
+      moving < 0 && !S.ai.there ? tourKey() : '',
+      moving < 0 ? el('div', { class: 'go' }, el('button', { class: S.ai.there ? 'btn main' : 'btn', type: 'button', onclick: moveIn }, S.ai.there ? 'Start the tour' : 'Start without AI'), el('button', { class: 'act', type: 'button', onclick: () => leave(false) }, 'Not now')) : el('p', { role: 'status', class: 'hint' }, ROOMS[moving] ? `Adding: ${ROOMS[moving][1]}` : 'Ready')],
     letter: () => [head('A letter comes home from school', `Marley will find the dates, the money and what to bring. ${how}`), hold(paper(S.you.letter, false), 'Give Marley the letter from school', () => act('give', async () => { await landed(await api('trial', { what: 'letter' })); tick('letter'); })), skips()],
     bill: () => [head('This month’s electric bill', `They normally pay about ${cash({ currency: S.money.symbol, amount: 84 })}, so see if Marley notices anything. ${how}`), hold(paper(S.trial.electric, false), 'Give Marley the electric bill', () => act('give', async () => landed(await api('trial', { what: 'bill' })))), skips()],
     mail: () => [head('Letters can come by email too', `Marley has its own email address that you can forward things to. Here’s one from the vet. ${how}`), hold(el('figure', { class: 'paper envelope' }, el('div', { class: 'from' }, 'Riverside Vets'), el('div', {}, 'Biscuit’s booster')), 'Let the vet’s email arrive', () => act('give', async () => { await api('trial', { what: 'mail' }); go('today'); })), skips()],
     money: () => [head('Add a bank statement', `Marley sorts the payments into groups and points out anything that looks wrong. ${how}`), hold(bank(), 'Give Marley this week’s statement', () => act('give', async () => { await api('trial', { what: 'statement' }); tick('money'); go('money'); })), skips()] };
-  keyed(box, [['card' + at, [at, busy, moving], () => el('article', { class: 'tour' }, at === TOUR_END ? [head('That’s the end of the tour', `Marley read ${words(took().letters, 'letter')} and did ${words(took().did, 'thing')} along the way. Next you can start your own home, which will be empty.`),
+  keyed(box, [['card' + at, [at, busy, moving, S.ai.there, keyWrong], () => el('article', { class: 'tour' }, at === TOUR_END ? [head('That’s the end of the tour', `Marley read ${words(took().letters, 'letter')} and did ${words(took().did, 'thing')} along the way. Next you can start your own home, which will be empty.`),
     el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', disabled: !!busy, onclick: finish }, 'Start my own'), el('button', { class: 'btn', type: 'button', onclick: () => { strolling = true; draw(); } }, 'Keep looking around'))] : cards[step]())]]);
 }
 // In your own home: the offer of a tour, until you've had it or said no.

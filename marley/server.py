@@ -239,6 +239,7 @@ class Homes:
                 m.journal.set("name", "")
                 m.journal.set("welcomed", time.time())
                 m.practice.furnish_home(m)
+            if trial: m.owner, m.brain.mine = own, own.brain.mine  # their own key works there too, and is never written down there
             if trial: family.start(m, own.journal.get("name", ""), a if (a := own.journal.get("ai")) is not None else not own.journal.get("welcomed"))
             self.rooms[name] = m
             if not spare: self.greet(who, headers, m)
@@ -386,6 +387,8 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path != "/api/ai/own" and (typed := next((v for k in ("goal", "text", "question", "said", "why", "q") if isinstance(v := b.get(k), str) and SECRETS.search(v)), None)):
         raise Refused("That has a key or a secret code in it, so I haven’t kept it or sent it anywhere. If it’s your own Gemini key, add it in Settings.")
     if path == "/api/ai/own":
+        if m.trial and b.get("key"):  # typed in the tour, and kept in the home it belongs to
+            got = ownai.save(m.owner, b["key"]); m.brain.mine = m.owner.brain.mine; m.journal.set("ai", True); return 200, got
         if m.made_up: raise Refused("Do that in your own home.")
         return 200, ownai.save(m, b.get("key")) if b.get("key") else ownai.drop(m)
     if path == "/api/propose":

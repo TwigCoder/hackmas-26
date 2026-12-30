@@ -252,6 +252,7 @@ def test_a_calendar_file_a_phone_can_use(bare):
     assert "Ring Mum" in {c["fields"]["title"] for c in w.changes}
 
 def test_a_letterhead_is_not_an_event(bare):
+    bare.clock = lambda: NOW
     text = "OAKFIELD PRIMARY SCHOOL\nChurch Lane, Oakfield\n12 December 2026\nDear Parent Carer\nOn Thursday 21st January we will be holding our Science Day, from 9.15am to 3pm.\nPlease return the slip below by Monday 18th January.\nA contribution of £4.50 is payable by 15 January 2027."
     got = {c["kind"]: c["fields"] for c in bare.give("Pasted", text)["changes"]}
     assert got["event"]["title"] == "Science Day" and got["event"]["end"] == "2027-01-21 15:00" and got["task"]["due"] == "2027-01-18" and got["bill"]["due"] == "2027-01-15" and got["bill"]["title"] == "Oakfield Primary School"
@@ -265,11 +266,13 @@ def test_a_letterhead_is_not_an_event(bare):
 def test_what_to_call_a_letter(text, title): assert reader.subject_of(text, NOW.date(), False) == title
 
 def test_a_company_name_is_not_what_the_visit_is(bare):
+    bare.clock = lambda: NOW
     text = "Hearth and Flue Heating\nDear customer\nYour yearly boiler service is booked for Tuesday 12 January between 9am and 1pm. Our engineer is called Tom and will need access to the loft."
     got = [(c["kind"], c["fields"]["title"]) for c in bare.give("Pasted", text)["changes"]]
     assert got == [("event", "Yearly boiler service")]
 
 def test_a_line_that_lost_its_ending_does_not_swallow_the_next(bare):
+    bare.clock = lambda: NOW
     text = "Oakfield Primary School\nDear Parent\nOn Thursday 21 January we will be holding our Science Day, from 9:15am to 3pm. Children should bring an old shirt and a packed\nPlease return the slip below by Monday 18 January."
     got = {c["kind"]: c["fields"]["title"] for c in bare.give("Pasted", text)["changes"] if c["kind"] != "item"}
     assert got == {"task": "Return the slip below", "event": "Science Day"}

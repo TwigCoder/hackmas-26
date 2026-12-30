@@ -334,7 +334,7 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
         n = (WORDS.get(m[3].lower()) or int(m[3])) * (7 if m[4].lower() == "week" else 1) * (-1 if m[2].lower() in ("forward", "earlier", "up") else 1); step = dt.timedelta(days=n)
         if row["kind"] == "event":
             a, b = (dt.datetime.strptime(row[k], "%Y-%m-%d %H:%M") + step for k in ("start", "end")); world.change("update", row["ref"], {"start": f"{a:%Y-%m-%d %H:%M}", "end": f"{b:%Y-%m-%d %H:%M}"}, "You asked me to move it")
-            return f"{row['title']}, now {say.day(a.date(), us)}{'' if row.get('allday') else f' at {say.clock(f"{a:%H:%M}")}'}."
+            return f"{row['title']}, now {say.day(a.date(), us)}{'' if row.get('allday') else ' at ' + say.clock(a.strftime('%H:%M'))}."
         if row.get("due"): d = dt.date.fromisoformat(row["due"]) + step; world.change("update", row["ref"], {"due": d.isoformat()}, "You asked me to move it"); return f"{row['title']}, now {say.day(d, us)}."
     if (m := re.match(r"(?:my |the |our )?(.+?)\s+(?:is|starts?)\s+at\s+(\d{1,2}(?::\d\d)?\s*(?:am|pm)?),?\s+(?:and )?not\s+(?:at )?\d[\d:]*\s*(?:am|pm)?$", g, re.I)) and (row := pick(world, ["event"], m[1], calendar, lambda x: x.get("every") or x["end"][:10] >= now.date().isoformat())):  # "the vet is at 11 not 10"
         a, b = (dt.datetime.strptime(row[k], "%Y-%m-%d %H:%M") for k in ("start", "end")); clock = when(f"x at {m[2]}", now, us)[2]; to = dt.datetime.strptime(f"{row['start'][:10]} {clock}", "%Y-%m-%d %H:%M")

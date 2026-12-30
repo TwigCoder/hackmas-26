@@ -131,6 +131,12 @@ def test_your_own_gemini_key(site, monkeypatch):
     raw = b"".join(p.read_bytes() for p in site.root.rglob("journal.db*")); assert good.encode() not in raw; wait(site); assert good not in sent(URL)
     folder = site.room.name(GUEST); site.room.shut(f"homes/{folder}"); assert site("state")[1]["ai"]["own"]["end"] == "gggg" and site("ai/own", {})[1] == {"end": ""} and not site("state")[1]["ai"]["there"]
 
+def test_a_key_typed_in_the_tour_is_kept_at_home(site, monkeypatch):
+    from marley import ownai
+    monkeypatch.setattr(ownai, "Http", lambda base, headers: lambda *a, **k: {"models": []}); good = "AIza" + "t" * 35; tour = {"X-Marley-World": "tour"}
+    assert not site("state", **tour)[1]["ai"]["there"] and site("ai/own", {"key": good}, **tour) == (200, {"end": "tttt"})
+    s = site("state", **tour)[1]["ai"]; assert s["there"] and s["on"] and not s["own"]["end"] and site("state")[1]["ai"]["own"]["end"] == "tttt"
+
 def test_the_wrong_word_still_finds_the_right_thing_and_asks_first(pine, tmp_path):
     m = home(pine, tmp_path); m.do("create", "desk:event", {"title": "Orthodontist", "start": "2027-01-04 09:00", "end": "2027-01-04 10:00"}); ref = m.apps["desk"].list("event")[0]["ref"]
     m.mind.things_like = lambda t: [(.52, ref), (.2, "desk:task:x")]; m.mind.online = True; p = m.propose("cancel the braces appointment")

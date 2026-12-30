@@ -22,7 +22,7 @@ Open the link it prints. The first page has three things on it:
 
 You don't have to sign up. If you add an email and password later, you can open your home on another device.
 
-Connect Gemini when it asks, or add your own key in Settings (Google has a free plan). It's what does the thinking. If you skip it, Marley falls back to simple rules, which are fine for reminders and tidy letters but can't plan anything.
+The first thing it asks for is an AI. Paste in a Gemini key ([Google gives you one for free](https://aistudio.google.com/apikey)) and everything on this page works. If you skip it, Marley falls back to simple rules, which are fine for reminders and tidy letters but can't plan anything.
 
 ## What the AI does
 
@@ -151,7 +151,7 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 
 ## Tests
 
-1,164 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
+1,166 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
 
 | Test | Result |
 |---|---|

@@ -153,8 +153,8 @@ def test_the_page_for_judges(tmp_path):
 def test_pinecone_stops_answering(tmp_path):
     """The first page still opens, and only the first person waits at all."""
     import socket, time
-    hole = socket.socket(); hole.bind(("127.0.0.1", 8127)); hole.listen(50)  # takes the call and never says a word
-    p = serve(tmp_path, 8126, MARLEY_PRACTICE="1", MARLEY_CONNECTORS="{\"pinecone\":\"http://127.0.0.1:8127\"}")
+    hole = socket.socket(); hole.bind(("127.0.0.1", 0)); hole.listen(50); at = hole.getsockname()[1]  # takes the call and never says a word
+    p = serve(tmp_path, 8126, MARLEY_PRACTICE="1", MARLEY_CONNECTORS=json.dumps({"pinecone": f"http://127.0.0.1:{at}"}))
     try:
         t = time.time(); assert call(8126, "/api/state", X_Marley_Visitor="e" * 32)[0] == 200; first = time.time() - t
         t = time.time(); assert call(8126, "/api/state", X_Marley_Visitor="f" * 32)[0] == 200; second = time.time() - t

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Puts Marley on a Sprite. Run after `fly auth login`.
-#   ./scripts/deploy.sh practice   pretend apps, a private world per visitor (for judges)
-#   ./scripts/deploy.sh mine       your real apps, locked with a key
+#   ./scripts/deploy.sh practice   the version anyone can sign up to, with a separate home for each person
+#   ./scripts/deploy.sh mine       just yours, with your apps connected
 # The Sprite's address stays private to your Fly organization until you change that.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -19,6 +19,21 @@ function peopleIn(box) {
     return { name: p.name, birthday: `${p.month}-${p.day}` };
   });
 }
+// Nothing's connected here, so they can use a key of their own. This is all it takes on a laptop.
+function keyStep(ai, a, check, choose, go, said, again) {
+  const i = el('input', { type: 'password', id: 'firstkey', autocomplete: 'off', spellcheck: 'false', maxlength: '140' }), links = a.options.some(o => o.url), b = el('button', { class: 'btn main' }, 'Turn it on');
+  const save = async e => {
+    e.preventDefault(); if (!i.value.trim()) return i.focus();
+    b.disabled = true; b.textContent = 'Checking'; said.textContent = '';
+    try { await api('ai/own', { key: i.value.trim() }); S = await api('state'); go(2); } catch (x) { said.textContent = x.message; b.disabled = false; b.textContent = 'Turn it on'; i.focus(); }
+  };
+  ai.replaceChildren(el('h1', { tabindex: '-1' }, 'Turn on your AI'), el('p', { class: 'big' }, 'This is what does the thinking. It reads your letters, works out what you mean, makes plans, writes emails and answers questions.'),
+    el('form', { onsubmit: save }, el('label', { class: 'field' }, el('span', {}, 'Your Gemini key'), i),
+      el('p', { class: 'hint' }, 'Google gives you one for free. ', el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Get a key'), ', copy it and paste it here. I keep it encrypted and never show it again. The words you type, your lists and the text of your letters go to Google, which may use them to improve its services.'), said,
+      el('div', { class: 'go' }, b, el('button', { class: 'act', type: 'button', onclick: () => choose(false) }, 'Carry on without AI'), el('button', { class: 'act', type: 'button', onclick: () => go(0) }, 'Back'))),
+    links ? el('div', {}, el('h2', {}, 'Or connect one on Fly.io'), plugs(), el('button', { class: 'btn', type: 'button', onclick: e => check(e.currentTarget) }, 'Check again')) : '');
+  if (again) ai.querySelector('h1').focus({ preventScroll: true });
+}
 function firstPage() {
   const wrong = el('p', { class: 'say', role: 'alert', hidden: true }), fail = t => { wrong.textContent = t; wrong.hidden = !t; };
   const name = el('input', { type: 'text', id: 'myname', autocomplete: 'given-name', maxlength: '40' });
@@ -43,9 +58,10 @@ function firstPage() {
   const ai = el('div', { class: 'step', hidden: true }), brain = again => {
     const a = S.ai, choose = async on => { try { if (a.there) await api('ai', { on }); go(2); } catch (e) { look1.textContent = e.message; } }, look1 = el('p', { class: 'hint', role: 'status' });
     const check = async b => { b.disabled = true; b.textContent = 'Checking'; try { S = await api('connect', {}); brain(true); if (!S.ai.there) ai.querySelector('[role=status]').textContent = 'Nothing’s connected yet. It can take a few seconds after you finish on Fly.io.'; } catch (e) { look1.textContent = e.message; b.disabled = false; b.textContent = 'Check again'; } };
-    ai.replaceChildren(el('h1', { tabindex: '-1' }, a.there ? 'Turn on your AI' : 'Connect an AI'), el('p', { class: 'big' }, 'This is what does the thinking. It reads your letters, works out what you mean, makes plans, writes emails and answers questions.'), plugs(),
-      a.there ? el('p', { class: 'hint' }, aiSays().split('. ').slice(1).join('. ')) : el('p', { class: 'hint' }, 'Connect one on Fly.io, then come back here. Your key stays with Fly.io, and I never see it.'), look1,
-      el('div', { class: 'go' }, a.there ? el('button', { class: 'btn main', type: 'button', onclick: () => choose(true) }, `Turn on ${a.name}`) : el('button', { class: 'btn main', type: 'button', onclick: e => check(e.currentTarget) }, 'Check again'),
+    if (!a.there) return keyStep(ai, a, check, choose, n => go(n), look1, again);
+    ai.replaceChildren(el('h1', { tabindex: '-1' }, 'Turn on your AI'), el('p', { class: 'big' }, 'This is what does the thinking. It reads your letters, works out what you mean, makes plans, writes emails and answers questions.'), plugs(),
+      el('p', { class: 'hint' }, aiSays().split('. ').slice(1).join('. ')), look1,
+      el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: () => choose(true) }, `Turn on ${a.name}`),
         el('button', { class: 'act', type: 'button', onclick: () => choose(false) }, 'Carry on without AI'), el('button', { class: 'act', type: 'button', onclick: () => go(0) }, 'Back')));
     if (again) ai.querySelector('h1').focus({ preventScroll: true });
   };
