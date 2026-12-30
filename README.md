@@ -151,7 +151,7 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 
 ## Tests
 
-1,175 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
+1,176 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
 
 | Test | Result |
 |---|---|
@@ -179,6 +179,7 @@ What hasn't been tested:
 
 - The Gmail and Google Calendar code follows the public documentation, but I haven't been able to run it on a real account.
 - The same goes for the Claude and OpenAI connectors. Only Gemini has been run live.
+- Gemini has been run live through the Fly.io connector. Pasting in your own key uses the same code and Google's documented address, but I've only tested that part against a stand-in.
 - The bank files in the tests copy the layouts of twelve banks and cards, but they aren't real exports.
 - It isn't good at handwriting, and it only works in English.
 

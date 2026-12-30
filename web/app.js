@@ -1,5 +1,6 @@
 'use strict';
-const $ = id => document.getElementById(id);
+// Messages show inside whatever window is open. If that window is redrawn, the box itself has to survive it.
+const TOAST = document.getElementById('toast'), $ = id => id === 'toast' ? TOAST : document.getElementById(id);
 function el(tag, props, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -100,7 +101,7 @@ async function outcome(p) {
   if (p.plan) { toast(p.said || 'Done.', 'Undo', () => act('plan', () => api('plan/undo', {}))); return void (look = () => { go('today'); scrollTo(0, 0); }); }
   if (p.status === 'draft') return void (look = () => write(p.draft.kind, p.draft.about, p.draft));
   if (p.status === 'ask') { found = await api('ask', { question: p.goal }); return void (look = () => scrollTo(0, 0)); }
-  if (p.status === 'unsure' && /AI is busy/.test(p.said || '')) { trouble(p.said); const i = $('ask').querySelector('input,textarea'); if (i && !i.value) i.value = p.goal; return; }
+  if (p.status === 'unsure' && p.busy) { trouble(p.said); const i = $('ask').querySelector('input,textarea'); if (i && !i.value) i.value = p.goal; return; }
   if (p.status === 'unsure') return void (look = () => unsure(p.goal));
   if (p.sure && !S.stopped) {  // you asked for exactly this, so it's done, and one press undoes it
     const d = await api('commit', { id: p.id, chosen: p.changes.map(c => c.n), seal: p.seal }), ok = d.results.filter(r => r.status === 'done').map(r => r.link), bad = d.results.find(r => r.status !== 'done');

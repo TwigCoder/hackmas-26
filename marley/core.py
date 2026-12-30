@@ -307,7 +307,7 @@ class Marley:
             elif said := plain.guess(typed, world, self.clock(), self.us):
                 extra = {"plain": True, "guess": any(c["kind"] != "item" and not (c["kind"] == "event" and not c["fields"].get("allday")) for c in world.changes)}  # a day and a time is clear enough
             elif origin == "you" and goal:
-                return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "My AI is busy right now, so I couldn’t work that out. Try again in a minute." if time.time() - getattr(self, "late", 0) < 5 else "I’m not sure what to do with that."}
+                return {"id": "", "status": "unsure", "goal": goal, "changes": [], **({"busy": True, "said": self.brain.sorry()} if self.brain.spent or time.time() - getattr(self, "late", 0) < 5 else {"said": "I’m not sure what to do with that."})}
             else:
                 raise Refused("Tell me what you need first.")
         return self.settle(world, goal, said, extra, origin, hold)
@@ -315,7 +315,7 @@ class Marley:
     def settle(self, world, goal: str, said: str, extra: dict, origin: str = "you", hold: bool = False) -> dict:
         """Checks what's been worked out, and puts it in front of you."""
         if origin == "you" and extra.get("plain") and not extra.get("ai") and self.brain.on and time.time() - getattr(self, "late", 0) < 30 and any(c["op"] == "create" and JUNK.search(str(c["fields"].get("title") or c["fields"].get("name") or "")) for c in world.changes):
-            return {"id": "", "status": "unsure", "goal": goal, "changes": [], "said": "My AI is busy right now, so I couldn’t work that out. Try again in a minute."}  # better than a guess with half your sentence in it
+            return {"id": "", "status": "unsure", "goal": goal, "changes": [], "busy": True, "said": self.brain.sorry()}  # better than a guess with half your sentence in it
         if (also := ties.follow(self, world)) and said: said = f"{said} {also[:1].upper()}{also[1:]}"
         guard.check(world.changes, self.mind, self.rules(), typed=bool(extra.get("plain")) and origin == "you")
         if not extra.get("plain"): world.changes[:] = lessons.flag(self, world.changes, alone=origin != "you")

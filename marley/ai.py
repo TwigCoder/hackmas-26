@@ -19,6 +19,7 @@ from .apps.gateway import Http, Unreachable
 from .world import Refused, Rehearsal
 
 MODELS = [m for m in os.environ.get("MARLEY_GEMINI", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash,gemini-3.6-flash").split(",") if m]
+BUSY = "My AI is busy right now, so I couldn’t work that out. Try again in a minute."
 A_DAY, EVERYONE = int(os.environ.get("MARLEY_AI_DAY", "60")), int(os.environ.get("MARLEY_AI_ALL", "1000"))
 A_MINUTE = int(os.environ.get("MARLEY_AI_MINUTE", "12"))  # for one home, when nobody else is here
 
@@ -348,6 +349,18 @@ class Brain:
             self.shared.homes[id(self.m)] = now
         self.lately.append(now); day = self.m.clock().date().isoformat()
         self.m.journal.set("ai_used", {day: (self.m.journal.get("ai_used") or {}).get(day, 0) + 1})
+
+    @property
+    def spent(self) -> bool: return bool(self.engine) and self.m.journal.get("ai") is True and not self.left()
+
+    def sorry(self) -> str:
+        """Why it couldn't think just now, and what to do about it."""
+        why = str((self.m.journal.get("ai_trouble") or {}).get("text", "")); add = " Add your own free Gemini key in Settings and I can carry on."
+        if self.spent: return "You’ve used all of today’s AI." + (" It’s back tomorrow." if self.mine else " It’s back tomorrow." + add)
+        if self.mine: return "Google turned down your Gemini key. Check it in Settings." if "turned down" in why else BUSY
+        if re.search(r"(?i)day's allowance|per ?day", why): return "The AI everyone here shares has run out for today." + add
+        if "this minute's share" in why: return "A lot of people are using the AI at the moment. Try again in a minute."
+        return BUSY
 
     def ask(self, system: str, text: str, schema: dict) -> dict:
         if not self.on: raise Away("Switched off")

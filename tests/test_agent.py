@@ -204,3 +204,15 @@ def test_a_reply_of_the_wrong_shape_does_no_harm(m):
 def test_the_same_thing_twice_in_one_plan(m):
     from marley.ai import _onlist; from marley.world import Rehearsal
     w = Rehearsal(m.apps); w.change("create", "desk:item", {"title": "Eggs, 6"}); assert _onlist(w, "eggs")
+
+
+def test_running_out_of_ai_says_so(m):
+    from marley import ai
+    on(m); m.journal.set("ai_used", {str(m.clock().date()): ai.A_DAY}); p = m.propose("sort out the thing with the bins, you know")
+    assert p["status"] == "unsure" and p["busy"] and "used all of today’s AI" in p["said"] and "free Gemini key" in p["said"]
+    assert "used all of today" in solve.answer(m, "what did the neighbor want again?", [])["told"]
+    m.journal.set("ai_used", {})
+    for why, said in (("The day's allowance is used up", "has run out for today"), ("Quota exceeded: requests per day", "has run out for today"), ("and this minute's share is used up", "A lot of people"), ("Everything was busy a moment ago", "Try again in a minute")):
+        def ask(*a, w=why): raise ai.Away(w)
+        m.brain.engine.ask = ask; p = m.propose("sort out the thing with the bins, you know"); assert p["busy"] and said in p["said"], p
+    assert m.propose("buy milk")["status"] == "waiting"  # and the simple things still work
