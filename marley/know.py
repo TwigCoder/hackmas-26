@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from . import plain, reader
+from . import reader
 from .mind import similar
 
 YOU = "You"

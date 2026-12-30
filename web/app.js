@@ -331,7 +331,7 @@ async function plan(ids, heading) {
     const more = p.links.filter(l => !l.asked).length, n = p.links.length - p.permanent.length, why = el('input', { type: 'text', id: 'why', autocomplete: 'off', placeholder: 'I’ll remember it for next time' });
     const go = force => act('undo', async () => {
       if (why.value.trim() && ids.length === 1 && !force) { const d = await api('amend', { id: ids[0], why: why.value }); undoing = null; return toast(d.said); }
-      const d = (await api('undo', { ids, reason: why.value.trim(), force })).results, ok = d.filter(x => x.status === 'undone'), stuck = d.filter(x => x.status === 'conflict'), bad = d.filter(x => x.status === 'failed'), slipped = d.find(x => x.slipped);
+      const d = (await api('undo', { ids, reason: why.value.trim(), force })).results, stuck = d.filter(x => x.status === 'conflict'), bad = d.filter(x => x.status === 'failed'), slipped = d.find(x => x.slipped);
       undoing = null; fresh = new Set();
       if (bad.length) trouble(`${cap(words(bad.length, 'change'))} couldn’t be undone: ${bad[0].note}`);
       else if (stuck.length) { const w = S.links.find(l => l.id === stuck[0].id); trouble(''); toast(`Someone else has changed “${w ? w.what : 'this'}” since, so I left it alone.`, 'Undo it anyway', () => act('undo', async () => { await api('undo', { ids: stuck.map(x => x.id), force: true }); toast('Undone.'); })); }

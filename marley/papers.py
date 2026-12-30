@@ -13,8 +13,8 @@ import time
 
 from .ai import Away
 from . import ahead, money, reader, receipts, say
-from .memory import MemoryError_
 from .mind import similar
+from .world import Refused
 
 ANSWERS = 0.004   # the reranker's score for "this answers it", measured on real questions
 A_DAY = 40        # questions a home may put to the reranker each day; after that, plain search

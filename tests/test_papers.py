@@ -78,3 +78,15 @@ def test_closing_a_home_while_it_connects_is_quiet(m):
 def test_whats_on_the_way_people_type_it(m):
     for q in ("whats on this week?", "what’s on this week", "What's due this week?", "am I free on Thursday?", "are we busy this weekend?", "anything on tomorrow?"): assert "agenda" in papers.ask(m, q), q
     for q in ("am I allowed to bring the dog?", "what's on the shopping list?", "are we allowed to park there?"): assert "agenda" not in papers.ask(m, q), q
+
+
+def test_every_name_the_code_uses_exists():
+    """A name that's never defined only fails on the day somebody needs that line."""
+    import builtins, pathlib, symtable
+    for path in sorted((pathlib.Path(__file__).parent.parent / "marley").rglob("*.py")):
+        source = path.read_text(); top = symtable.symtable(source, str(path), "exec"); known = {s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported()} | set(dir(builtins)) | {"__file__", "__name__", "__path__"}
+        def walk(t):
+            for s in t.get_symbols():
+                if s.is_global() and s.is_referenced() and not s.is_declared_global(): assert s.get_name() in known, f"{path.name}: {s.get_name()} in {t.get_name()}"
+            for c in t.get_children(): walk(c)
+        for c in top.get_children(): walk(c)

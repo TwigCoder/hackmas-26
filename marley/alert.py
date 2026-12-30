@@ -13,7 +13,7 @@ import secrets
 import threading
 import time
 
-from . import ahead, ai, mailbox, reader, say
+from . import ahead, ai, mailbox, say
 from .ai import Away
 from .apps.gateway import Unreachable
 from .world import Refused

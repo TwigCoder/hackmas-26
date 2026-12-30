@@ -384,7 +384,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if method == "GET" and path == "/api/sealed": return 200, proof.show(m)
     if method != "POST":
         return 404, {"error": "Not found"}
-    if path != "/api/ai/own" and (typed := next((v for k in ("goal", "text", "question", "said", "why", "q") if isinstance(v := b.get(k), str) and SECRETS.search(v)), None)):
+    if path != "/api/ai/own" and any(isinstance(v := b.get(k), str) and SECRETS.search(v) for k in ("goal", "text", "question", "said", "why", "q")):
         raise Refused("That has a key or a secret code in it, so I haven’t kept it or sent it anywhere. If it’s your own Gemini key, add it in Settings.")
     if path == "/api/ai/own":
         if m.trial and b.get("key"):  # typed in the tour, and kept in the home it belongs to

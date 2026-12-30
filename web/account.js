@@ -53,7 +53,6 @@ function openSign(kind, note = '') {
 async function leaveHere(again = true) { try { await api('account/out', {}); } catch (e) { if (e.away) return trouble('You need a connection to sign out.'); } forgetHere(); if (again) location.reload(); }
 
 // Settings
-let askOut = false;
 function accountRows() {
   if (!S.account) return [];
   const row = (k, sig, make) => [`acc${k}`, [sig, busy], make], a = S.account, btn = (t, go) => el('li', {}, el('button', { class: 'act', type: 'button', disabled: !!busy, onclick: go }, t));

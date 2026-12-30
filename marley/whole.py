@@ -11,7 +11,7 @@ import operator
 import re
 import time
 
-from . import ahead, know, money, say, ties
+from . import know, money, say, ties
 from .ai import SAFE, Away, L, O, T, _clean, grounded, numbers, week
 
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}

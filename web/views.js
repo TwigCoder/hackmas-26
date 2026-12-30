@@ -142,7 +142,6 @@ function drawLists() {
   const groups = new Map([['', []]]); for (const i of shopping()) { const k = i.for || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
   const buy = shopping(), list = buy.length >= 8 && new Set(buy.map(i => aisle(i.title))).size > 2 ? byAisle(buy) : []; if (!list.length) for (const [name, some] of groups) list.push(...(name ? headed(`For ${name.replace(/^For /, '')}`, some.map(i => itemRow(i))) : some.map(i => itemRow(i))));
   keyed($('items'), list.length ? list : none('The list is empty.')); $('share').hidden = !list.length;
-  const people = S.desk.person.filter(p => p.birthday).sort((a, b) => { const k = p => (p.birthday.slice(-5) < t.slice(5) ? '1' : '0') + p.birthday.slice(-5); return k(a) < k(b) ? -1 : 1; });
   keyed($('noteList'), S.desk.note.length ? S.desk.note.map(n => [n.ref, n, () => el('li', {}, opens('note', n, n.title, n.text && n.text !== n.title ? small(n.text.split('\n')[0].slice(0, 90)) : ''))]) : none('Anything worth remembering: a door code, a size, who’s allergic to what.'));
   const did = [...S.desk.task.filter(x => x.done).map(x => ['task', x, { done: false }]), ...S.desk.item.filter(x => x.got).map(x => ['item', x, { got: false }])].slice(-12).reverse();
   for (const [box, list, mine] of [['doneBox', 'doneList', did.filter(([k]) => k !== 'item')], ['gotBox', 'gotList', did.filter(([k]) => k === 'item')]]) { $(box).hidden = !mine.length;
