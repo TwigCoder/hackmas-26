@@ -1,5 +1,3 @@
-"""One folder. Shell commands run on a copy of it, and what they changed becomes
-ordinary file changes you can review: the command itself never touches the original."""
 from __future__ import annotations
 
 import base64
@@ -71,7 +69,6 @@ class Files(App):
         self.blobs.mkdir(parents=True, exist_ok=True)
 
     def pack(self, fields):
-        """The journal is copied off this machine; file contents are not."""
         if not fields or not isinstance(fields.get("content"), str):
             return fields
         data = fields["content"].encode()
@@ -106,7 +103,11 @@ class Files(App):
 
     def read(self, ref):
         p = self.path(ref)
-        return {"path": str(p.relative_to(self.root)), **load(p)} if p.is_file() or p.is_symlink() else None
+        return (
+            {"path": str(p.relative_to(self.root)), **load(p)}
+            if p.is_file() or p.is_symlink()
+            else None
+        )
 
     def create(self, kind, fields, key):
         rel = fields.get("path") or (kind.split("/", 1)[1] if "/" in kind else "")
@@ -133,8 +134,6 @@ class Files(App):
 
 
 class Timeline:
-    """A private copy of the workspace as this rehearsal sees it."""
-
     def __init__(self, world: Rehearsal):
         self.files: Files = world.apps["files"]
         self.dir = Path(tempfile.mkdtemp(prefix="marley-"))
@@ -154,8 +153,17 @@ class Timeline:
             raise Refused("Commands run inside the workspace")
         env = {k: os.environ[k] for k in KEEP_ENV if k in os.environ}
         env.update(CI="1", NO_COLOR="1", PYTHONDONTWRITEBYTECODE="1", GIT_TERMINAL_PROMPT="0")
-        p = subprocess.Popen(["bash", "-c", command], cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             stdin=subprocess.DEVNULL, text=True, errors="replace", start_new_session=True, env=env)
+        p = subprocess.Popen(
+            ["bash", "-c", command],
+            cwd=where,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            errors="replace",
+            start_new_session=True,
+            env=env,
+        )
         try:
             out, _ = p.communicate(timeout=timeout)
             code = p.returncode
@@ -173,15 +181,23 @@ class Timeline:
             if rel not in after:
                 out.append(("remove", rel, None))
             else:
-                out.append(("create" if rel not in self.before else "update", rel, load(self.root / rel)))
+                out.append(
+                    ("create" if rel not in self.before else "update", rel, load(self.root / rel))
+                )
         return out
 
     def adopt(self, world: Rehearsal, why: str) -> list[str]:
-        """Copy this timeline's changes into the rehearsal as reviewable changes."""
         done = []
         for op, rel, fields in self.diff():
             ref = f"files:file/{rel}"
-            made = next((r for r, f in world.overlay.items() if f and f.get("path") == rel and r.startswith("files:")), None)
+            made = next(
+                (
+                    r
+                    for r, f in world.overlay.items()
+                    if f and f.get("path") == rel and r.startswith("files:")
+                ),
+                None,
+            )
             if op == "create":
                 world.change("create", "files:file", {"path": rel, **fields}, why)
             elif op == "update":
@@ -196,12 +212,14 @@ class Timeline:
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
-    def __enter__(self): return self
-    def __exit__(self, *a): self.close()
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
 
 
 def shell(world: Rehearsal, command: str, cwd: str = "", why: str = "") -> dict:
-    """Run a command in a copy; keep its file changes for review."""
     blocked = errors.irreversible(command)
     if blocked:
         raise Refused(f"Not running that: it {blocked}, and undo can't reach there")
@@ -212,8 +230,7 @@ def shell(world: Rehearsal, command: str, cwd: str = "", why: str = "") -> dict:
 
 
 def race(world: Rehearsal, check: str, remedies: list[dict], cwd: str = "") -> dict:
-    """Try every remedy at once, each in its own copy of the workspace. The winner is
-    the one that passes the check while changing the fewest existing files."""
+
     def attempt(n_remedy):
         n, r = n_remedy
         why = errors.irreversible(r["command"])
@@ -223,15 +240,20 @@ def race(world: Rehearsal, check: str, remedies: list[dict], cwd: str = "") -> d
         code, out = t.run(r["command"], cwd)
         if code == 0:
             code, out = t.run(check, cwd)
-        row = {"n": n, "command": r["command"], "status": "worked" if code == 0 else "failed",
-               "seconds": round(time.time() - start, 2),
-               "note": errors.redact(out.strip().splitlines()[-1][:200]) if out.strip() else ""}
+        row = {
+            "n": n,
+            "command": r["command"],
+            "status": "worked" if code == 0 else "failed",
+            "seconds": round(time.time() - start, 2),
+            "note": errors.redact(out.strip().splitlines()[-1][:200]) if out.strip() else "",
+        }
         if code == 0:
             d = t.diff()
             row["changed"], row["lost"] = len(d), sum(op == "remove" for op, *_ in d)
         else:
             row["error"] = errors.excerpt(out)
         return row, t
+
     with cf.ThreadPoolExecutor(max_workers=min(4, max(1, len(remedies)))) as pool:
         got = list(pool.map(attempt, enumerate(remedies)))
     try:
@@ -240,7 +262,11 @@ def race(world: Rehearsal, check: str, remedies: list[dict], cwd: str = "") -> d
         if winner:
             with world.lock:
                 winner[3].adopt(world, f"Fixes {check}: {remedies[winner[2]]['command']}")
-        return {"check": check, "timelines": [r for r, _ in got], "winner": winner[2] if winner else None}
+        return {
+            "check": check,
+            "timelines": [r for r, _ in got],
+            "winner": winner[2] if winner else None,
+        }
     finally:
         for _, t in got:
             if t:

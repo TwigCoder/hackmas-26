@@ -6,7 +6,6 @@ from ..world import PERMANENT, App, Refused
 
 
 class Letterbox(App):
-    """Marley's own email address, from AgentMail. Forward him anything."""
     name, title = "letterbox", "Letterbox"
     kinds = {"letter": {}, "email": {"create": PERMANENT}}
 
@@ -27,10 +26,19 @@ class Letterbox(App):
 
     @staticmethod
     def _fields(m):
-        return {"title": m.get("subject") or "(no subject)", "from": m.get("from", ""), "text": (m.get("text") or m.get("extracted_text") or m.get("preview") or "")[:12000], "unread": "unread" in m.get("labels", ["unread"])}
+        return {
+            "title": m.get("subject") or "(no subject)",
+            "from": m.get("from", ""),
+            "text": (m.get("text") or m.get("extracted_text") or m.get("preview") or "")[:12000],
+            "unread": "unread" in m.get("labels", ["unread"]),
+        }
 
     def list(self, kind, **query):
-        return [{"ref": self.ref("letter", quote(m["message_id"], safe="")), **self._fields(m)} for m in self.http("GET", self._path("?limit=30")).get("messages", []) if "sent" not in m.get("labels", [])]
+        return [
+            {"ref": self.ref("letter", quote(m["message_id"], safe="")), **self._fields(m)}
+            for m in self.http("GET", self._path("?limit=30")).get("messages", [])
+            if "sent" not in m.get("labels", [])
+        ]
 
     def read(self, ref):
         return self._fields(self.http("GET", self._path("/" + self.tail(ref)[1])))
@@ -39,4 +47,14 @@ class Letterbox(App):
         to = [t.strip() for t in str(fields.get("to", "")).split(",") if t.strip()]
         if not to:
             raise Refused("Who is it to?")
-        return self.ref("email", quote(self.http("POST", self._path("/send"), {"to": to, "subject": fields.get("title", ""), "text": fields.get("text", "")})["message_id"], safe=""))
+        return self.ref(
+            "email",
+            quote(
+                self.http(
+                    "POST",
+                    self._path("/send"),
+                    {"to": to, "subject": fields.get("title", ""), "text": fields.get("text", "")},
+                )["message_id"],
+                safe="",
+            ),
+        )

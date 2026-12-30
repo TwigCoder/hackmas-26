@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Puts Marley on a Sprite. Run after `fly auth login`.
+# Usage:
 #   ./scripts/deploy.sh shared     anyone with the link can have their own home
 #   ./scripts/deploy.sh mine       just yours, with your apps connected
-# The Sprite's address stays private to your Fly organization until you change that.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE=${1:-shared}
@@ -27,7 +26,6 @@ PACK=$(COPYFILE_DISABLE=1 tar cz --exclude=web/readers --exclude=web/film.mp4 --
 on "rm -f /tmp/marley.b64"
 while [ -n "$PACK" ]; do on "printf %s '${PACK:0:60000}' >> /tmp/marley.b64"; PACK=${PACK:60000}; done
 on "mkdir -p $DIR $STATE && base64 -d /tmp/marley.b64 | tar xz -C $DIR && rm /tmp/marley.b64"
-# The film is too big to send that way, so the Sprite fetches it. Without it, the page for judges leaves it out.
 on "curl -fsSL --retry 2 -o $DIR/web/film.mp4 https://raw.githubusercontent.com/TwigCoder/hackmas-26/main/web/film.mp4 || rm -f $DIR/web/film.mp4"
 [ "$MODE" = shared ] && FLAG=1 || FLAG=0
 on "touch $STATE/settings.env && sed -i '/^MARLEY_PRACTICE=/d' $STATE/settings.env && echo MARLEY_PRACTICE=$FLAG >> $STATE/settings.env"

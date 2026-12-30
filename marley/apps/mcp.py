@@ -1,5 +1,3 @@
-"""Any MCP server becomes an app. Tools that say they only read can be used while
-rehearsing. Every other tool is treated as permanent, because MCP has no undo."""
 from __future__ import annotations
 
 import json
@@ -16,15 +14,27 @@ class Mcp(App):
 
     def rpc(self, method: str, params: dict | None = None, notify: bool = False):
         self.n += 1
-        body = {"jsonrpc": "2.0", "method": method, "params": params or {}, **({} if notify else {"id": self.n})}
-        text, headers = self.http("POST", self.path, body, raw=True, headers={
-            "Accept": "application/json, text/event-stream", **self.session})
+        body = {
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params or {},
+            **({} if notify else {"id": self.n}),
+        }
+        text, headers = self.http(
+            "POST",
+            self.path,
+            body,
+            raw=True,
+            headers={"Accept": "application/json, text/event-stream", **self.session},
+        )
         sid = next((v for k, v in headers.items() if k.lower() == "mcp-session-id"), None)
         if sid:
             self.session["Mcp-Session-Id"] = sid
         if notify:
             return None
-        rows = [l[5:].strip() for l in text.splitlines() if l.startswith("data:")] or [text]
+        rows = [line[5:].strip() for line in text.splitlines() if line.startswith("data:")] or [
+            text
+        ]
         for row in rows:
             msg = json.loads(row)
             if msg.get("id") == self.n:
@@ -36,7 +46,14 @@ class Mcp(App):
     @property
     def tools(self) -> dict[str, dict]:
         if self._tools is None:
-            self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "marley", "version": "2"}})
+            self.rpc(
+                "initialize",
+                {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "marley", "version": "2"},
+                },
+            )
             self.rpc("notifications/initialized", notify=True)
             self._tools, cursor = {}, None
             while True:
@@ -52,19 +69,31 @@ class Mcp(App):
 
     def call(self, tool: str, arguments: dict) -> str:
         out = self.rpc("tools/call", {"name": tool, "arguments": arguments})
-        text = "\n".join(c.get("text", "") for c in out.get("content", []) if c.get("type") == "text")
+        text = "\n".join(
+            c.get("text", "") for c in out.get("content", []) if c.get("type") == "text"
+        )
         if out.get("isError"):
             raise Refused(f"{self.title}: {text[:300]}")
         return text
 
     def list(self, kind, tool: str = "", **arguments):
         if not tool:
-            return [{"ref": self.ref("tool", n), "name": n, "text": t.get("description", "")[:300], "reads": self.reads(n),
-                     "input": t.get("inputSchema", {})} for n, t in self.tools.items()]
+            return [
+                {
+                    "ref": self.ref("tool", n),
+                    "name": n,
+                    "text": t.get("description", "")[:300],
+                    "reads": self.reads(n),
+                    "input": t.get("inputSchema", {}),
+                }
+                for n, t in self.tools.items()
+            ]
         if tool not in self.tools:
             raise Refused(f"{self.title} has no tool {tool}")
         if not self.reads(tool):
-            raise Refused(f"{tool} may change something. Propose it as a create on {self.name}:call instead")
+            raise Refused(
+                f"{tool} may change something. Propose it as a create on {self.name}:call instead"
+            )
         return [{"ref": self.ref("result", tool), "text": self.call(tool, arguments)[:20000]}]
 
     def read(self, ref):

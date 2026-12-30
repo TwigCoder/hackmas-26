@@ -21,8 +21,13 @@ class Linear(App):
     @property
     def teams(self):
         if self._teams is None:
-            rows = self.gql("{ teams { nodes { id key states { nodes { id name } } } } }")["teams"]["nodes"]
-            self._teams = {t["key"]: (t["id"], {s["name"]: s["id"] for s in t["states"]["nodes"]}) for t in rows}
+            rows = self.gql("{ teams { nodes { id key states { nodes { id name } } } } }")["teams"][
+                "nodes"
+            ]
+            self._teams = {
+                t["key"]: (t["id"], {s["name"]: s["id"] for s in t["states"]["nodes"]})
+                for t in rows
+            }
         return self._teams
 
     def link(self, ref):
@@ -30,15 +35,29 @@ class Linear(App):
 
     def _fields(self, i):
         self.names[self.ref("issue", i["id"])] = i.get("url") or i["identifier"]
-        return {"title": i["title"], "description": i.get("description") or "", "priority": i["priority"],
-                "state": i["state"]["name"], "team": i["team"]["key"], "id": i["identifier"]}
+        return {
+            "title": i["title"],
+            "description": i.get("description") or "",
+            "priority": i["priority"],
+            "state": i["state"]["name"],
+            "team": i["team"]["key"],
+            "id": i["identifier"],
+        }
 
     def list(self, kind, **query):
-        rows = self.gql("query { issues(first: 100) { nodes { %s } } }" % SHOW)["issues"]["nodes"]
-        return [{"ref": self.ref("issue", i["id"]), **self._fields(i)} for i in rows if not i.get("trashed")]
+        rows = self.gql(f"query {{ issues(first: 100) {{ nodes {{ {SHOW} }} }} }}")["issues"][
+            "nodes"
+        ]
+        return [
+            {"ref": self.ref("issue", i["id"]), **self._fields(i)}
+            for i in rows
+            if not i.get("trashed")
+        ]
 
     def _get(self, ref):
-        return self.gql("query($id: String!) { issue(id: $id) { %s } }" % SHOW, id=self.tail(ref)[1])["issue"]
+        return self.gql(
+            f"query($id: String!) {{ issue(id: $id) {{ {SHOW} }} }}", id=self.tail(ref)[1]
+        )["issue"]
 
     def read(self, ref):
         i = self._get(ref)
@@ -57,10 +76,15 @@ class Linear(App):
         return out
 
     def create(self, kind, fields, key):
-        # Linear accepts our id, so a repeat after a crash can't make a second issue.
         team = fields.get("team") or next(iter(self.teams))
-        i = self.gql("mutation($input: IssueCreateInput!) { issueCreate(input: $input) { issue { id } } }",
-                     input={"id": uuid_from(key), "teamId": self.teams[team][0], **self._input(fields, team)})
+        i = self.gql(
+            "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { issue { id } } }",
+            input={
+                "id": uuid_from(key),
+                "teamId": self.teams[team][0],
+                **self._input(fields, team),
+            },
+        )
         return self.ref("issue", i["issueCreate"]["issue"]["id"])
 
     def find(self, kind, fields, key):
@@ -71,13 +95,19 @@ class Linear(App):
             return None
 
     def update(self, ref, fields):
-        self.gql("mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }",
-                 id=self.tail(ref)[1], input=self._input(fields, self._fields(self._get(ref))["team"]))
+        self.gql(
+            "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }",
+            id=self.tail(ref)[1],
+            input=self._input(fields, self._fields(self._get(ref))["team"]),
+        )
 
     def remove(self, ref):
-        self.gql("mutation($id: String!) { issueDelete(id: $id) { success } }", id=self.tail(ref)[1])
+        self.gql(
+            "mutation($id: String!) { issueDelete(id: $id) { success } }", id=self.tail(ref)[1]
+        )
 
 
 def uuid_from(key: str) -> str:
     import uuid
+
     return str(uuid.UUID(bytes=__import__("hashlib").sha256(key.encode()).digest()[:16], version=4))

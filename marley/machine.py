@@ -1,6 +1,6 @@
-"""The thing that can go back in time."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -16,36 +16,37 @@ class RewindFailed(RuntimeError):
 
 
 class Sprite:
-    """A real Fly.io Sprite. Restoring rolls back the disk and restarts everything,
-    this process included."""
     name = "sprite"
 
     def __init__(self):
         self.exe = "/.sprite/bin/sprite-env"
 
     def _run(self, *args: str, timeout: int = 120) -> str:
-        run = subprocess.run([self.exe, "checkpoints", *args], capture_output=True, text=True, timeout=timeout)
+        run = subprocess.run(
+            [self.exe, "checkpoints", *args], capture_output=True, text=True, timeout=timeout
+        )
         if run.returncode:
-            raise RewindFailed(f"sprite-env checkpoints {args[0]} failed: {(run.stderr or run.stdout).strip()[:300]}")
+            raise RewindFailed(
+                f"sprite-env checkpoints {args[0]} failed: {(run.stderr or run.stdout).strip()[:300]}"
+            )
         return run.stdout
 
     def checkpoint(self, comment: str) -> None:
         self._run("create", "--comment", comment)
 
     def find(self, comment: str) -> str:
-        """The id is looked up by comment because the checkpoint cannot contain its own id."""
         text = self._run("list")
         return find_checkpoint(text, comment)
 
     def rewind(self, comment: str) -> None:
         version = self.find(comment)
         self._run("restore", version)
-        time.sleep(180)  # the restore kills us long before this
+        time.sleep(180)
         raise RewindFailed(f"Restore of {version} was accepted, but this Sprite never restarted")
 
 
 def find_checkpoint(text: str, comment: str) -> str:
-    """Accepts a JSON list, NDJSON or a table, since the CLI's output differs by version."""
+
     def walk(node):
         if isinstance(node, list):
             for n in node:
@@ -54,15 +55,14 @@ def find_checkpoint(text: str, comment: str) -> str:
             yield node
             for n in node.values():
                 yield from walk(n)
+
     blobs = []
     try:
         blobs = [json.loads(text)]
     except ValueError:
         for line in text.splitlines():
-            try:
+            with contextlib.suppress(ValueError):
                 blobs.append(json.loads(line))
-            except ValueError:
-                pass
     for node in walk(blobs):
         if node.get("comment") == comment:
             version = node.get("id") or node.get("version") or node.get("name")
@@ -77,8 +77,6 @@ def find_checkpoint(text: str, comment: str) -> str:
 
 
 class Laptop:
-    """Development stand-in: copies the state folder, puts it back, then kills the
-    process, so the amnesia is as real as it is on a Sprite."""
     name = "laptop"
 
     def __init__(self, root: Path):

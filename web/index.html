@@ -1,155 +1,523 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#e3ebdd" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#192a26" media="(prefers-color-scheme: dark)">
-<title>Marley</title>
-<meta name="description" content="Snap the letter, skip the paperwork. Marley fills in your calendar, to-do list and where the money goes.">
-<link rel="icon" href="icon.svg">
-<link rel="apple-touch-icon" href="icon180.png">
-<meta name="apple-mobile-web-app-title" content="Marley">
-<link rel="manifest" href="app.webmanifest">
-<link rel="preload" href="fell.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<div id="first"></div>
-<noscript><p style="padding:40px">Marley needs JavaScript. Turn it on for this page and reload.</p></noscript>
-<header class="bar" id="bar" hidden>
-  <a class="mark" href="/">Marley</a>
-  <form class="ask" id="ask" role="search">
-    <input id="q" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="menu" aria-autocomplete="list" aria-label="Tell Marley what you need, or search" placeholder="Tell me what you need, or ask a question">
-    <button class="clip mic" id="mic" type="button" aria-label="Talk to Marley" title="Talk to Marley" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg></button>
-    <button class="clip" id="give" type="button" aria-label="Add a photo, PDF or bank file" title="Add a photo, PDF or bank file"><svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>
-    <div class="menu" id="menu" role="listbox" aria-label="Suggestions" hidden></div>
-  </form>
-  <input type="file" id="file" multiple hidden accept="image/*,.pdf,.csv,.tsv,.ics,.eml,.txt,.md,text/*,.ofx,.qfx">
-  <input type="file" id="snap" hidden accept="image/*" capture="environment">
-</header>
-<section id="coach" aria-label="Tour" hidden></section>
-<div class="frame" id="sheet" hidden>
-<nav id="nav" aria-label="Main"></nav>
-<main>
-  <p class="say soft" id="offline" role="status" hidden></p>
-  <p class="say" id="say" role="status" hidden></p>
-  <p class="say" id="paused" hidden>Marley is paused, so nothing will change. <button class="act" id="resume" type="button">Resume</button></p>
-  <div class="trial" id="trial" hidden><p>The Parkers’ home</p><button class="act" type="button" id="trialEnd">Finish</button></div>
-  <p class="thinking" id="thinking" role="status" hidden></p>
-  <section id="planBox" aria-label="Your plan" aria-live="polite"></section>
-  <section id="answer" aria-label="Answer" aria-live="polite"></section>
-  <section id="tour" aria-label="Quick tour"></section>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#e3ebdd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#192a26" media="(prefers-color-scheme: dark)" />
+    <title>Marley</title>
+    <meta
+      name="description"
+      content="Snap the letter, skip the paperwork. Marley fills in your calendar, to-do list and where the money goes."
+    />
+    <link rel="icon" href="icon.svg" />
+    <link rel="apple-touch-icon" href="icon180.png" />
+    <meta name="apple-mobile-web-app-title" content="Marley" />
+    <link rel="manifest" href="app.webmanifest" />
+    <link rel="preload" href="fell.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="first"></div>
+    <noscript
+      ><p style="padding: 40px">
+        Marley needs JavaScript. Turn it on for this page and reload.
+      </p></noscript
+    >
+    <header class="bar" id="bar" hidden>
+      <a class="mark" href="/">Marley</a>
+      <form class="ask" id="ask" role="search">
+        <input
+          id="q"
+          type="text"
+          autocomplete="off"
+          autocapitalize="sentences"
+          spellcheck="false"
+          enterkeyhint="go"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls="menu"
+          aria-autocomplete="list"
+          aria-label="Tell Marley what you need, or search"
+          placeholder="Tell me what you need, or ask a question"
+        />
+        <button
+          class="clip mic"
+          id="mic"
+          type="button"
+          aria-label="Talk to Marley"
+          title="Talk to Marley"
+          aria-pressed="false"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+            <path
+              d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"
+            />
+          </svg>
+        </button>
+        <button
+          class="clip"
+          id="give"
+          type="button"
+          aria-label="Add a photo, PDF or bank file"
+          title="Add a photo, PDF or bank file"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+            <path
+              d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"
+            />
+          </svg>
+        </button>
+        <div class="menu" id="menu" role="listbox" aria-label="Suggestions" hidden></div>
+      </form>
+      <input
+        type="file"
+        id="file"
+        multiple
+        hidden
+        accept="image/*,.pdf,.csv,.tsv,.ics,.eml,.txt,.md,text/*,.ofx,.qfx"
+      />
+      <input type="file" id="snap" hidden accept="image/*" capture="environment" />
+    </header>
+    <section id="coach" aria-label="Tour" hidden></section>
+    <div class="frame" id="sheet" hidden>
+      <nav id="nav" aria-label="Main"></nav>
+      <main>
+        <p class="say soft" id="offline" role="status" hidden></p>
+        <p class="say" id="say" role="status" hidden></p>
+        <p class="say" id="paused" hidden>
+          Marley is paused, so nothing will change.
+          <button class="act" id="resume" type="button">Resume</button>
+        </p>
+        <div class="trial" id="trial" hidden>
+          <p>The Parkers’ home</p>
+          <button class="act" type="button" id="trialEnd">Finish</button>
+        </div>
+        <p class="thinking" id="thinking" role="status" hidden></p>
+        <section id="planBox" aria-label="Your plan" aria-live="polite"></section>
+        <section id="answer" aria-label="Answer" aria-live="polite"></section>
+        <section id="tour" aria-label="Quick tour"></section>
 
-  <section id="v-today">
-    <div id="asideNew"></div>
-    <div class="brief" id="brief"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><a class="act" href="#" id="leave">Start my own</a></div></div>
-    <div id="going"></div>
-    <section id="needs" aria-labelledby="needHead" hidden><div class="head"><h2 id="needHead">Needs you</h2><span id="needAll"></span></div><ul id="needList"></ul></section>
-    <section id="aiAsk" aria-label="Turn on AI"></section>
-    <section id="did" aria-label="Handled for you"></section>
-    <section><div class="head"><h2>Next 7 days</h2><button class="act" type="button" data-add="event">Add date</button></div><ul id="week"></ul></section>
-    <div class="trio">
-      <section><div class="head"><h2>To do</h2><span id="moreTasks"></span></div><ul class="list" id="todayTasks"></ul></section>
-      <section><div class="head"><h2>Shopping</h2><span id="moreShop"></span></div><ul class="list" id="todayShop"></ul></section>
-      <section><div class="head"><h2>Bills</h2><button class="act" type="button" data-add="bill">Add</button></div><ul class="list" id="todayBills"></ul><div id="todaySpend"></div></section>
+        <section id="v-today">
+          <div id="asideNew"></div>
+          <div class="brief" id="brief">
+            <h1 id="line">&nbsp;</h1>
+            <div class="pretend" id="practice" hidden>
+              <a class="act" href="#" id="leave">Start my own</a>
+            </div>
+          </div>
+          <div id="going"></div>
+          <section id="needs" aria-labelledby="needHead" hidden>
+            <div class="head">
+              <h2 id="needHead">Needs you</h2>
+              <span id="needAll"></span>
+            </div>
+            <ul id="needList"></ul>
+          </section>
+          <section id="aiAsk" aria-label="Turn on AI"></section>
+          <section id="did" aria-label="Handled for you"></section>
+          <section>
+            <div class="head">
+              <h2>Next 7 days</h2>
+              <button class="act" type="button" data-add="event">Add date</button>
+            </div>
+            <ul id="week"></ul>
+          </section>
+          <div class="trio">
+            <section>
+              <div class="head">
+                <h2>To do</h2>
+                <span id="moreTasks"></span>
+              </div>
+              <ul class="list" id="todayTasks"></ul>
+            </section>
+            <section>
+              <div class="head">
+                <h2>Shopping</h2>
+                <span id="moreShop"></span>
+              </div>
+              <ul class="list" id="todayShop"></ul>
+            </section>
+            <section>
+              <div class="head">
+                <h2>Bills</h2>
+                <button class="act" type="button" data-add="bill">Add</button>
+              </div>
+              <ul class="list" id="todayBills"></ul>
+              <div id="todaySpend"></div>
+            </section>
+          </div>
+          <section id="back" aria-label="Your account"></section>
+          <section id="ideas" aria-label="Things I can do"></section>
+        </section>
+
+        <section id="v-calendar" hidden>
+          <div class="calbar">
+            <h1 id="calHead"></h1>
+            <div class="step-by">
+              <button class="btn small" type="button" id="calBack" aria-label="Previous month">
+                ‹</button
+              ><button class="btn small" type="button" id="calNow">Today</button
+              ><button class="btn small" type="button" id="calNext" aria-label="Next month">
+                ›
+              </button>
+            </div>
+            <div id="calKinds" role="group" aria-label="Show on the calendar"></div>
+          </div>
+          <div class="calwrap">
+            <div>
+              <div role="grid" aria-labelledby="calHead" class="cal">
+                <div role="row" id="calDays"></div>
+                <div role="rowgroup" id="calGrid"></div>
+              </div>
+            </div>
+            <section class="dayside">
+              <h2 id="dayHead"></h2>
+              <ul class="list" id="dayList"></ul>
+              <div class="go">
+                <button class="btn small" type="button" data-on="event">Add event</button
+                ><button class="btn small" type="button" data-on="task">Add to-do</button
+                ><button class="btn small" type="button" data-on="bill">Add bill</button>
+              </div>
+              <div class="under">
+                <button class="act" id="toPhone" type="button" hidden>
+                  Send to my calendar app</button
+                ><span id="bell"></span>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="v-shopping" hidden>
+          <h1>Shopping</h1>
+          <section>
+            <div class="head">
+              <h2>To get</h2>
+              <button class="act" id="share" type="button" hidden>Share</button>
+            </div>
+            <form class="inline" data-quick="item">
+              <input
+                type="text"
+                autocomplete="off"
+                aria-label="Add to shopping list"
+                placeholder="Eggs, bread, paper towels"
+              /><button class="btn small">Add</button>
+            </form>
+            <ul class="list" id="items"></ul>
+          </section>
+          <details id="gotBox">
+            <summary>Got it</summary>
+            <ul class="list" id="gotList"></ul>
+          </details>
+        </section>
+
+        <section id="v-lists" hidden>
+          <h1>To do</h1>
+          <div class="duo">
+            <section>
+              <div class="head">
+                <h2>To do</h2>
+                <button class="act" type="button" data-add="task">More options</button>
+              </div>
+              <form class="inline" data-quick="task">
+                <input
+                  type="text"
+                  autocomplete="off"
+                  aria-label="Add a to-do"
+                  placeholder="Take the trash out every Tuesday"
+                /><button class="btn small">Add</button>
+              </form>
+              <ul class="list" id="tasks"></ul>
+            </section>
+            <section>
+              <div class="head">
+                <h2>People</h2>
+                <button class="act" type="button" data-add="person">Add a birthday</button>
+              </div>
+              <form class="inline" id="factForm">
+                <input
+                  type="text"
+                  autocomplete="off"
+                  aria-label="Tell me about someone"
+                  placeholder="Priya is vegetarian"
+                  maxlength="200"
+                /><button class="btn small">Add</button>
+              </form>
+              <ul class="list" id="peopleList"></ul>
+            </section>
+            <section>
+              <div class="head">
+                <h2>Notes</h2>
+                <button class="act" type="button" data-add="note">Add</button>
+              </div>
+              <ul class="list" id="noteList"></ul>
+            </section>
+          </div>
+          <details id="doneBox">
+            <summary>Finished</summary>
+            <ul class="list" id="doneList"></ul>
+          </details>
+        </section>
+
+        <section id="v-money" hidden>
+          <h1 id="moneyLine">Money</h1>
+          <p class="sub" id="moneySub" hidden></p>
+          <div class="duo wide">
+            <div>
+              <section id="spendNone" class="blank">
+                <h2>See where your money goes</h2>
+                <p>
+                  Download a statement from your bank’s website as a CSV file and add it here. I’ll
+                  sort every payment into a category and find the ones that repeat.
+                </p>
+                <div class="go">
+                  <button class="btn main" type="button" data-statement>
+                    Add a bank statement
+                  </button>
+                </div>
+              </section>
+              <section id="monthsBox">
+                <div class="head"><h2>By month</h2></div>
+                <div id="months" role="group" aria-label="Spending by month"></div>
+              </section>
+              <section id="spendBox">
+                <div class="head">
+                  <h2 id="spendHead"></h2>
+                  <button class="act" type="button" data-statement>Add a statement</button>
+                </div>
+                <ul id="spend"></ul>
+              </section>
+              <section>
+                <div class="head">
+                  <h2>Spent something?</h2>
+                  <button class="act" type="button" data-add="spend">More options</button>
+                </div>
+                <form class="inline" data-quick="spend">
+                  <input
+                    type="text"
+                    autocomplete="off"
+                    aria-label="What you spent"
+                    placeholder="$40 on groceries"
+                  /><button class="btn small">Add</button>
+                </form>
+              </section>
+            </div>
+            <div>
+              <section>
+                <div class="head"><h2>Budget</h2></div>
+                <div id="budget"></div>
+              </section>
+              <section>
+                <div class="head">
+                  <h2>Bills</h2>
+                  <button class="act" type="button" data-add="bill">Add</button>
+                </div>
+                <p class="lead" id="billSum" hidden></p>
+                <ul class="list" id="bills"></ul>
+              </section>
+              <section id="receiptBox" hidden>
+                <div class="head">
+                  <h2>Receipts</h2>
+                  <button class="act" type="button" data-statement>Add one</button>
+                </div>
+                <ul class="list" id="receipts"></ul>
+              </section>
+              <section id="filesBox">
+                <div class="head"><h2>Statements</h2></div>
+                <ul class="list" id="files"></ul>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section id="v-letters" hidden>
+          <h1>Letters</h1>
+          <div class="go">
+            <button class="btn main" type="button" id="give2">Add a letter</button
+            ><button class="btn" type="button" id="write2">Write one for me</button>
+          </div>
+          <section id="askPapers">
+            <h2>Ask instead of searching</h2>
+            <form class="inline" data-quick="ask">
+              <input
+                type="text"
+                autocomplete="off"
+                aria-label="Ask about your letters"
+                placeholder="What time does the school gate close?"
+              /><button class="btn small">Ask</button>
+            </form>
+          </section>
+          <section>
+            <div class="head"><h2>Kept for you</h2></div>
+            <ul class="list" id="paperList"></ul>
+          </section>
+          <section id="sentBox" hidden>
+            <div class="head"><h2>Sent for you</h2></div>
+            <ul class="list" id="sentList"></ul>
+          </section>
+          <section id="asideBox" hidden>
+            <div class="head"><h2>Kept out</h2></div>
+            <p class="lead">Scams and adverts that came by email. Nothing from these was added.</p>
+            <ul class="list" id="asideList"></ul>
+          </section>
+        </section>
+
+        <section id="v-settings" hidden>
+          <h1>Settings</h1>
+          <div class="duo">
+            <section id="yours">
+              <div class="head"><h2>Your account</h2></div>
+              <ul class="list" id="yourList"></ul>
+              <div id="townSet"></div>
+            </section>
+            <section id="aiBox">
+              <div class="head"><h2>AI and memory</h2></div>
+              <div id="aiSet"></div>
+              <div id="ownSet"></div>
+            </section>
+            <section id="mailBox">
+              <div class="head"><h2>Mail</h2></div>
+              <div id="mailSet"></div>
+            </section>
+            <section id="autos">
+              <div class="head"><h2>What I do automatically</h2></div>
+              <div class="may" id="firstSet"></div>
+              <p class="lead">
+                I always check with you when I’m not sure, or something looks wrong. For ideas of my
+                own, choose Automatic for anything you’d rather I just did.
+              </p>
+              <div id="trustRows"></div>
+            </section>
+            <section>
+              <div class="head"><h2>Leave alone</h2></div>
+              <p class="lead">Name something, and I won’t suggest changes to it.</p>
+              <form id="ruleForm" class="inline">
+                <input
+                  id="rule"
+                  type="text"
+                  autocomplete="off"
+                  aria-label="Something to leave alone"
+                  placeholder="Dad’s birthday"
+                /><button class="btn small">Add</button>
+              </form>
+              <div id="learnedBox">
+                <h3>What I’ve learned</h3>
+                <ul class="list" id="lessons"></ul>
+              </div>
+            </section>
+            <section id="installBox" hidden>
+              <div class="head"><h2>Marley on this device</h2></div>
+              <div id="install"></div>
+            </section>
+            <section id="jobsBox">
+              <div class="head"><h2>Every day</h2></div>
+              <ul class="list" id="jobs"></ul>
+            </section>
+            <section id="plugs">
+              <div class="head"><h2>Connections</h2></div>
+              <ul class="list" id="connections"></ul>
+            </section>
+            <section>
+              <div class="head"><h2>Pause</h2></div>
+              <p class="lead">Stops me from changing anything until you press Resume.</p>
+              <button class="btn small" id="stop" type="button">Pause</button>
+            </section>
+          </div>
+          <section id="done">
+            <details>
+              <summary>Recent changes</summary>
+              <div id="chain"></div>
+            </details>
+          </section>
+          <section id="apps" aria-label="Connected apps">
+            <div class="head">
+              <h2>Your apps</h2>
+              <button class="btn small" id="meddle" type="button" hidden>
+                Have your partner change an event
+              </button>
+            </div>
+            <div class="now" id="now"></div>
+          </section>
+          <footer id="foot"></footer>
+        </section>
+      </main>
     </div>
-    <section id="back" aria-label="Your account"></section>
-    <section id="ideas" aria-label="Things I can do"></section>
-  </section>
-
-  <section id="v-calendar" hidden>
-    <div class="calbar"><h1 id="calHead"></h1><div class="step-by"><button class="btn small" type="button" id="calBack" aria-label="Previous month">‹</button><button class="btn small" type="button" id="calNow">Today</button><button class="btn small" type="button" id="calNext" aria-label="Next month">›</button></div><div id="calKinds" role="group" aria-label="Show on the calendar"></div></div>
-    <div class="calwrap"><div><div role="grid" aria-labelledby="calHead" class="cal"><div role="row" id="calDays"></div><div role="rowgroup" id="calGrid"></div></div></div>
-      <section class="dayside"><h2 id="dayHead"></h2><ul class="list" id="dayList"></ul><div class="go"><button class="btn small" type="button" data-on="event">Add event</button><button class="btn small" type="button" data-on="task">Add to-do</button><button class="btn small" type="button" data-on="bill">Add bill</button></div><div class="under"><button class="act" id="toPhone" type="button" hidden>Send to my calendar app</button><span id="bell"></span></div></section></div>
-  </section>
-
-  <section id="v-shopping" hidden><h1>Shopping</h1>
-      <section><div class="head"><h2>To get</h2><button class="act" id="share" type="button" hidden>Share</button></div><form class="inline" data-quick="item"><input type="text" autocomplete="off" aria-label="Add to shopping list" placeholder="Eggs, bread, paper towels"><button class="btn small">Add</button></form><ul class="list" id="items"></ul></section>
-    <details id="gotBox"><summary>Got it</summary><ul class="list" id="gotList"></ul></details>
-  </section>
-
-  <section id="v-lists" hidden><h1>To do</h1>
-    <div class="duo">
-      <section><div class="head"><h2>To do</h2><button class="act" type="button" data-add="task">More options</button></div><form class="inline" data-quick="task"><input type="text" autocomplete="off" aria-label="Add a to-do" placeholder="Take the trash out every Tuesday"><button class="btn small">Add</button></form><ul class="list" id="tasks"></ul></section>
-      <section><div class="head"><h2>People</h2><button class="act" type="button" data-add="person">Add a birthday</button></div><form class="inline" id="factForm"><input type="text" autocomplete="off" aria-label="Tell me about someone" placeholder="Priya is vegetarian" maxlength="200"><button class="btn small">Add</button></form><ul class="list" id="peopleList"></ul></section>
-      <section><div class="head"><h2>Notes</h2><button class="act" type="button" data-add="note">Add</button></div><ul class="list" id="noteList"></ul></section>
+    <div class="drop" id="drop" hidden>
+      <p>Drop it here</p>
+      <span>A letter, photo, PDF, bank statement or calendar file</span>
     </div>
-    <details id="doneBox"><summary>Finished</summary><ul class="list" id="doneList"></ul></details>
-  </section>
-
-  <section id="v-money" hidden><h1 id="moneyLine">Money</h1><p class="sub" id="moneySub" hidden></p>
-    <div class="duo wide">
-      <div>
-        <section id="spendNone" class="blank"><h2>See where your money goes</h2><p>Download a statement from your bank’s website as a CSV file and add it here. I’ll sort every payment into a category and find the ones that repeat.</p><div class="go"><button class="btn main" type="button" data-statement>Add a bank statement</button></div></section>
-        <section id="monthsBox"><div class="head"><h2>By month</h2></div><div id="months" role="group" aria-label="Spending by month"></div></section>
-        <section id="spendBox"><div class="head"><h2 id="spendHead"></h2><button class="act" type="button" data-statement>Add a statement</button></div><ul id="spend"></ul></section>
-        <section><div class="head"><h2>Spent something?</h2><button class="act" type="button" data-add="spend">More options</button></div><form class="inline" data-quick="spend"><input type="text" autocomplete="off" aria-label="What you spent" placeholder="$40 on groceries"><button class="btn small">Add</button></form></section>
+    <dialog id="hand" aria-labelledby="handHead">
+      <form id="handForm">
+        <h2 id="handHead">Add a letter</h2>
+        <p id="handNote"></p>
+        <textarea id="handText" aria-label="Letter or email" placeholder="Paste it here"></textarea>
+        <div class="reading" id="handBusy" hidden>
+          <span id="handSaid" role="status"></span
+          ><progress id="handBar" max="1" value="0" aria-label="Reading"></progress>
+        </div>
+        <p class="say" id="handWrong" role="alert" hidden></p>
+        <div class="go">
+          <button class="btn main">Read it</button
+          ><button class="btn" type="button" id="handEyes" hidden>Let the AI read the photo</button
+          ><button class="btn" type="button" id="handSnap" hidden>Take a photo</button
+          ><button class="btn" type="button" id="handFile">Choose a file</button
+          ><button class="act" type="button" id="handShut">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="scan" aria-labelledby="scanHead">
+      <div class="scanwrap">
+        <div class="paper" id="scanPaper">
+          <div class="from">
+            <span id="scanHead"></span
+            ><button class="act" type="button" id="scanFix">Fix the words</button>
+          </div>
+          <div class="typed" id="scanText"></div>
+          <form id="scanWords" hidden>
+            <textarea aria-label="The words in the letter"></textarea>
+            <div class="go">
+              <button class="btn main">Read it again</button
+              ><button class="btn" type="button" id="scanBack">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div class="scanside" tabindex="-1" autofocus>
+          <h2><span id="scanSaid" role="status"></span></h2>
+          <p id="scanGist" hidden></p>
+          <p class="tip" id="scanTip" hidden></p>
+          <p class="flag" id="scanNote" hidden></p>
+          <div class="rows" id="scanRows"></div>
+          <div class="rows" id="scanGone"></div>
+          <div id="scanFeet"></div>
+        </div>
       </div>
-      <div>
-        <section><div class="head"><h2>Budget</h2></div><div id="budget"></div></section>
-        <section><div class="head"><h2>Bills</h2><button class="act" type="button" data-add="bill">Add</button></div><p class="lead" id="billSum" hidden></p><ul class="list" id="bills"></ul></section>
-        <section id="receiptBox" hidden><div class="head"><h2>Receipts</h2><button class="act" type="button" data-statement>Add one</button></div><ul class="list" id="receipts"></ul></section>
-        <section id="filesBox"><div class="head"><h2>Statements</h2></div><ul class="list" id="files"></ul></section>
+    </dialog>
+    <dialog id="sheet1" aria-labelledby="paperHead">
+      <div class="paper">
+        <div class="from" id="paperHead"></div>
+        <p id="paperGist" hidden></p>
+        <div class="typed" id="paperText"></div>
       </div>
-    </div>
-  </section>
-
-  <section id="v-letters" hidden><h1>Letters</h1>
-    <div class="go"><button class="btn main" type="button" id="give2">Add a letter</button><button class="btn" type="button" id="write2">Write one for me</button></div>
-    <section id="askPapers"><h2>Ask instead of searching</h2><form class="inline" data-quick="ask"><input type="text" autocomplete="off" aria-label="Ask about your letters" placeholder="What time does the school gate close?"><button class="btn small">Ask</button></form></section>
-    <section><div class="head"><h2>Kept for you</h2></div><ul class="list" id="paperList"></ul></section>
-    <section id="sentBox" hidden><div class="head"><h2>Sent for you</h2></div><ul class="list" id="sentList"></ul></section>
-    <section id="asideBox" hidden><div class="head"><h2>Kept out</h2></div><p class="lead">Scams and adverts that came by email. Nothing from these was added.</p><ul class="list" id="asideList"></ul></section>
-  </section>
-
-  <section id="v-settings" hidden><h1>Settings</h1>
-    <div class="duo">
-      <section id="yours"><div class="head"><h2>Your account</h2></div><ul class="list" id="yourList"></ul><div id="townSet"></div></section>
-      <section id="aiBox"><div class="head"><h2>AI and memory</h2></div><div id="aiSet"></div><div id="ownSet"></div></section>
-      <section id="mailBox"><div class="head"><h2>Mail</h2></div><div id="mailSet"></div></section>
-      <section id="autos"><div class="head"><h2>What I do automatically</h2></div><div class="may" id="firstSet"></div><p class="lead">I always check with you when I’m not sure, or something looks wrong. For ideas of my own, choose Automatic for anything you’d rather I just did.</p><div id="trustRows"></div></section>
-      <section><div class="head"><h2>Leave alone</h2></div><p class="lead">Name something, and I won’t suggest changes to it.</p><form id="ruleForm" class="inline"><input id="rule" type="text" autocomplete="off" aria-label="Something to leave alone" placeholder="Dad’s birthday"><button class="btn small">Add</button></form>
-        <div id="learnedBox"><h3>What I’ve learned</h3><ul class="list" id="lessons"></ul></div></section>
-      <section id="installBox" hidden><div class="head"><h2>Marley on this device</h2></div><div id="install"></div></section>
-      <section id="jobsBox"><div class="head"><h2>Every day</h2></div><ul class="list" id="jobs"></ul></section>
-      <section id="plugs"><div class="head"><h2>Connections</h2></div><ul class="list" id="connections"></ul></section>
-      <section><div class="head"><h2>Pause</h2></div><p class="lead">Stops me from changing anything until you press Resume.</p><button class="btn small" id="stop" type="button">Pause</button></section>
-    </div>
-    <section id="done"><details><summary>Recent changes</summary><div id="chain"></div></details></section>
-    <section id="apps" aria-label="Connected apps"><div class="head"><h2>Your apps</h2><button class="btn small" id="meddle" type="button" hidden>Have your partner change an event</button></div><div class="now" id="now"></div></section>
-    <footer id="foot"></footer>
-  </section>
-</main>
-</div>
-<div class="drop" id="drop" hidden><p>Drop it here</p><span>A letter, photo, PDF, bank statement or calendar file</span></div>
-<dialog id="hand" aria-labelledby="handHead"><form id="handForm">
-  <h2 id="handHead">Add a letter</h2><p id="handNote"></p>
-  <textarea id="handText" aria-label="Letter or email" placeholder="Paste it here"></textarea>
-  <div class="reading" id="handBusy" hidden><span id="handSaid" role="status"></span><progress id="handBar" max="1" value="0" aria-label="Reading"></progress></div>
-  <p class="say" id="handWrong" role="alert" hidden></p>
-  <div class="go"><button class="btn main">Read it</button><button class="btn" type="button" id="handEyes" hidden>Let the AI read the photo</button><button class="btn" type="button" id="handSnap" hidden>Take a photo</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
-</form></dialog>
-<dialog id="scan" aria-labelledby="scanHead"><div class="scanwrap">
-  <div class="paper" id="scanPaper"><div class="from"><span id="scanHead"></span><button class="act" type="button" id="scanFix">Fix the words</button></div><div class="typed" id="scanText"></div>
-    <form id="scanWords" hidden><textarea aria-label="The words in the letter"></textarea><div class="go"><button class="btn main">Read it again</button><button class="btn" type="button" id="scanBack">Cancel</button></div></form></div>
-  <div class="scanside" tabindex="-1" autofocus><h2><span id="scanSaid" role="status"></span></h2><p id="scanGist" hidden></p><p class="tip" id="scanTip" hidden></p><p class="flag" id="scanNote" hidden></p><div class="rows" id="scanRows"></div><div class="rows" id="scanGone"></div><div id="scanFeet"></div></div>
-</div></dialog>
-<dialog id="sheet1" aria-labelledby="paperHead"><div class="paper"><div class="from" id="paperHead"></div><p id="paperGist" hidden></p><div class="typed" id="paperText"></div></div><div class="go"><button class="btn main" type="button" id="paperShut">Close</button><button class="act red" type="button" id="paperDrop">Delete</button></div></dialog>
-<dialog id="thing" class="form" aria-labelledby="thingHead"></dialog>
-<dialog id="write" class="form" aria-labelledby="writeHead"></dialog>
-<div class="toast" id="toast" role="status" hidden></div>
-<script src="read.js"></script>
-<script src="start.js"></script>
-<script src="app.js"></script>
-<script src="smart.js"></script>
-<script src="account.js"></script>
-<script src="solve.js"></script>
-<script src="plan.js"></script>
-<script src="today.js"></script>
-<script src="mail.js"></script>
-<script src="tour.js"></script>
-<script src="views.js"></script>
-</body>
+      <div class="go">
+        <button class="btn main" type="button" id="paperShut">Close</button
+        ><button class="act red" type="button" id="paperDrop">Delete</button>
+      </div>
+    </dialog>
+    <dialog id="thing" class="form" aria-labelledby="thingHead"></dialog>
+    <dialog id="write" class="form" aria-labelledby="writeHead"></dialog>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <script src="read.js"></script>
+    <script src="start.js"></script>
+    <script src="app.js"></script>
+    <script src="smart.js"></script>
+    <script src="account.js"></script>
+    <script src="solve.js"></script>
+    <script src="plan.js"></script>
+    <script src="today.js"></script>
+    <script src="mail.js"></script>
+    <script src="tour.js"></script>
+    <script src="views.js"></script>
+  </body>
 </html>

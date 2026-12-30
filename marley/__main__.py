@@ -1,4 +1,3 @@
-"""Settings can live in $MARLEY_ROOT/settings.env, so a service needs no long command line."""
 import os
 from pathlib import Path
 

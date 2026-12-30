@@ -1,155 +1,1697 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<title>How Marley works, for the judges</title>
-<meta name="description" content="One letter, followed through a Fly.io Sprite and Pinecone for a night.">
-<link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
-<style>
-.jd{--night:#17233d;--dark:#121d35;--dim:#9fb0d0;overflow-x:clip}
-.jd main{max-width:1180px;margin:0 auto;padding:22px 28px 90px}
-.jd .bar0{display:flex;justify-content:space-between;align-items:baseline;gap:20px}
-.jd h1{font-size:clamp(46px,7vw,92px);line-height:.98;letter-spacing:-.02em;margin:clamp(34px,7vh,76px) 0 20px}
-.jd h2{font-size:clamp(34px,4.4vw,54px);line-height:1.05;letter-spacing:-.012em;text-wrap:balance}
-.jd h3{font-size:28px;line-height:1.15;margin-bottom:10px}
-.jd p,.jd li{font-size:19px;line-height:1.5;max-width:62ch}.jd p+p,.jd p+ul,.jd ul+p{margin-top:13px}
-.jd .lead{font-size:23px;line-height:1.42;max-width:44ch}
-.jd a:not(.btn):not(.mark){color:inherit;text-decoration-color:var(--red);text-underline-offset:.16em}.jd .btn{text-decoration:none}
-.jd code{font-size:.92em}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:30px 70px;align-items:end}
-.toc{border-top:1px solid var(--strong)}.toc a{display:block;padding:9px 0;border-bottom:1px solid var(--rule);text-decoration:none!important;font-size:18px}.toc a:hover{color:var(--red)}
-.film{margin:44px 0 0}.film video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--dark)}
-.jd figcaption,.jd .hintish{color:var(--soft);font-size:17px;line-height:1.4;margin-top:9px;max-width:70ch}
-.part{margin-top:clamp(74px,12vh,130px)}.part>h2+p{margin-top:16px}
-/* the night, on the ledger's own double rule */
-.night{list-style:none;margin:46px 0 0;padding:0}
-.night>li{position:relative;max-width:none;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:26px 56px;padding:0 0 74px 82px}
-.night>li::before{content:"";position:absolute;left:27px;top:0;bottom:0;width:6px;border:solid var(--red);border-width:0 1px;opacity:.6}
-.night>li:last-child{padding-bottom:6px}
-.night>li>svg{position:absolute;left:8px;top:-4px;width:44px;height:58px;fill:var(--paper);stroke:var(--iron);stroke-width:6}
-.night .when{color:var(--red);font-size:19px;font-weight:500;margin-bottom:4px;display:block}
-.night figure,.night .work{margin:0}.night img{display:block;width:100%;height:auto;border:1px solid var(--strong)}
-.night .wide{grid-column:1/-1}
-pre{margin:0;background:var(--dark);color:#dfe7f5;padding:20px 22px;overflow-x:auto;font:400 15px/1.55 "Courier Prime",Courier,monospace;tab-size:2}
-pre b{font-weight:400;color:#e3b95a}pre i{font-style:normal;color:var(--dim)}
-.night .work>*+*{margin-top:16px}
-.mailcard{background:#fbfaf3;color:#26241f;padding:22px 26px;box-shadow:0 1px 0 #c9c7b8,0 14px 34px rgb(10 25 22/.16);font-size:18px}
-.mailcard b{display:block;font:400 27px/1.2 Fell,Georgia,serif;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid #26241f}.mailcard p{font-size:18px}
-.up{position:fixed;right:18px;bottom:18px;z-index:5;background:var(--btn);color:var(--btnink)!important;padding:11px 18px;border-radius:3px;text-decoration:none!important;font-size:17px}
-/* the app, and what it does */
-.apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:46px 40px;margin-top:40px}.apps figure{margin:0}.apps img{display:block;width:100%;height:auto;border:1px solid var(--strong)}.apps h3{margin:16px 0 4px}.apps .full{grid-column:1/-1}
-.does{margin-top:44px}.does>section{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);gap:14px 56px;padding:30px 0 34px;border-top:1px solid var(--strong)}.does h3{font-size:32px}.does section>div>p{font-size:18px;color:var(--soft);margin-top:8px}
-.does dl{margin:0}.does dl>div{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:4px 30px;padding:12px 0;border-bottom:1px solid var(--rule)}.does dl>div:first-child{padding-top:4px}.does dt{font-weight:500;font-size:18.5px;line-height:1.4}.does dd{margin:0;font-size:18px;line-height:1.45}.does dd q{font-style:normal}
-.does figure{margin:22px 0 0}.does img{display:block;width:100%;height:auto;border:1px solid var(--strong)}
-.names{margin:36px 0 0}.names>div{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);gap:6px 56px;padding:20px 0;border-top:1px solid var(--rule)}.names dt{font:400 30px/1.15 Fell,Georgia,serif}.names dd{margin:0}
-.space{margin:26px 0 0}.space svg{display:block;width:100%;max-width:820px;height:auto;background:var(--raised);border:1px solid var(--strong)}.space text{font:400 19px Sans,sans-serif;fill:var(--ink)}
-/* things to try */
-.try{background:var(--raised);border:1px solid var(--strong);padding:24px 26px 26px}
-.try label{font-weight:500;display:block;margin-bottom:7px}
-.try textarea,.try input[type=text]{width:100%;padding:11px 13px;background:var(--paper);border:1px solid var(--strong);border-radius:3px;font-size:19px;color:inherit}
-.try textarea{resize:vertical;min-height:112px;line-height:1.4;display:block}
-.try dl{margin:20px 0 0;display:grid;grid-template-columns:92px minmax(0,1fr);gap:0 18px}.try dt,.try dd{padding:11px 0;border-top:1px solid var(--rule);margin:0;font-size:17px}
-.try dt{font:400 16px/1.6 "Courier Prime",monospace}.try dd code{word-break:break-all;line-height:1.5}
-.tags{display:flex;flex-wrap:wrap;gap:8px 12px}.tags span{display:grid;font-size:16px}.tags code{font-size:14px;color:var(--soft)}.tags .no{color:var(--soft);text-decoration:line-through}
-.try .go{margin-top:18px}.try .verdict{margin-top:16px;font-size:19px;font-weight:500}.verdict.bad{color:var(--red)}.verdict.good{color:var(--green)}
-.rows{list-style:none;margin:18px 0 0;padding:0}.rows li{max-width:none;display:grid;grid-template-columns:18px minmax(0,1fr) 128px;gap:14px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
-.rows code{font-size:14.5px;color:var(--soft);line-height:1.35;overflow-wrap:normal;white-space:nowrap}.rows li.bad code,.rows li.bad{color:var(--red)}.rows li.after{opacity:.42}
-.sleep{display:block;width:100%;height:auto;overflow:visible}.sleep text{font:400 17px Sans,sans-serif;fill:var(--ink)}.sleep .q{fill:var(--soft)}
-.live{border:1px solid var(--strong);padding:18px 22px;margin-top:18px}.live p{font-size:18px}
-.map{margin:34px 0 0}.map svg{display:block;width:100%;height:auto}.map text{font:400 17px Sans,sans-serif;fill:var(--ink)}.map .t{font:400 27px Fell,Georgia,serif}.map .s{fill:var(--soft);font-size:16px}.map .o{fill:#eff4eb}.map .os{fill:#b9c6e0;font-size:16px}
-.jd table{width:100%;border-collapse:collapse;margin-top:26px;font-size:18px;line-height:1.42}
-.jd th,.jd td{text-align:left;vertical-align:top;padding:14px 26px 14px 0;border-bottom:1px solid var(--rule)}.jd thead th{border-color:var(--strong)}.jd th{font-weight:500}
-.jd td:last-child,.jd th:last-child{padding-right:0}.feat th:first-child{width:24%}.feat td:last-child{width:19%}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 64px;margin-top:34px}
-.pair h3{margin-bottom:8px}
-@media(max-width:900px){.apps,.does>section,.names>div{grid-template-columns:minmax(0,1fr)}.hero,.night>li,.pair{grid-template-columns:minmax(0,1fr)}.night>li{padding-left:58px;gap:20px;padding-bottom:58px}.night>li::before{left:17px}.night>li>svg{left:0;width:40px}.scroll{overflow-x:auto}.scroll svg{min-width:760px}}
-@media(max-width:620px){.does dl>div{grid-template-columns:minmax(0,1fr)}.jd main{padding:16px 16px 60px}.night>li{padding-left:46px}.night>li>svg{width:32px;height:44px;left:-1px}.night>li::before{left:12px}.try{padding:18px 16px 20px}.try dl{grid-template-columns:1fr}.try dd{border:0;padding-top:0}.rows li{grid-template-columns:20px minmax(0,1fr)}.rows code{grid-column:2}
- .jd table,.jd tbody,.jd tr,.jd td,.jd tbody th{display:block;width:auto!important}.jd thead{display:none}.jd td,.jd tbody th{border:0;padding:2px 0}.jd tr{padding:14px 0;border-bottom:1px solid var(--rule);display:block}pre{padding:16px;font-size:14px}}
-@media (prefers-color-scheme:dark){.jd{--night:#41578a}}
-@media print{.up{display:none}.night>li{break-inside:avoid}}
-@media(min-width:760px){#ai th:first-child{width:19%}#ai td:nth-child(2){width:43%}#ai td:last-child{width:38%}}#ai table+p{margin-top:1.2rem}
-</style>
-<script src="overview.js" defer></script>
-</head>
-<body class="jd" id="start">
-<a class="up" href="#contents">Contents</a>
-<main>
-<div class="bar0"><a class="mark" href="/">Marley</a><a href="/">Back to the start</a></div>
-<div class="hero"><div><h1>How Marley works</h1>
-<p class="lead">Marley is an AI agent that handles the paperwork at home. You take a picture of a letter. The AI reads it, decides what needs doing and does it: the dates go in your calendar, the bills and to-dos go on your lists, and it emails you when something is due.</p>
-<div class="go"><a class="btn main" href="/#tour">Take the tour</a><a href="https://github.com/TwigCoder/hackmas-26">Read the code</a></div>
-<p class="hintish">The tour takes about five minutes. You use the real app to run a family’s home for a week.</p></div>
-<nav class="toc" id="contents" aria-label="On this page"><a href="#why">What it’s for</a><a href="#ai">What the AI does</a><a href="#app">What the app looks like</a><a href="#does">Everything it does</a><a href="#names">Words you’ll need</a><a href="#night">What happens to one letter</a><a href="#undo">How undo works</a><a href="#map">How the pieces connect</a><a href="#fly">How it uses Fly.io</a><a href="#pinecone">How it uses Pinecone</a><a href="#both">Why it needs both</a><a href="#wrong">Built to hold up</a><a href="#tests">Tests, safety and privacy</a></nav></div>
-<figure class="film"><video controls playsinline preload="none" poster="film-cover.png" width="1280" height="720"><source src="film.mp4" type="video/mp4"></video><figcaption>The video is 75 seconds long and has sound.</figcaption></figure>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>How Marley works, for the judges</title>
+    <meta
+      name="description"
+      content="One letter, followed through a Fly.io Sprite and Pinecone for a night."
+    />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .jd {
+        --night: #17233d;
+        --dark: #121d35;
+        --dim: #9fb0d0;
+        overflow-x: clip;
+      }
+      .jd main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 22px 28px 90px;
+      }
+      .jd .bar0 {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 20px;
+      }
+      .jd h1 {
+        font-size: clamp(46px, 7vw, 92px);
+        line-height: 0.98;
+        letter-spacing: -0.02em;
+        margin: clamp(34px, 7vh, 76px) 0 20px;
+      }
+      .jd h2 {
+        font-size: clamp(34px, 4.4vw, 54px);
+        line-height: 1.05;
+        letter-spacing: -0.012em;
+        text-wrap: balance;
+      }
+      .jd h3 {
+        font-size: 28px;
+        line-height: 1.15;
+        margin-bottom: 10px;
+      }
+      .jd p,
+      .jd li {
+        font-size: 19px;
+        line-height: 1.5;
+        max-width: 62ch;
+      }
+      .jd p + p,
+      .jd p + ul,
+      .jd ul + p {
+        margin-top: 13px;
+      }
+      .jd .lead {
+        font-size: 23px;
+        line-height: 1.42;
+        max-width: 44ch;
+      }
+      .jd a:not(.btn):not(.mark) {
+        color: inherit;
+        text-decoration-color: var(--red);
+        text-underline-offset: 0.16em;
+      }
+      .jd .btn {
+        text-decoration: none;
+      }
+      .jd code {
+        font-size: 0.92em;
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 30px 70px;
+        align-items: end;
+      }
+      .toc {
+        border-top: 1px solid var(--strong);
+      }
+      .toc a {
+        display: block;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--rule);
+        text-decoration: none !important;
+        font-size: 18px;
+      }
+      .toc a:hover {
+        color: var(--red);
+      }
+      .film {
+        margin: 44px 0 0;
+      }
+      .film video {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16/9;
+        background: var(--dark);
+      }
+      .jd figcaption,
+      .jd .hintish {
+        color: var(--soft);
+        font-size: 17px;
+        line-height: 1.4;
+        margin-top: 9px;
+        max-width: 70ch;
+      }
+      .part {
+        margin-top: clamp(74px, 12vh, 130px);
+      }
+      .part > h2 + p {
+        margin-top: 16px;
+      }
+      /* the night, on the ledger's own double rule */
+      .night {
+        list-style: none;
+        margin: 46px 0 0;
+        padding: 0;
+      }
+      .night > li {
+        position: relative;
+        max-width: none;
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+        gap: 26px 56px;
+        padding: 0 0 74px 82px;
+      }
+      .night > li::before {
+        content: '';
+        position: absolute;
+        left: 27px;
+        top: 0;
+        bottom: 0;
+        width: 6px;
+        border: solid var(--red);
+        border-width: 0 1px;
+        opacity: 0.6;
+      }
+      .night > li:last-child {
+        padding-bottom: 6px;
+      }
+      .night > li > svg {
+        position: absolute;
+        left: 8px;
+        top: -4px;
+        width: 44px;
+        height: 58px;
+        fill: var(--paper);
+        stroke: var(--iron);
+        stroke-width: 6;
+      }
+      .night .when {
+        color: var(--red);
+        font-size: 19px;
+        font-weight: 500;
+        margin-bottom: 4px;
+        display: block;
+      }
+      .night figure,
+      .night .work {
+        margin: 0;
+      }
+      .night img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--strong);
+      }
+      .night .wide {
+        grid-column: 1/-1;
+      }
+      pre {
+        margin: 0;
+        background: var(--dark);
+        color: #dfe7f5;
+        padding: 20px 22px;
+        overflow-x: auto;
+        font:
+          400 15px/1.55 'Courier Prime',
+          Courier,
+          monospace;
+        tab-size: 2;
+      }
+      pre b {
+        font-weight: 400;
+        color: #e3b95a;
+      }
+      pre i {
+        font-style: normal;
+        color: var(--dim);
+      }
+      .night .work > * + * {
+        margin-top: 16px;
+      }
+      .mailcard {
+        background: #fbfaf3;
+        color: #26241f;
+        padding: 22px 26px;
+        box-shadow:
+          0 1px 0 #c9c7b8,
+          0 14px 34px rgb(10 25 22/0.16);
+        font-size: 18px;
+      }
+      .mailcard b {
+        display: block;
+        font:
+          400 27px/1.2 Fell,
+          Georgia,
+          serif;
+        padding-bottom: 10px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid #26241f;
+      }
+      .mailcard p {
+        font-size: 18px;
+      }
+      .up {
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        z-index: 5;
+        background: var(--btn);
+        color: var(--btnink) !important;
+        padding: 11px 18px;
+        border-radius: 3px;
+        text-decoration: none !important;
+        font-size: 17px;
+      }
+      /* the app, and what it does */
+      .apps {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 46px 40px;
+        margin-top: 40px;
+      }
+      .apps figure {
+        margin: 0;
+      }
+      .apps img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--strong);
+      }
+      .apps h3 {
+        margin: 16px 0 4px;
+      }
+      .apps .full {
+        grid-column: 1/-1;
+      }
+      .does {
+        margin-top: 44px;
+      }
+      .does > section {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+        gap: 14px 56px;
+        padding: 30px 0 34px;
+        border-top: 1px solid var(--strong);
+      }
+      .does h3 {
+        font-size: 32px;
+      }
+      .does section > div > p {
+        font-size: 18px;
+        color: var(--soft);
+        margin-top: 8px;
+      }
+      .does dl {
+        margin: 0;
+      }
+      .does dl > div {
+        display: grid;
+        grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+        gap: 4px 30px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      .does dl > div:first-child {
+        padding-top: 4px;
+      }
+      .does dt {
+        font-weight: 500;
+        font-size: 18.5px;
+        line-height: 1.4;
+      }
+      .does dd {
+        margin: 0;
+        font-size: 18px;
+        line-height: 1.45;
+      }
+      .does dd q {
+        font-style: normal;
+      }
+      .does figure {
+        margin: 22px 0 0;
+      }
+      .does img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--strong);
+      }
+      .names {
+        margin: 36px 0 0;
+      }
+      .names > div {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+        gap: 6px 56px;
+        padding: 20px 0;
+        border-top: 1px solid var(--rule);
+      }
+      .names dt {
+        font:
+          400 30px/1.15 Fell,
+          Georgia,
+          serif;
+      }
+      .names dd {
+        margin: 0;
+      }
+      .space {
+        margin: 26px 0 0;
+      }
+      .space svg {
+        display: block;
+        width: 100%;
+        max-width: 820px;
+        height: auto;
+        background: var(--raised);
+        border: 1px solid var(--strong);
+      }
+      .space text {
+        font:
+          400 19px Sans,
+          sans-serif;
+        fill: var(--ink);
+      }
+      /* things to try */
+      .try {
+        background: var(--raised);
+        border: 1px solid var(--strong);
+        padding: 24px 26px 26px;
+      }
+      .try label {
+        font-weight: 500;
+        display: block;
+        margin-bottom: 7px;
+      }
+      .try textarea,
+      .try input[type='text'] {
+        width: 100%;
+        padding: 11px 13px;
+        background: var(--paper);
+        border: 1px solid var(--strong);
+        border-radius: 3px;
+        font-size: 19px;
+        color: inherit;
+      }
+      .try textarea {
+        resize: vertical;
+        min-height: 112px;
+        line-height: 1.4;
+        display: block;
+      }
+      .try dl {
+        margin: 20px 0 0;
+        display: grid;
+        grid-template-columns: 92px minmax(0, 1fr);
+        gap: 0 18px;
+      }
+      .try dt,
+      .try dd {
+        padding: 11px 0;
+        border-top: 1px solid var(--rule);
+        margin: 0;
+        font-size: 17px;
+      }
+      .try dt {
+        font:
+          400 16px/1.6 'Courier Prime',
+          monospace;
+      }
+      .try dd code {
+        word-break: break-all;
+        line-height: 1.5;
+      }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+      }
+      .tags span {
+        display: grid;
+        font-size: 16px;
+      }
+      .tags code {
+        font-size: 14px;
+        color: var(--soft);
+      }
+      .tags .no {
+        color: var(--soft);
+        text-decoration: line-through;
+      }
+      .try .go {
+        margin-top: 18px;
+      }
+      .try .verdict {
+        margin-top: 16px;
+        font-size: 19px;
+        font-weight: 500;
+      }
+      .verdict.bad {
+        color: var(--red);
+      }
+      .verdict.good {
+        color: var(--green);
+      }
+      .rows {
+        list-style: none;
+        margin: 18px 0 0;
+        padding: 0;
+      }
+      .rows li {
+        max-width: none;
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) 128px;
+        gap: 14px;
+        align-items: center;
+        padding: 8px 0;
+        border-top: 1px solid var(--rule);
+      }
+      .rows code {
+        font-size: 14.5px;
+        color: var(--soft);
+        line-height: 1.35;
+        overflow-wrap: normal;
+        white-space: nowrap;
+      }
+      .rows li.bad code,
+      .rows li.bad {
+        color: var(--red);
+      }
+      .rows li.after {
+        opacity: 0.42;
+      }
+      .sleep {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .sleep text {
+        font:
+          400 17px Sans,
+          sans-serif;
+        fill: var(--ink);
+      }
+      .sleep .q {
+        fill: var(--soft);
+      }
+      .live {
+        border: 1px solid var(--strong);
+        padding: 18px 22px;
+        margin-top: 18px;
+      }
+      .live p {
+        font-size: 18px;
+      }
+      .map {
+        margin: 34px 0 0;
+      }
+      .map svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .map text {
+        font:
+          400 17px Sans,
+          sans-serif;
+        fill: var(--ink);
+      }
+      .map .t {
+        font:
+          400 27px Fell,
+          Georgia,
+          serif;
+      }
+      .map .s {
+        fill: var(--soft);
+        font-size: 16px;
+      }
+      .map .o {
+        fill: #eff4eb;
+      }
+      .map .os {
+        fill: #b9c6e0;
+        font-size: 16px;
+      }
+      .jd table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 26px;
+        font-size: 18px;
+        line-height: 1.42;
+      }
+      .jd th,
+      .jd td {
+        text-align: left;
+        vertical-align: top;
+        padding: 14px 26px 14px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      .jd thead th {
+        border-color: var(--strong);
+      }
+      .jd th {
+        font-weight: 500;
+      }
+      .jd td:last-child,
+      .jd th:last-child {
+        padding-right: 0;
+      }
+      .feat th:first-child {
+        width: 24%;
+      }
+      .feat td:last-child {
+        width: 19%;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 40px 64px;
+        margin-top: 34px;
+      }
+      .pair h3 {
+        margin-bottom: 8px;
+      }
+      @media (max-width: 900px) {
+        .apps,
+        .does > section,
+        .names > div {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .hero,
+        .night > li,
+        .pair {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .night > li {
+          padding-left: 58px;
+          gap: 20px;
+          padding-bottom: 58px;
+        }
+        .night > li::before {
+          left: 17px;
+        }
+        .night > li > svg {
+          left: 0;
+          width: 40px;
+        }
+        .scroll {
+          overflow-x: auto;
+        }
+        .scroll svg {
+          min-width: 760px;
+        }
+      }
+      @media (max-width: 620px) {
+        .does dl > div {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .jd main {
+          padding: 16px 16px 60px;
+        }
+        .night > li {
+          padding-left: 46px;
+        }
+        .night > li > svg {
+          width: 32px;
+          height: 44px;
+          left: -1px;
+        }
+        .night > li::before {
+          left: 12px;
+        }
+        .try {
+          padding: 18px 16px 20px;
+        }
+        .try dl {
+          grid-template-columns: 1fr;
+        }
+        .try dd {
+          border: 0;
+          padding-top: 0;
+        }
+        .rows li {
+          grid-template-columns: 20px minmax(0, 1fr);
+        }
+        .rows code {
+          grid-column: 2;
+        }
+        .jd table,
+        .jd tbody,
+        .jd tr,
+        .jd td,
+        .jd tbody th {
+          display: block;
+          width: auto !important;
+        }
+        .jd thead {
+          display: none;
+        }
+        .jd td,
+        .jd tbody th {
+          border: 0;
+          padding: 2px 0;
+        }
+        .jd tr {
+          padding: 14px 0;
+          border-bottom: 1px solid var(--rule);
+          display: block;
+        }
+        pre {
+          padding: 16px;
+          font-size: 14px;
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        .jd {
+          --night: #41578a;
+        }
+      }
+      @media print {
+        .up {
+          display: none;
+        }
+        .night > li {
+          break-inside: avoid;
+        }
+      }
+      @media (min-width: 760px) {
+        #ai th:first-child {
+          width: 19%;
+        }
+        #ai td:nth-child(2) {
+          width: 43%;
+        }
+        #ai td:last-child {
+          width: 38%;
+        }
+      }
+      #ai table + p {
+        margin-top: 1.2rem;
+      }
+    </style>
+    <script src="overview.js" defer></script>
+  </head>
+  <body class="jd" id="start">
+    <a class="up" href="#contents">Contents</a>
+    <main>
+      <div class="bar0"><a class="mark" href="/">Marley</a><a href="/">Back to the start</a></div>
+      <div class="hero">
+        <div>
+          <h1>How Marley works</h1>
+          <p class="lead">
+            Marley is an AI agent that handles the paperwork at home. You take a picture of a
+            letter. The AI reads it, decides what needs doing and does it: the dates go in your
+            calendar, the bills and to-dos go on your lists, and it emails you when something is
+            due.
+          </p>
+          <div class="go">
+            <a class="btn main" href="/#tour">Take the tour</a
+            ><a href="https://github.com/TwigCoder/hackmas-26">Read the code</a>
+          </div>
+          <p class="hintish">
+            The tour takes about five minutes. You use the real app to run a family’s home for a
+            week.
+          </p>
+        </div>
+        <nav class="toc" id="contents" aria-label="On this page">
+          <a href="#why">What it’s for</a><a href="#ai">What the AI does</a
+          ><a href="#app">What the app looks like</a><a href="#does">Everything it does</a
+          ><a href="#names">Words you’ll need</a><a href="#night">What happens to one letter</a
+          ><a href="#undo">How undo works</a><a href="#map">How the pieces connect</a
+          ><a href="#fly">How it uses Fly.io</a><a href="#pinecone">How it uses Pinecone</a
+          ><a href="#both">Why it needs both</a><a href="#wrong">Built to hold up</a
+          ><a href="#tests">Tests, safety and privacy</a>
+        </nav>
+      </div>
+      <figure class="film">
+        <video
+          controls
+          playsinline
+          preload="none"
+          poster="film-cover.png"
+          width="1280"
+          height="720"
+        >
+          <source src="film.mp4" type="video/mp4" />
+        </video>
+        <figcaption>The video is 75 seconds long and has sound.</figcaption>
+      </figure>
 
-<section class="part" id="why"><h2>What it’s for</h2><div class="pair">
-<div><p>Say a letter comes home from school. It has the date of a trip, some money to send in, a form to sign and a list of things to pack. Somebody has to notice all of that, write it down somewhere and remember it on the right day. The same thing happens with the electric bill, the lease, the dentist and all the texts about the weekend.</p></div>
-<div><p>In a lot of homes, one person ends up doing all of this. Marley is meant to take most of it off their hands. The difference from a chatbot is that you don’t have to keep asking it for things. Once you give it a letter, it files everything, tells you if something looks wrong, and keeps working after you close the page.</p></div></div></section>
+      <section class="part" id="why">
+        <h2>What it’s for</h2>
+        <div class="pair">
+          <div>
+            <p>
+              Say a letter comes home from school. It has the date of a trip, some money to send in,
+              a form to sign and a list of things to pack. Somebody has to notice all of that, write
+              it down somewhere and remember it on the right day. The same thing happens with the
+              electric bill, the lease, the dentist and all the texts about the weekend.
+            </p>
+          </div>
+          <div>
+            <p>
+              In a lot of homes, one person ends up doing all of this. Marley is meant to take most
+              of it off their hands. The difference from a chatbot is that you don’t have to keep
+              asking it for things. Once you give it a letter, it files everything, tells you if
+              something looks wrong, and keeps working after you close the page.
+            </p>
+          </div>
+        </div>
+      </section>
 
-<section class="part" id="ai"><h2>What the AI does</h2><div class="pair">
-<div><p>The AI does the thinking in Marley. It reads what comes in, decides what needs doing, makes the plan and writes the emails. Nearly everything you type goes to it first. Marley uses Google’s model, Gemini, for this.</p></div>
-<div><p>AI models also make things up sometimes, and this one can change your calendar. So everything it decides is checked by regular code before it happens, and you can undo it afterwards.</p></div></div>
-<table class="feat"><thead><tr><th scope="col">Its job</th><th scope="col">What the AI does</th><th scope="col">What the code checks</th></tr></thead><tbody><tr><th scope="row">Read letters</th><td>It reads the whole letter and works out what matters to you: the dates, what you owe, what to sign and what to bring.</td><td>The exact words have to be in the letter. The dates and prices have to match them.</td></tr><tr><th scope="row">Understand messy requests</th><td>“vets tuesday at 3, we’re out of milk, and mia’s recital moved to the 16th” becomes three separate changes. If you then type “actually make it 4”, it knows you mean the vet.</td><td>It can only change things that are really on your lists, and it can’t delete anything until you say yes.</td></tr><tr><th scope="row">Ask before it plans</th><td>It decides which questions would change the plan, skips what it already knows, and fills in its best guess for the rest.</td><td>It gets five questions at most.</td></tr><tr><th scope="row">Make the plan</th><td>It writes the menu, the shopping list with amounts, the to-dos and the invitation, using what it knows about the people coming.</td><td>The day and time come from your real calendar and the forecast. Every dish is checked against allergies. Steps like “choose a recipe” are thrown out, because that’s its job.</td></tr><tr><th scope="row">Work out who pays</th><td>It reads your warranty, card benefits and lease together and finds the lines that settle it.</td><td>The lines have to be word for word. The amount and the deadline are calculated in code.</td></tr><tr><th scope="row">Write for you</th><td>It writes letters, replies and claims with your details in them, and rewrites them if you want them shorter or firmer.</td><td>It leaves gaps for anything it doesn’t know. Nothing is sent until you press Send, and you get 10 minutes to stop it.</td></tr><tr><th scope="row">Decide what can’t wait</th><td>When you say “message me if my landlord writes”, it judges each new email against that.</td><td>It emails only you for this, and 12 times a day at most.</td></tr><tr><th scope="row">Learn from you</th><td>When you say why something was wrong, it turns that into a rule. It checks the rule before it does something similar.</td><td>You can read and delete every rule in Settings.</td></tr></tbody></table>
-<p>The instructions it’s given and most of these checks are in <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/ai.py"><code>ai.py</code></a>. If Gemini is down, Marley falls back to simple rules so your reminders still work.</p></section>
+      <section class="part" id="ai">
+        <h2>What the AI does</h2>
+        <div class="pair">
+          <div>
+            <p>
+              The AI does the thinking in Marley. It reads what comes in, decides what needs doing,
+              makes the plan and writes the emails. Nearly everything you type goes to it first.
+              Marley uses Google’s model, Gemini, for this.
+            </p>
+          </div>
+          <div>
+            <p>
+              AI models also make things up sometimes, and this one can change your calendar. So
+              everything it decides is checked by regular code before it happens, and you can undo
+              it afterwards.
+            </p>
+          </div>
+        </div>
+        <table class="feat">
+          <thead>
+            <tr>
+              <th scope="col">Its job</th>
+              <th scope="col">What the AI does</th>
+              <th scope="col">What the code checks</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Read letters</th>
+              <td>
+                It reads the whole letter and works out what matters to you: the dates, what you
+                owe, what to sign and what to bring.
+              </td>
+              <td>
+                The exact words have to be in the letter. The dates and prices have to match them.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Understand messy requests</th>
+              <td>
+                “vets tuesday at 3, we’re out of milk, and mia’s recital moved to the 16th” becomes
+                three separate changes. If you then type “actually make it 4”, it knows you mean the
+                vet.
+              </td>
+              <td>
+                It can only change things that are really on your lists, and it can’t delete
+                anything until you say yes.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Ask before it plans</th>
+              <td>
+                It decides which questions would change the plan, skips what it already knows, and
+                fills in its best guess for the rest.
+              </td>
+              <td>It gets five questions at most.</td>
+            </tr>
+            <tr>
+              <th scope="row">Make the plan</th>
+              <td>
+                It writes the menu, the shopping list with amounts, the to-dos and the invitation,
+                using what it knows about the people coming.
+              </td>
+              <td>
+                The day and time come from your real calendar and the forecast. Every dish is
+                checked against allergies. Steps like “choose a recipe” are thrown out, because
+                that’s its job.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Work out who pays</th>
+              <td>
+                It reads your warranty, card benefits and lease together and finds the lines that
+                settle it.
+              </td>
+              <td>
+                The lines have to be word for word. The amount and the deadline are calculated in
+                code.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Write for you</th>
+              <td>
+                It writes letters, replies and claims with your details in them, and rewrites them
+                if you want them shorter or firmer.
+              </td>
+              <td>
+                It leaves gaps for anything it doesn’t know. Nothing is sent until you press Send,
+                and you get 10 minutes to stop it.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Decide what can’t wait</th>
+              <td>
+                When you say “message me if my landlord writes”, it judges each new email against
+                that.
+              </td>
+              <td>It emails only you for this, and 12 times a day at most.</td>
+            </tr>
+            <tr>
+              <th scope="row">Learn from you</th>
+              <td>
+                When you say why something was wrong, it turns that into a rule. It checks the rule
+                before it does something similar.
+              </td>
+              <td>You can read and delete every rule in Settings.</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          The instructions it’s given and most of these checks are in
+          <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/ai.py"
+            ><code>ai.py</code></a
+          >. If Gemini is down, Marley falls back to simple rules so your reminders still work.
+        </p>
+      </section>
 
-<section class="part" id="app"><h2>What the app looks like</h2><p>There’s one box at the top of every page, and you can put anything in it: a request, a question, a letter, a photo or a file from your bank. The rest of the app is split into the pages below. The screenshots show an example family in a busy week, and you can click one to see it bigger. There’s also a Letters page, which keeps every letter so you can ask about it later.</p>
-<div class="apps">
-<figure><a href="app-today.png"><img src="app-today.png" width="1440" height="880" alt="The Today screen in Marley."></a><h3>Today</h3><p>This is the page you see first. The top part lists what needs attention, and each item has a button to deal with it. Under that you get the next seven days with the weather, and then your to-dos, shopping and bills.</p></figure>
-<figure><a href="app-calendar.png"><img src="app-calendar.png" width="1440" height="880" alt="The Calendar screen in Marley."></a><h3>Calendar</h3><p>Events, to-dos, bills and birthdays are all on one calendar, in different colors. You can drag things to another day, and anything that repeats shows up on every day it happens.</p></figure>
-<figure><a href="app-todo.png"><img src="app-todo.png" width="1440" height="880" alt="The To do screen in Marley."></a><h3>To do</h3><p>Your to-dos are sorted by when they’re due. This page also has the people in your life and what Marley should remember about them, which is how it knows that Leo is allergic to peanuts.</p></figure>
-<figure><a href="app-shopping.png"><img src="app-shopping.png" width="1440" height="880" alt="The Shopping screen in Marley."></a><h3>Shopping</h3><p>The list is grouped by section of the store, and each item says which meal or event it’s for. You can share the list with someone else.</p></figure>
-<figure><a href="app-money.png"><img src="app-money.png" width="1440" height="880" alt="The Money screen in Marley."></a><h3>Money</h3><p>You can see what you’ve spent by month and by type, how much of your budget is left, and which bills are coming up. The numbers come from bank statements, receipts and anything you tell it.</p></figure>
-<figure><a href="app-settings.png"><img src="app-settings.png" width="1440" height="880" alt="The Settings screen in Marley."></a><h3>Settings</h3><p>This is where you choose what Marley can do by itself and what it should ask about first. You can also pause it, manage your account, and download or delete everything.</p></figure>
-</div></section>
+      <section class="part" id="app">
+        <h2>What the app looks like</h2>
+        <p>
+          There’s one box at the top of every page, and you can put anything in it: a request, a
+          question, a letter, a photo or a file from your bank. The rest of the app is split into
+          the pages below. The screenshots show an example family in a busy week, and you can click
+          one to see it bigger. There’s also a Letters page, which keeps every letter so you can ask
+          about it later.
+        </p>
+        <div class="apps">
+          <figure>
+            <a href="app-today.png"
+              ><img src="app-today.png" width="1440" height="880" alt="The Today screen in Marley."
+            /></a>
+            <h3>Today</h3>
+            <p>
+              This is the page you see first. The top part lists what needs attention, and each item
+              has a button to deal with it. Under that you get the next seven days with the weather,
+              and then your to-dos, shopping and bills.
+            </p>
+          </figure>
+          <figure>
+            <a href="app-calendar.png"
+              ><img
+                src="app-calendar.png"
+                width="1440"
+                height="880"
+                alt="The Calendar screen in Marley."
+            /></a>
+            <h3>Calendar</h3>
+            <p>
+              Events, to-dos, bills and birthdays are all on one calendar, in different colors. You
+              can drag things to another day, and anything that repeats shows up on every day it
+              happens.
+            </p>
+          </figure>
+          <figure>
+            <a href="app-todo.png"
+              ><img src="app-todo.png" width="1440" height="880" alt="The To do screen in Marley."
+            /></a>
+            <h3>To do</h3>
+            <p>
+              Your to-dos are sorted by when they’re due. This page also has the people in your life
+              and what Marley should remember about them, which is how it knows that Leo is allergic
+              to peanuts.
+            </p>
+          </figure>
+          <figure>
+            <a href="app-shopping.png"
+              ><img
+                src="app-shopping.png"
+                width="1440"
+                height="880"
+                alt="The Shopping screen in Marley."
+            /></a>
+            <h3>Shopping</h3>
+            <p>
+              The list is grouped by section of the store, and each item says which meal or event
+              it’s for. You can share the list with someone else.
+            </p>
+          </figure>
+          <figure>
+            <a href="app-money.png"
+              ><img src="app-money.png" width="1440" height="880" alt="The Money screen in Marley."
+            /></a>
+            <h3>Money</h3>
+            <p>
+              You can see what you’ve spent by month and by type, how much of your budget is left,
+              and which bills are coming up. The numbers come from bank statements, receipts and
+              anything you tell it.
+            </p>
+          </figure>
+          <figure>
+            <a href="app-settings.png"
+              ><img
+                src="app-settings.png"
+                width="1440"
+                height="880"
+                alt="The Settings screen in Marley."
+            /></a>
+            <h3>Settings</h3>
+            <p>
+              This is where you choose what Marley can do by itself and what it should ask about
+              first. You can also pause it, manage your account, and download or delete everything.
+            </p>
+          </figure>
+        </div>
+      </section>
 
-<section class="part" id="does"><h2>Everything it does</h2><p>Here’s the full list. The left side is something you give Marley or say to it, and the right side is what it does. Anything in quotes is what Marley actually answered.</p>
-<div class="does">
-<section><div><h3>Reading letters and mail</h3><p>You can take a photo, drop in a file, paste some text or forward an email. For everything it adds, Marley shows you the sentence it came from so you can check it.</p></div><div><dl><div><dt>A letter, as a photo, a PDF or text</dt><dd>It looks for dates, deadlines, bills and things to bring. With one school letter it said <q>I found a to-do and three things to bring.</q> The permission slip went on the to-do list, and the packed lunch, water bottle and sunscreen went on the shopping list.</dd></div><div><dt>Something handwritten</dt><dd>If the words are too hard to read on your device, you can let the AI read that photo.</dd></div><div><dt>A letter in Spanish or another language</dt><dd>The AI puts it into English first. If a number doesn’t match the original, you’re asked to check it.</dd></div><div><dt>An email you forward</dt><dd>Marley has its own email address. When you forward something there, it gets sorted the same way as a letter, even if you don’t have the app open.</dd></div><div><dt>A scam message</dt><dd>Marley doesn’t add anything from it, and it tells you why it looks like a scam. There’s an example under this list.</dd></div><div><dt>A bank statement</dt><dd>It sorts every payment into a category and works out which ones repeat every month. <q>I added 8 payments to Money.</q></dd></div><div><dt>A receipt</dt><dd>It saves what you bought and checks those things off your shopping list. When the same payment shows up on your bank statement later, it matches the two so you don’t count it twice.</dd></div><div><dt>A calendar file</dt><dd>It adds all the events, including ones that repeat.</dd></div><div><dt>“vets tuesday at 3, we’re out of milk, and mia’s recital moved to the 16th”</dt><dd>It splits the message into three and puts each one in the right place. You can also say it out loud with the microphone button.</dd></div></dl><figure><img src="shot-scam.png" width="1440" height="320" alt="A text about unpaid tolls, marked: This looks like a scam. It asks for payment with a gift card and uses a suspicious web link. Don’t open the link, reply or pay."></figure></div></section>
-<section><div><h3>Keeping track of things</h3><p>You don’t need to learn any commands. You just type it the way you’d text it to somebody.</p></div><div><dl><div><dt>“remind me every weekday at 8am to take my vitamins”</dt><dd><q>I’ll remind you every weekday at 8am, starting tomorrow.</q></dd></div><div><dt>“soccer every Wednesday at 5:30 until June”</dt><dd><q>Soccer, every week from Wednesday, December 30 at 5:30pm, until Wednesday, June 30. It overlaps with Leo’s swimming club.</q></dd></div><div><dt>“my passport expires on May 3, 2029”</dt><dd><q>I’ll remind you on Saturday, November 4, 2028, which leaves six months to sort it out.</q></dd></div><div><dt>“I paid the electric bill”</dt><dd><q>Done for now. The next one is Thursday, February 4.</q> It also records the payment under Money.</dd></div><div><dt>“rent goes up to 900 starting February”</dt><dd><q>Rent will be $900.00 from Monday, February 1. I’ll change the bill then.</q></dd></div><div><dt>“we need milk, eggs and bread”</dt><dd>It adds the eggs and bread, but not the milk, because milk was already on the list.</dd></div><div><dt>“spent $40 on groceries”</dt><dd><q>$40.00 added to Money, under Groceries.</q></dd></div><div><dt>“split a $96 dinner 4 ways”</dt><dd><q>$24.00 each.</q></dd></div><div><dt>“Priya is vegetarian and loves ramen”</dt><dd>It remembers this about Priya and uses it whenever you plan something with her.</dd></div></dl></div></section>
-<section><div><h3>Answering questions</h3><p>The answers come from your own letters, calendar and bills, and Marley shows you which line it used. If the answer isn’t in there, it tells you that.</p></div><div><dl><div><dt>“how much did I spend on groceries last month?”</dt><dd><q>You spent $563.60 on groceries last month.</q></dd></div><div><dt>“how much are my subscriptions”</dt><dd><q>$53.49 a month: Gym membership $38.00, Filmbox $15.49.</q></dd></div><div><dt>“am i free friday night”</dt><dd><q>Yes, nothing’s on Friday night.</q></dd></div><div><dt>“Can I throw a party at midnight?”</dt><dd><q>No. Quiet hours run from 10pm to 7am.</q> The answer came from the family’s lease.</dd></div><div><dt>“I dropped my phone, the repair is $290. Who pays?”</dt><dd>It tells you which papers to look for, like the warranty or your credit card’s benefits. Once you add them, it finds out who covers it and by when you have to claim, and it writes the claim for you.</dd></div><div><dt>“do I need a coat for soccer?”</dt><dd>It checks the weather for when and where the game is.</dd></div><div><dt>“How tall is Mount Fuji?”</dt><dd>It looks this up on Wikipedia and tells you that’s where the answer is from.</dd></div></dl></div></section>
-<section><div><h3>Making plans</h3><p>Before it starts, Marley asks a few questions that would change the plan, with the most likely answers already filled in. Then it makes the whole plan and lists anything it had to guess.</p></div><div><dl><div><dt>“plan dinners for this week”</dt><dd>You get five dinners in your calendar with recipes, and the ingredients are added to your shopping list. It avoids anything people are allergic to and picks quick meals for busy nights.</dd></div><div><dt>“plan Leo’s birthday party at home on january 23, 8 kids”</dt><dd>It finds a free time, then plans the menu, the shopping and when to send the invitations. In this example it also noted that the cake should be nut-free, because it had read that in the school letter.</dd></div><div><dt>“plan a picnic next week after Tuesday, the first day it won’t rain”</dt><dd>It checks the forecast and your calendar, picks the first dry day when you’re free, and explains why it chose that day.</dd></div><div><dt>“plan a study schedule for my midterm on Jan 20 and final on Jan 22”</dt><dd>It schedules study sessions up to the last exam and says what to cover in each one.</dd></div><div><dt>“block 2 hours a day for the 3 days before my midterm”</dt><dd>It finds free time on each of those days and blocks it off.</dd></div><div><dt>A friend texts “hey, let’s eat out this week”</dt><dd>It finds an evening when you’re free and a real restaurant nearby that works for both of you. It saves the time in your calendar and writes a reply, which you can send if you like it.</dd></div><div><dt>“swap Tuesday”, “no tofu”, “make it for 3”</dt><dd>You can change a plan just by saying what you want. The shopping list updates too.</dd></div></dl><figure><img src="shot-party.png" width="1440" height="862" alt="The finished party plan: what it assumed, what it checked, the party on January 23, invitations on January 9, a cake to order on January 16 and six things to buy. A box underneath takes changes, and one link undoes all of it."></figure></div></section>
-<section><div><h3>Writing emails and letters</h3><p>Marley writes the kind of letter most people put off. It fills in what it already knows, looks up where to send it, and reminds you later to check for a reply. You can copy it into your own email, or press Send and Marley emails it for you. It waits 10 minutes first in case you change your mind, and any reply goes straight to you.</p></div><div><dl><div><dt>“cancel my gym membership”</dt><dd><q>I’d like to cancel my gym membership. I pay $38.00 a month, and the next payment is due on Sunday, January 17. Please end it from the earliest date you can.</q></dd></div><div><dt>“write a note to school saying Leo is off sick today”</dt><dd>It writes a short note for the school with today’s date in it.</dd></div><div><dt>Refunds, repairs, complaints and invitations</dt><dd>These work the same way. If Marley is missing a detail, it leaves a gap in [brackets] for you to fill in.</dd></div></dl></div></section>
-<section><div><h3>Telling you before you ask</h3><p>Marley can warn you on the page, by email or both. You choose which things are worth an email, and it never sends more than 12 a day.</p></div><div><dl><div><dt>Two things at the same time</dt><dd><q>Mia’s dentist and Parent-teacher meeting overlap on Friday. One starts at 3:30pm and the other at 4pm.</q></dd></div><div><dt>Something you still need for tomorrow</dt><dd><q>Scout bake sale is tomorrow at 9am. Is everything ready? Still on your list: flour and cupcake cases.</q></dd></div><div><dt>Bad weather</dt><dd>If it’s going to rain on a game or be icy in the morning, it tells you up to three days ahead and says what to bring.</dd></div><div><dt>A strange charge</dt><dd><q>Corner Market charged $23.80 twice on Sunday, December 20. It may be right, but it’s worth a look.</q> It also tells you when a subscription gets more expensive or when you’re about to go over budget.</dd></div><div><dt>A birthday coming up</dt><dd><q>Grandma Rose’s birthday is in six days. You noted: likes crosswords and good tea.</q></dd></div><div><dt>“email me if my landlord writes”</dt><dd>It emails you when that happens. You can also ask for things like “email me 2 days before rent is due”.</dd></div><div><dt>Every morning</dt><dd>If you turn it on, you get a short email every morning with what’s on that day.</dd></div></dl></div></section>
-<section><div><h3>Fixing mistakes</h3><p>If something in a letter is clear, Marley adds it without asking you first. It will get things wrong sometimes, so there are a few ways to fix them.</p></div><div><dl><div><dt>Undo</dt><dd>This reverses a change and anything that came from it. For example, if you undo a dinner, its ingredients come off the shopping list.</dd></div><div><dt>Amend</dt><dd>You tell Marley why something was wrong, like “I’m waiting on a sofa from them”. It fixes it and remembers the reason, so it shouldn’t make the same mistake again.</dd></div><div><dt>Moving or canceling an event</dt><dd>The to-dos and shopping for that event move with it, or get taken off.</dd></div><div><dt>When it isn’t sure</dt><dd>If it had to guess a date, or a bill is much higher than last time, it waits for you to say yes before adding it.</dd></div><div><dt>Show me first, Leave alone, Pause</dt><dd>These are settings. The first makes Marley check with you before adding things, the second lets you name things it should never change, and the third stops it completely.</dd></div></dl></div></section>
-<section><div><h3>Your account and your data</h3><p>Marley works in the browser on any phone or computer.</p></div><div><dl><div><dt>Start without an account</dt><dd>You can try it without signing up. If you add an email and password later, you can open your home on your other devices.</dd></div><div><dt>On your phone</dt><dd>You can add it to your home screen like an app. It still opens when you have no signal and saves your changes when you’re back online. On Android you can share a photo or email straight to it.</dd></div><div><dt>Encryption</dt><dd>Everything in your home is encrypted, and every home has a different key. If you want, you can make it so that only your password opens your home.</dd></div><div><dt>If you forget your password</dt><dd>You can get a code by email. If you turned on the password-only setting, you use a recovery code instead.</dd></div><div><dt>Your own AI key</dt><dd>Everyone shares one free Gemini account, which has a daily limit. If you add your own free key, you don’t have to share.</dd></div><div><dt>Using it without AI</dt><dd>If the AI is turned off or busy, Marley can still read clearly written letters and handle simple requests.</dd></div><div><dt>Getting your data out</dt><dd>You can download everything, send your dates to your phone’s calendar, or delete your home completely.</dd></div></dl><figure><img src="app-phone.png" width="1650" height="844" alt="Marley on a phone: Today, Calendar, Money and Shopping."></figure></div></section>
-</div></section>
+      <section class="part" id="does">
+        <h2>Everything it does</h2>
+        <p>
+          Here’s the full list. The left side is something you give Marley or say to it, and the
+          right side is what it does. Anything in quotes is what Marley actually answered.
+        </p>
+        <div class="does">
+          <section>
+            <div>
+              <h3>Reading letters and mail</h3>
+              <p>
+                You can take a photo, drop in a file, paste some text or forward an email. For
+                everything it adds, Marley shows you the sentence it came from so you can check it.
+              </p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>A letter, as a photo, a PDF or text</dt>
+                  <dd>
+                    It looks for dates, deadlines, bills and things to bring. With one school letter
+                    it said <q>I found a to-do and three things to bring.</q> The permission slip
+                    went on the to-do list, and the packed lunch, water bottle and sunscreen went on
+                    the shopping list.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Something handwritten</dt>
+                  <dd>
+                    If the words are too hard to read on your device, you can let the AI read that
+                    photo.
+                  </dd>
+                </div>
+                <div>
+                  <dt>A letter in Spanish or another language</dt>
+                  <dd>
+                    The AI puts it into English first. If a number doesn’t match the original,
+                    you’re asked to check it.
+                  </dd>
+                </div>
+                <div>
+                  <dt>An email you forward</dt>
+                  <dd>
+                    Marley has its own email address. When you forward something there, it gets
+                    sorted the same way as a letter, even if you don’t have the app open.
+                  </dd>
+                </div>
+                <div>
+                  <dt>A scam message</dt>
+                  <dd>
+                    Marley doesn’t add anything from it, and it tells you why it looks like a scam.
+                    There’s an example under this list.
+                  </dd>
+                </div>
+                <div>
+                  <dt>A bank statement</dt>
+                  <dd>
+                    It sorts every payment into a category and works out which ones repeat every
+                    month. <q>I added 8 payments to Money.</q>
+                  </dd>
+                </div>
+                <div>
+                  <dt>A receipt</dt>
+                  <dd>
+                    It saves what you bought and checks those things off your shopping list. When
+                    the same payment shows up on your bank statement later, it matches the two so
+                    you don’t count it twice.
+                  </dd>
+                </div>
+                <div>
+                  <dt>A calendar file</dt>
+                  <dd>It adds all the events, including ones that repeat.</dd>
+                </div>
+                <div>
+                  <dt>
+                    “vets tuesday at 3, we’re out of milk, and mia’s recital moved to the 16th”
+                  </dt>
+                  <dd>
+                    It splits the message into three and puts each one in the right place. You can
+                    also say it out loud with the microphone button.
+                  </dd>
+                </div>
+              </dl>
+              <figure>
+                <img
+                  src="shot-scam.png"
+                  width="1440"
+                  height="320"
+                  alt="A text about unpaid tolls, marked: This looks like a scam. It asks for payment with a gift card and uses a suspicious web link. Don’t open the link, reply or pay."
+                />
+              </figure>
+            </div>
+          </section>
+          <section>
+            <div>
+              <h3>Keeping track of things</h3>
+              <p>
+                You don’t need to learn any commands. You just type it the way you’d text it to
+                somebody.
+              </p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>“remind me every weekday at 8am to take my vitamins”</dt>
+                  <dd><q>I’ll remind you every weekday at 8am, starting tomorrow.</q></dd>
+                </div>
+                <div>
+                  <dt>“soccer every Wednesday at 5:30 until June”</dt>
+                  <dd>
+                    <q
+                      >Soccer, every week from Wednesday, December 30 at 5:30pm, until Wednesday,
+                      June 30. It overlaps with Leo’s swimming club.</q
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>“my passport expires on May 3, 2029”</dt>
+                  <dd>
+                    <q
+                      >I’ll remind you on Saturday, November 4, 2028, which leaves six months to
+                      sort it out.</q
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>“I paid the electric bill”</dt>
+                  <dd>
+                    <q>Done for now. The next one is Thursday, February 4.</q> It also records the
+                    payment under Money.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“rent goes up to 900 starting February”</dt>
+                  <dd>
+                    <q>Rent will be $900.00 from Monday, February 1. I’ll change the bill then.</q>
+                  </dd>
+                </div>
+                <div>
+                  <dt>“we need milk, eggs and bread”</dt>
+                  <dd>
+                    It adds the eggs and bread, but not the milk, because milk was already on the
+                    list.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“spent $40 on groceries”</dt>
+                  <dd><q>$40.00 added to Money, under Groceries.</q></dd>
+                </div>
+                <div>
+                  <dt>“split a $96 dinner 4 ways”</dt>
+                  <dd><q>$24.00 each.</q></dd>
+                </div>
+                <div>
+                  <dt>“Priya is vegetarian and loves ramen”</dt>
+                  <dd>
+                    It remembers this about Priya and uses it whenever you plan something with her.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+          <section>
+            <div>
+              <h3>Answering questions</h3>
+              <p>
+                The answers come from your own letters, calendar and bills, and Marley shows you
+                which line it used. If the answer isn’t in there, it tells you that.
+              </p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>“how much did I spend on groceries last month?”</dt>
+                  <dd><q>You spent $563.60 on groceries last month.</q></dd>
+                </div>
+                <div>
+                  <dt>“how much are my subscriptions”</dt>
+                  <dd><q>$53.49 a month: Gym membership $38.00, Filmbox $15.49.</q></dd>
+                </div>
+                <div>
+                  <dt>“am i free friday night”</dt>
+                  <dd><q>Yes, nothing’s on Friday night.</q></dd>
+                </div>
+                <div>
+                  <dt>“Can I throw a party at midnight?”</dt>
+                  <dd>
+                    <q>No. Quiet hours run from 10pm to 7am.</q> The answer came from the family’s
+                    lease.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“I dropped my phone, the repair is $290. Who pays?”</dt>
+                  <dd>
+                    It tells you which papers to look for, like the warranty or your credit card’s
+                    benefits. Once you add them, it finds out who covers it and by when you have to
+                    claim, and it writes the claim for you.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“do I need a coat for soccer?”</dt>
+                  <dd>It checks the weather for when and where the game is.</dd>
+                </div>
+                <div>
+                  <dt>“How tall is Mount Fuji?”</dt>
+                  <dd>
+                    It looks this up on Wikipedia and tells you that’s where the answer is from.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+          <section>
+            <div>
+              <h3>Making plans</h3>
+              <p>
+                Before it starts, Marley asks a few questions that would change the plan, with the
+                most likely answers already filled in. Then it makes the whole plan and lists
+                anything it had to guess.
+              </p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>“plan dinners for this week”</dt>
+                  <dd>
+                    You get five dinners in your calendar with recipes, and the ingredients are
+                    added to your shopping list. It avoids anything people are allergic to and picks
+                    quick meals for busy nights.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“plan Leo’s birthday party at home on january 23, 8 kids”</dt>
+                  <dd>
+                    It finds a free time, then plans the menu, the shopping and when to send the
+                    invitations. In this example it also noted that the cake should be nut-free,
+                    because it had read that in the school letter.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“plan a picnic next week after Tuesday, the first day it won’t rain”</dt>
+                  <dd>
+                    It checks the forecast and your calendar, picks the first dry day when you’re
+                    free, and explains why it chose that day.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“plan a study schedule for my midterm on Jan 20 and final on Jan 22”</dt>
+                  <dd>
+                    It schedules study sessions up to the last exam and says what to cover in each
+                    one.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“block 2 hours a day for the 3 days before my midterm”</dt>
+                  <dd>It finds free time on each of those days and blocks it off.</dd>
+                </div>
+                <div>
+                  <dt>A friend texts “hey, let’s eat out this week”</dt>
+                  <dd>
+                    It finds an evening when you’re free and a real restaurant nearby that works for
+                    both of you. It saves the time in your calendar and writes a reply, which you
+                    can send if you like it.
+                  </dd>
+                </div>
+                <div>
+                  <dt>“swap Tuesday”, “no tofu”, “make it for 3”</dt>
+                  <dd>
+                    You can change a plan just by saying what you want. The shopping list updates
+                    too.
+                  </dd>
+                </div>
+              </dl>
+              <figure>
+                <img
+                  src="shot-party.png"
+                  width="1440"
+                  height="862"
+                  alt="The finished party plan: what it assumed, what it checked, the party on January 23, invitations on January 9, a cake to order on January 16 and six things to buy. A box underneath takes changes, and one link undoes all of it."
+                />
+              </figure>
+            </div>
+          </section>
+          <section>
+            <div>
+              <h3>Writing emails and letters</h3>
+              <p>
+                Marley writes the kind of letter most people put off. It fills in what it already
+                knows, looks up where to send it, and reminds you later to check for a reply. You
+                can copy it into your own email, or press Send and Marley emails it for you. It
+                waits 10 minutes first in case you change your mind, and any reply goes straight to
+                you.
+              </p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>“cancel my gym membership”</dt>
+                  <dd>
+                    <q
+                      >I’d like to cancel my gym membership. I pay $38.00 a month, and the next
+                      payment is due on Sunday, January 17. Please end it from the earliest date you
+                      can.</q
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>“write a note to school saying Leo is off sick today”</dt>
+                  <dd>It writes a short note for the school with today’s date in it.</dd>
+                </div>
+                <div>
+                  <dt>Refunds, repairs, complaints and invitations</dt>
+                  <dd>
+                    These work the same way. If Marley is missing a detail, it leaves a gap in
+                    [brackets] for you to fill in.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+          <section>
+            <div>
+              <h3>Telling you before you ask</h3>
+              <p>
+                Marley can warn you on the page, by email or both. You choose which things are worth
+                an email, and it never sends more than 12 a day.
+              </p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>Two things at the same time</dt>
+                  <dd>
+                    <q
+                      >Mia’s dentist and Parent-teacher meeting overlap on Friday. One starts at
+                      3:30pm and the other at 4pm.</q
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>Something you still need for tomorrow</dt>
+                  <dd>
+                    <q
+                      >Scout bake sale is tomorrow at 9am. Is everything ready? Still on your list:
+                      flour and cupcake cases.</q
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>Bad weather</dt>
+                  <dd>
+                    If it’s going to rain on a game or be icy in the morning, it tells you up to
+                    three days ahead and says what to bring.
+                  </dd>
+                </div>
+                <div>
+                  <dt>A strange charge</dt>
+                  <dd>
+                    <q
+                      >Corner Market charged $23.80 twice on Sunday, December 20. It may be right,
+                      but it’s worth a look.</q
+                    >
+                    It also tells you when a subscription gets more expensive or when you’re about
+                    to go over budget.
+                  </dd>
+                </div>
+                <div>
+                  <dt>A birthday coming up</dt>
+                  <dd>
+                    <q
+                      >Grandma Rose’s birthday is in six days. You noted: likes crosswords and good
+                      tea.</q
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>“email me if my landlord writes”</dt>
+                  <dd>
+                    It emails you when that happens. You can also ask for things like “email me 2
+                    days before rent is due”.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Every morning</dt>
+                  <dd>
+                    If you turn it on, you get a short email every morning with what’s on that day.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+          <section>
+            <div>
+              <h3>Fixing mistakes</h3>
+              <p>
+                If something in a letter is clear, Marley adds it without asking you first. It will
+                get things wrong sometimes, so there are a few ways to fix them.
+              </p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>Undo</dt>
+                  <dd>
+                    This reverses a change and anything that came from it. For example, if you undo
+                    a dinner, its ingredients come off the shopping list.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Amend</dt>
+                  <dd>
+                    You tell Marley why something was wrong, like “I’m waiting on a sofa from them”.
+                    It fixes it and remembers the reason, so it shouldn’t make the same mistake
+                    again.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Moving or canceling an event</dt>
+                  <dd>The to-dos and shopping for that event move with it, or get taken off.</dd>
+                </div>
+                <div>
+                  <dt>When it isn’t sure</dt>
+                  <dd>
+                    If it had to guess a date, or a bill is much higher than last time, it waits for
+                    you to say yes before adding it.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Show me first, Leave alone, Pause</dt>
+                  <dd>
+                    These are settings. The first makes Marley check with you before adding things,
+                    the second lets you name things it should never change, and the third stops it
+                    completely.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+          <section>
+            <div>
+              <h3>Your account and your data</h3>
+              <p>Marley works in the browser on any phone or computer.</p>
+            </div>
+            <div>
+              <dl>
+                <div>
+                  <dt>Start without an account</dt>
+                  <dd>
+                    You can try it without signing up. If you add an email and password later, you
+                    can open your home on your other devices.
+                  </dd>
+                </div>
+                <div>
+                  <dt>On your phone</dt>
+                  <dd>
+                    You can add it to your home screen like an app. It still opens when you have no
+                    signal and saves your changes when you’re back online. On Android you can share
+                    a photo or email straight to it.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Encryption</dt>
+                  <dd>
+                    Everything in your home is encrypted, and every home has a different key. If you
+                    want, you can make it so that only your password opens your home.
+                  </dd>
+                </div>
+                <div>
+                  <dt>If you forget your password</dt>
+                  <dd>
+                    You can get a code by email. If you turned on the password-only setting, you use
+                    a recovery code instead.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Your own AI key</dt>
+                  <dd>
+                    Everyone shares one free Gemini account, which has a daily limit. If you add
+                    your own free key, you don’t have to share.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Using it without AI</dt>
+                  <dd>
+                    If the AI is turned off or busy, Marley can still read clearly written letters
+                    and handle simple requests.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Getting your data out</dt>
+                  <dd>
+                    You can download everything, send your dates to your phone’s calendar, or delete
+                    your home completely.
+                  </dd>
+                </div>
+              </dl>
+              <figure>
+                <img
+                  src="app-phone.png"
+                  width="1650"
+                  height="844"
+                  alt="Marley on a phone: Today, Calendar, Money and Shopping."
+                />
+              </figure>
+            </div>
+          </section>
+        </div>
+      </section>
 
-<section class="part" id="names"><h2>Words you’ll need for the rest</h2><p>The rest of this page explains how Marley works, and it mentions a few companies and technical words. Here’s what each one means.</p>
-<dl class="names">
-<div><dt>Agent</dt><dd><p>An agent is a program that uses AI to actually do things, and not only talk about them. It can also start working without being asked, while a chatbot only answers when you type something.</p></dd></div>
-<div><dt>Fly.io, and a Sprite</dt><dd><p>Fly.io is a company that rents out computers over the internet. A Sprite is a kind of computer they made for agents. It’s a normal Linux computer with its own disk, but it goes to sleep about 30 seconds after people stop using it, and you stop paying for it to run. It wakes up in a second or two when somebody visits the site or an alarm goes off. Marley runs on one of these.</p></dd></div>
-<div><dt>Connector</dt><dd><p>When a program uses another company’s service, it needs an API key, which works like a password. If somebody tricks the program, they could get it to give the key away. With a Fly.io connector, Fly.io holds the key and adds it to each request, so Marley never sees it.</p></dd></div>
-<div><dt>Pinecone</dt><dd><p>Pinecone is a database that can search by meaning. A normal search looks for matching words, so searching for “party at midnight” wouldn’t find “quiet hours are 10pm to 7am”. Pinecone turns every sentence into a list of 1,024 numbers, called a vector, and sentences with similar meanings get similar numbers. To find an answer, it looks for the sentence whose numbers are closest to the question’s.</p>
-<figure class="space"><svg viewBox="0 0 820 250" role="img" aria-label="Sentences as points. A question about a midnight party sits close to the line about quiet hours, and far from the lines about swimming and the boiler."><path d="M150 96 262 66" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 5"/><circle cx="150" cy="96" r="9" fill="var(--red)"/><circle cx="262" cy="66" r="8" fill="var(--ink)"/><circle cx="330" cy="176" r="8" fill="var(--ink)"/><circle cx="600" cy="126" r="8" fill="var(--ink)"/><circle cx="520" cy="216" r="8" fill="var(--ink)"/><text x="40" y="130" style="fill:var(--red)">Can I throw a party at midnight?</text><text x="278" y="60">Quiet hours are 10pm to 7am</text><text x="346" y="182">Ask before painting</text><text x="616" y="132">Goggles for the pool</text><text x="536" y="222">The boiler was serviced</text></svg><figcaption>This is a simplified drawing with two dimensions. The real vectors have 1,024.</figcaption></figure></dd></div>
-<div><dt>Gemini</dt><dd><p>Gemini is Google’s AI model. Marley uses it to read letters, write plans and answer questions, and then checks its work with regular code before adding anything. You can connect Claude or OpenAI instead.</p></dd></div>
-<div><dt>AgentMail</dt><dd><p>AgentMail gives a program its own email address. Marley uses it to get the mail you forward and to send you reminders.</p></dd></div>
-<div><dt>Encryption and hashes</dt><dd><p>Encryption scrambles text so that only someone with the right key can read it. When this page says something is “locked”, that’s what it means. A <b style="font-weight:500">hash</b> is a short code made from a piece of text. If even one letter changes, the hash comes out completely different, so you can use it to check whether something was edited.</p></dd></div>
-</dl></section>
+      <section class="part" id="names">
+        <h2>Words you’ll need for the rest</h2>
+        <p>
+          The rest of this page explains how Marley works, and it mentions a few companies and
+          technical words. Here’s what each one means.
+        </p>
+        <dl class="names">
+          <div>
+            <dt>Agent</dt>
+            <dd>
+              <p>
+                An agent is a program that uses AI to actually do things, and not only talk about
+                them. It can also start working without being asked, while a chatbot only answers
+                when you type something.
+              </p>
+            </dd>
+          </div>
+          <div>
+            <dt>Fly.io, and a Sprite</dt>
+            <dd>
+              <p>
+                Fly.io is a company that rents out computers over the internet. A Sprite is a kind
+                of computer they made for agents. It’s a normal Linux computer with its own disk,
+                but it goes to sleep about 30 seconds after people stop using it, and you stop
+                paying for it to run. It wakes up in a second or two when somebody visits the site
+                or an alarm goes off. Marley runs on one of these.
+              </p>
+            </dd>
+          </div>
+          <div>
+            <dt>Connector</dt>
+            <dd>
+              <p>
+                When a program uses another company’s service, it needs an API key, which works like
+                a password. If somebody tricks the program, they could get it to give the key away.
+                With a Fly.io connector, Fly.io holds the key and adds it to each request, so Marley
+                never sees it.
+              </p>
+            </dd>
+          </div>
+          <div>
+            <dt>Pinecone</dt>
+            <dd>
+              <p>
+                Pinecone is a database that can search by meaning. A normal search looks for
+                matching words, so searching for “party at midnight” wouldn’t find “quiet hours are
+                10pm to 7am”. Pinecone turns every sentence into a list of 1,024 numbers, called a
+                vector, and sentences with similar meanings get similar numbers. To find an answer,
+                it looks for the sentence whose numbers are closest to the question’s.
+              </p>
+              <figure class="space">
+                <svg
+                  viewBox="0 0 820 250"
+                  role="img"
+                  aria-label="Sentences as points. A question about a midnight party sits close to the line about quiet hours, and far from the lines about swimming and the boiler."
+                >
+                  <path
+                    d="M150 96 262 66"
+                    stroke="var(--red)"
+                    stroke-width="2"
+                    stroke-dasharray="5 5"
+                  />
+                  <circle cx="150" cy="96" r="9" fill="var(--red)" />
+                  <circle cx="262" cy="66" r="8" fill="var(--ink)" />
+                  <circle cx="330" cy="176" r="8" fill="var(--ink)" />
+                  <circle cx="600" cy="126" r="8" fill="var(--ink)" />
+                  <circle cx="520" cy="216" r="8" fill="var(--ink)" />
+                  <text x="40" y="130" style="fill: var(--red)">
+                    Can I throw a party at midnight?
+                  </text>
+                  <text x="278" y="60">Quiet hours are 10pm to 7am</text>
+                  <text x="346" y="182">Ask before painting</text>
+                  <text x="616" y="132">Goggles for the pool</text>
+                  <text x="536" y="222">The boiler was serviced</text>
+                </svg>
+                <figcaption>
+                  This is a simplified drawing with two dimensions. The real vectors have 1,024.
+                </figcaption>
+              </figure>
+            </dd>
+          </div>
+          <div>
+            <dt>Gemini</dt>
+            <dd>
+              <p>
+                Gemini is Google’s AI model. Marley uses it to read letters, write plans and answer
+                questions, and then checks its work with regular code before adding anything. You
+                can connect Claude or OpenAI instead.
+              </p>
+            </dd>
+          </div>
+          <div>
+            <dt>AgentMail</dt>
+            <dd>
+              <p>
+                AgentMail gives a program its own email address. Marley uses it to get the mail you
+                forward and to send you reminders.
+              </p>
+            </dd>
+          </div>
+          <div>
+            <dt>Encryption and hashes</dt>
+            <dd>
+              <p>
+                Encryption scrambles text so that only someone with the right key can read it. When
+                this page says something is “locked”, that’s what it means. A
+                <b style="font-weight: 500">hash</b> is a short code made from a piece of text. If
+                even one letter changes, the hash comes out completely different, so you can use it
+                to check whether something was edited.
+              </p>
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-<section class="part" id="night"><h2>What happens to one letter</h2><p>This part follows a single school letter from the moment you take the photo until the reminder the next morning. The dark boxes show the actual code and commands. If you don’t code, you can skip those and it should still make sense.</p>
-<ol class="night">
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Monday, 8:12 pm</span><h3>You photograph a school letter</h3><p>Your browser reads the text out of the photo, so the photo itself isn’t uploaded. Marley only gets the words. Handwriting is the exception: if you agree, that one photo goes to Gemini.</p>
-<p>Gemini then makes a list of what it found. For every item, it has to copy the exact sentence it came from. If that sentence isn’t really in the letter, Marley throws the item out, because the AI probably made a mistake. It also checks that the dates and prices match the letter.</p>
-<p>Before Marley adds something, it writes down what it’s about to do, and afterwards it marks it as done. Because of that, it can undo things later, and it can recover if the computer crashes halfway through.</p></div><div class="work"><pre tabindex="0"><i># ai.py: a quote that isn’t in the letter</i>
+      <section class="part" id="night">
+        <h2>What happens to one letter</h2>
+        <p>
+          This part follows a single school letter from the moment you take the photo until the
+          reminder the next morning. The dark boxes show the actual code and commands. If you don’t
+          code, you can skip those and it should still make sense.
+        </p>
+        <ol class="night">
+          <li>
+            <svg viewBox="0 0 44 58" aria-hidden="true">
+              <rect x="7" y="5" width="30" height="48" rx="15" />
+            </svg>
+            <div>
+              <span class="when">Monday, 8:12 pm</span>
+              <h3>You photograph a school letter</h3>
+              <p>
+                Your browser reads the text out of the photo, so the photo itself isn’t uploaded.
+                Marley only gets the words. Handwriting is the exception: if you agree, that one
+                photo goes to Gemini.
+              </p>
+              <p>
+                Gemini then makes a list of what it found. For every item, it has to copy the exact
+                sentence it came from. If that sentence isn’t really in the letter, Marley throws
+                the item out, because the AI probably made a mistake. It also checks that the dates
+                and prices match the letter.
+              </p>
+              <p>
+                Before Marley adds something, it writes down what it’s about to do, and afterwards
+                it marks it as done. Because of that, it can undo things later, and it can recover
+                if the computer crashes halfway through.
+              </p>
+            </div>
+            <div class="work">
+              <pre tabindex="0"><i># ai.py: a quote that isn’t in the letter</i>
 <b>if</b> _flat(quote) <b>not in</b> flat:
     dropped += 1; <b>continue</b></pre>
-<pre tabindex="0"><i># world.py: before anything is touched</i>
+              <pre tabindex="0"><i># world.py: before anything is touched</i>
 journal.append("<b>intended</b>", link, {…})
 ref, post = self._do(link, …)
-journal.append("<b>done</b>", link, {…})</pre></div><figure class="wide"><img src="shot-letter.png" width="2000" height="696" alt="A school letter with two sentences underlined, next to a science fair added to the calendar and an $18 class trip added to the bills."></figure></li>
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:12 pm, a moment later</span><h3>The letter gets encrypted and sent to Pinecone</h3><p>Every home has its own secret key. Before a sentence goes to Pinecone, Marley encrypts the text and replaces each word with a code that only that key can produce. It also scrambles the vector by rotating it in a secret way. It also adds a little random noise. The distances stay almost the same, so Pinecone can still find the closest match.</p>
-<p>So Pinecone can search the letters, but it can’t read what’s stored.</p>
-<p>You can try it with your own sentence here. It runs the same steps as <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/vault.py"><code>vault.py</code></a> inside your browser, and nothing you type gets sent anywhere.</p></div><div class="work"><div class="try" id="lock"><label for="line">Type a sentence</label><textarea id="line" maxlength="300">Leo’s class is now nut-free, so no peanut butter in lunch boxes, please.</textarea>
-<dl><dt>_id</dt><dd><code id="l-id"></code></dd><dt>box</dt><dd><code id="l-box"></code></dd><dt>words</dt><dd><div class="tags" id="l-words"></div></dd></dl>
-<div class="go"><button class="btn small" id="l-open" type="button">Open it with this key</button><button class="btn small" id="l-wrong" type="button">Try another home’s key</button><button class="act" id="l-new" type="button">Make a new key</button></div><p class="verdict" id="l-said" role="status"></p></div></div></li>
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:20 pm</span><h3>Dana sends a text and you ask about it</h3><p>Dana’s text says “I’m bringing PB&amp;J sandwiches for everyone on Saturday!” You ask Marley, “Is Dana’s food safe for Leo?”</p>
-<p>You need both messages to answer that. The school letter says Leo’s class is nut-free but doesn’t mention Dana, and Dana’s text doesn’t mention nuts. Marley sends Pinecone one request that searches in three ways: by meaning, by related words and by exact words. Pinecone combines the results into one list.</p>
-<p>The results are still encrypted, so Marley decrypts them on the Sprite. Then a second Pinecone model, called a reranker, sorts them by how well they answer the question. Gemini writes the answer using only those sentences.</p>
-<p>When I timed this on the live site, it took 1.06 seconds.</p></div><div class="work"><figure><img src="shot-ask.png" width="1500" height="529" alt="The answer: No. Dana is bringing peanut butter sandwiches, but Leo’s class is nut-free. The two lines it came from are listed underneath."></figure>
-<pre tabindex="0">POST /indexes/<b>marley-sealed</b>
+journal.append("<b>done</b>", link, {…})</pre>
+            </div>
+            <figure class="wide">
+              <img
+                src="shot-letter.png"
+                width="2000"
+                height="696"
+                alt="A school letter with two sentences underlined, next to a science fair added to the calendar and an $18 class trip added to the bills."
+              />
+            </figure>
+          </li>
+          <li>
+            <svg viewBox="0 0 44 58" aria-hidden="true">
+              <rect x="7" y="5" width="30" height="48" rx="15" />
+            </svg>
+            <div>
+              <span class="when">8:12 pm, a moment later</span>
+              <h3>The letter gets encrypted and sent to Pinecone</h3>
+              <p>
+                Every home has its own secret key. Before a sentence goes to Pinecone, Marley
+                encrypts the text and replaces each word with a code that only that key can produce.
+                It also scrambles the vector by rotating it in a secret way. It also adds a little
+                random noise. The distances stay almost the same, so Pinecone can still find the
+                closest match.
+              </p>
+              <p>So Pinecone can search the letters, but it can’t read what’s stored.</p>
+              <p>
+                You can try it with your own sentence here. It runs the same steps as
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/vault.py"
+                  ><code>vault.py</code></a
+                >
+                inside your browser, and nothing you type gets sent anywhere.
+              </p>
+            </div>
+            <div class="work">
+              <div class="try" id="lock">
+                <label for="line">Type a sentence</label
+                ><textarea id="line" maxlength="300">
+Leo’s class is now nut-free, so no peanut butter in lunch boxes, please.</textarea>
+                <dl>
+                  <dt>_id</dt>
+                  <dd><code id="l-id"></code></dd>
+                  <dt>box</dt>
+                  <dd><code id="l-box"></code></dd>
+                  <dt>words</dt>
+                  <dd><div class="tags" id="l-words"></div></dd>
+                </dl>
+                <div class="go">
+                  <button class="btn small" id="l-open" type="button">Open it with this key</button
+                  ><button class="btn small" id="l-wrong" type="button">
+                    Try another home’s key</button
+                  ><button class="act" id="l-new" type="button">Make a new key</button>
+                </div>
+                <p class="verdict" id="l-said" role="status"></p>
+              </div>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 44 58" aria-hidden="true">
+              <rect x="7" y="5" width="30" height="48" rx="15" />
+            </svg>
+            <div>
+              <span class="when">8:20 pm</span>
+              <h3>Dana sends a text and you ask about it</h3>
+              <p>
+                Dana’s text says “I’m bringing PB&amp;J sandwiches for everyone on Saturday!” You
+                ask Marley, “Is Dana’s food safe for Leo?”
+              </p>
+              <p>
+                You need both messages to answer that. The school letter says Leo’s class is
+                nut-free but doesn’t mention Dana, and Dana’s text doesn’t mention nuts. Marley
+                sends Pinecone one request that searches in three ways: by meaning, by related words
+                and by exact words. Pinecone combines the results into one list.
+              </p>
+              <p>
+                The results are still encrypted, so Marley decrypts them on the Sprite. Then a
+                second Pinecone model, called a reranker, sorts them by how well they answer the
+                question. Gemini writes the answer using only those sentences.
+              </p>
+              <p>When I timed this on the live site, it took 1.06 seconds.</p>
+            </div>
+            <div class="work">
+              <figure>
+                <img
+                  src="shot-ask.png"
+                  width="1500"
+                  height="529"
+                  alt="The answer: No. Dana is bringing peanut butter sandwiches, but Leo’s class is nut-free. The two lines it came from are listed underneath."
+                />
+              </figure>
+              <pre tabindex="0">
+POST /indexes/<b>marley-sealed</b>
      /namespaces/h7c1e…/documents/search
 {
   "score_by": [
@@ -163,10 +1705,33 @@ journal.append("<b>done</b>", link, {…})</pre></div><figure class="wide"><img 
     "words":   { "weight": 0.6 } } },
   "filter":  { "kind": { "$eq": "a41f…" } },
   "include_fields": ["box"]
-}</pre></div></li>
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:31 pm</span><h3>You ask for a reminder and close the tab</h3><p>You type “email me the day before the class trip is due”. Marley figures out that this means 9am tomorrow and sets an alarm on the Sprite.</p>
-<p>Fly.io calls these alarms automations, and Marley uses two of them. One is set for the exact minute the next thing is due, and it moves whenever your plans change. The other one goes off every 15 minutes during the day to check for new mail.</p>
-<p>The <code>sleep_if_woken</code> option tells the Sprite to go back to sleep when the job is done, but only if it was asleep before. If somebody is using the app at that moment, it stays on.</p></div><div class="work"><pre tabindex="0"><i># wake.py: minute 0, hour 15, day 12, month 1
+}</pre>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 44 58" aria-hidden="true">
+              <rect x="7" y="5" width="30" height="48" rx="15" />
+            </svg>
+            <div>
+              <span class="when">8:31 pm</span>
+              <h3>You ask for a reminder and close the tab</h3>
+              <p>
+                You type “email me the day before the class trip is due”. Marley figures out that
+                this means 9am tomorrow and sets an alarm on the Sprite.
+              </p>
+              <p>
+                Fly.io calls these alarms automations, and Marley uses two of them. One is set for
+                the exact minute the next thing is due, and it moves whenever your plans change. The
+                other one goes off every 15 minutes during the day to check for new mail.
+              </p>
+              <p>
+                The <code>sleep_if_woken</code> option tells the Sprite to go back to sleep when the
+                job is done, but only if it was asleep before. If somebody is using the app at that
+                moment, it stays on.
+              </p>
+            </div>
+            <div class="work">
+              <pre tabindex="0"><i># wake.py: minute 0, hour 15, day 12, month 1
 # (9am in Chicago is 15:00 UTC)</i>
 sprite-env automation create <b>marley-next</b> \
   --cron "<b>0 15 12 1 *</b>" --exec --timeout 120 \
@@ -175,78 +1740,645 @@ sprite-env automation create <b>marley-next</b> \
 
 sprite-env automation create <b>marley-mail</b> \
   --cron "<b>*/15 0,1,2,3,13,14,15,…,23 * * *</b>" …</pre>
-<figure><img src="shot-alerts.png" width="1212" height="628" alt="Marley’s settings for when it writes to you: when something matters, when mail is urgent, one hour before things on the calendar, when my landlord writes, when a bill over $100 comes in."><figcaption>You can pick what Marley emails you about, or describe it in your own words.</figcaption></figure></div></li>
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:32 pm</span><h3>The computer goes to sleep</h3><p>When nobody is connected, Fly.io pauses the Sprite. A household app isn’t used for most of the day, so this saves a lot. While it’s asleep you only pay for storage.</p></div><div class="work"><p>I wanted to check that this really works, so I set up a second Sprite with a small program that saved the time twice a second, and an alarm for 22:24:00. Then I left it alone with nobody connected. The gaps in the chart are when it was asleep.</p></div><div class="wide"><div class="scroll" tabindex="0"><svg class="sleep" id="trace" viewBox="0 0 1040 150" role="img" aria-label="Awake from 22:19:16 to 22:19:46. Frozen for 254.8 seconds. Awake at 22:24:01.0, the job ran at 22:24:01.5, and it froze again straight after, for another 119 seconds."></svg></div>
-<div class="live" id="live"><p>Checking this machine…</p></div></div></li>
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Tuesday, 9:00 am</span><h3>It wakes up and emails you</h3><p>At 9am the alarm goes off and the Sprite starts again within a second or two. If it was only asleep for a short time, it continues where it stopped. After a longer sleep its memory is cleared, so Fly.io starts Marley again and it loads everything from the disk. That works because Marley never keeps anything important only in memory.</p>
-<p>Then it reads any new mail, sets scams aside, emails you about what’s due, sets the next alarm and goes back to sleep. All of this happens without anyone opening the app.</p>
-<p>You can reply to the email. If you write “done”, it checks the item off, and if you write “later”, it reminds you again tomorrow.</p></div><div class="work"><div class="mailcard"><b>Class trip</b><p>Class trip, $18.00, is due tomorrow.</p><p>Reply “done” to tick it off, or “later” to be asked again tomorrow.<br>Marley</p></div>
-<pre tabindex="0">A round: 1 home, 1 sent. Next: 0 23 15 1 *</pre></div></li>
-<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Any day</span><h3>The computer gets deleted</h3><p>Now imagine the Sprite gets deleted, including its disk. You start Marley on a new one and sign in.</p>
-<p>Marley uses your email and password to find your home’s encrypted key in Pinecone and unlock it. Then it downloads the last full copy of your home and every change since then, and uses the hashes to check that nothing was altered.</p>
-<p>I tested this by deleting all the data and the server’s own key, and then signing in on an empty server. Everything came back in half a second, and undo still worked. If you type the wrong password, it finds nothing.</p></div><div class="work"><figure><img src="shot-pinecone.png" width="1212" height="770" alt="A sentence as you see it, above the same sentence as Pinecone holds it: encrypted text, five keyed word tags and the first few numbers of a vector."><figcaption>There’s a button in Settings called “See what Pinecone holds”. It loads one of your sentences and shows you both versions.</figcaption></figure>
-<pre tabindex="0">password ─scrypt→ <b>where it is</b>, and what opens it
+              <figure>
+                <img
+                  src="shot-alerts.png"
+                  width="1212"
+                  height="628"
+                  alt="Marley’s settings for when it writes to you: when something matters, when mail is urgent, one hour before things on the calendar, when my landlord writes, when a bill over $100 comes in."
+                />
+                <figcaption>
+                  You can pick what Marley emails you about, or describe it in your own words.
+                </figcaption>
+              </figure>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 44 58" aria-hidden="true">
+              <rect x="7" y="5" width="30" height="48" rx="15" />
+            </svg>
+            <div>
+              <span class="when">8:32 pm</span>
+              <h3>The computer goes to sleep</h3>
+              <p>
+                When nobody is connected, Fly.io pauses the Sprite. A household app isn’t used for
+                most of the day, so this saves a lot. While it’s asleep you only pay for storage.
+              </p>
+            </div>
+            <div class="work">
+              <p>
+                I wanted to check that this really works, so I set up a second Sprite with a small
+                program that saved the time twice a second, and an alarm for 22:24:00. Then I left
+                it alone with nobody connected. The gaps in the chart are when it was asleep.
+              </p>
+            </div>
+            <div class="wide">
+              <div class="scroll" tabindex="0">
+                <svg
+                  class="sleep"
+                  id="trace"
+                  viewBox="0 0 1040 150"
+                  role="img"
+                  aria-label="Awake from 22:19:16 to 22:19:46. Frozen for 254.8 seconds. Awake at 22:24:01.0, the job ran at 22:24:01.5, and it froze again straight after, for another 119 seconds."
+                ></svg>
+              </div>
+              <div class="live" id="live"><p>Checking this machine…</p></div>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 44 58" aria-hidden="true">
+              <rect x="7" y="5" width="30" height="48" rx="15" />
+            </svg>
+            <div>
+              <span class="when">Tuesday, 9:00 am</span>
+              <h3>It wakes up and emails you</h3>
+              <p>
+                At 9am the alarm goes off and the Sprite starts again within a second or two. If it
+                was only asleep for a short time, it continues where it stopped. After a longer
+                sleep its memory is cleared, so Fly.io starts Marley again and it loads everything
+                from the disk. That works because Marley never keeps anything important only in
+                memory.
+              </p>
+              <p>
+                Then it reads any new mail, sets scams aside, emails you about what’s due, sets the
+                next alarm and goes back to sleep. All of this happens without anyone opening the
+                app.
+              </p>
+              <p>
+                You can reply to the email. If you write “done”, it checks the item off, and if you
+                write “later”, it reminds you again tomorrow.
+              </p>
+            </div>
+            <div class="work">
+              <div class="mailcard">
+                <b>Class trip</b>
+                <p>Class trip, $18.00, is due tomorrow.</p>
+                <p>
+                  Reply “done” to tick it off, or “later” to be asked again tomorrow.<br />Marley
+                </p>
+              </div>
+              <pre tabindex="0">A round: 1 home, 1 sent. Next: 0 23 15 1 *</pre>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 44 58" aria-hidden="true">
+              <rect x="7" y="5" width="30" height="48" rx="15" />
+            </svg>
+            <div>
+              <span class="when">Any day</span>
+              <h3>The computer gets deleted</h3>
+              <p>
+                Now imagine the Sprite gets deleted, including its disk. You start Marley on a new
+                one and sign in.
+              </p>
+              <p>
+                Marley uses your email and password to find your home’s encrypted key in Pinecone
+                and unlock it. Then it downloads the last full copy of your home and every change
+                since then, and uses the hashes to check that nothing was altered.
+              </p>
+              <p>
+                I tested this by deleting all the data and the server’s own key, and then signing in
+                on an empty server. Everything came back in half a second, and undo still worked. If
+                you type the wrong password, it finds nothing.
+              </p>
+            </div>
+            <div class="work">
+              <figure>
+                <img
+                  src="shot-pinecone.png"
+                  width="1212"
+                  height="770"
+                  alt="A sentence as you see it, above the same sentence as Pinecone holds it: encrypted text, five keyed word tags and the first few numbers of a vector."
+                />
+                <figcaption>
+                  There’s a button in Settings called “See what Pinecone holds”. It loads one of
+                  your sentences and shows you both versions.
+                </figcaption>
+              </figure>
+              <pre tabindex="0">password ─scrypt→ <b>where it is</b>, and what opens it
         ─fetch→  your home’s key
         ─fetch→  last snapshot
-        ─fetch→  every event since, <b>each hash checked</b></pre></div></li>
-</ol></section>
+        ─fetch→  every event since, <b>each hash checked</b></pre>
+            </div>
+          </li>
+        </ol>
+      </section>
 
-<section class="part" id="undo"><h2>How undo works</h2>
-<div class="pair"><div><p>Marley adds clear things without asking, so undoing them has to be easy. Every change is saved in a history, along with how to reverse it and which other changes it depends on.</p>
-<p>For example, if you cancel Grandma’s visit, the to-do for the guest bed and the scones on the shopping list are removed too. When you press Undo, all three come back. If you edited one of them in the meantime, your edit is kept.</p>
-<p>Each entry in the history has a hash, and the hash is made from that entry plus the one before it. If someone changes an old entry, the hashes stop matching. Marley checks this when it restores a home from Pinecone.</p>
-<p>You can try it here by editing any of the lines. The hashes are calculated in your browser, the same way <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/journal.py"><code>journal.py</code></a> does it.</p></div>
-<div class="try" id="hist"><label id="c-label">The history of one home</label><ol class="rows" id="c-rows" aria-labelledby="c-label"></ol><p class="verdict" id="c-said" role="status"></p><div class="go"><button class="btn small" type="button" id="c-back">Put it back</button></div></div></div></section>
+      <section class="part" id="undo">
+        <h2>How undo works</h2>
+        <div class="pair">
+          <div>
+            <p>
+              Marley adds clear things without asking, so undoing them has to be easy. Every change
+              is saved in a history, along with how to reverse it and which other changes it depends
+              on.
+            </p>
+            <p>
+              For example, if you cancel Grandma’s visit, the to-do for the guest bed and the scones
+              on the shopping list are removed too. When you press Undo, all three come back. If you
+              edited one of them in the meantime, your edit is kept.
+            </p>
+            <p>
+              Each entry in the history has a hash, and the hash is made from that entry plus the
+              one before it. If someone changes an old entry, the hashes stop matching. Marley
+              checks this when it restores a home from Pinecone.
+            </p>
+            <p>
+              You can try it here by editing any of the lines. The hashes are calculated in your
+              browser, the same way
+              <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/journal.py"
+                ><code>journal.py</code></a
+              >
+              does it.
+            </p>
+          </div>
+          <div class="try" id="hist">
+            <label id="c-label">The history of one home</label>
+            <ol class="rows" id="c-rows" aria-labelledby="c-label"></ol>
+            <p class="verdict" id="c-said" role="status"></p>
+            <div class="go">
+              <button class="btn small" type="button" id="c-back">Put it back</button>
+            </div>
+          </div>
+        </div>
+      </section>
 
-<section class="part" id="map"><h2>How the pieces connect</h2><p>Everything runs on one Sprite. When Marley needs a service that requires a key, the request goes through a Fly.io connector. The weather and Wikipedia are free to use without a key, so it contacts those directly.</p><div class="map scroll" tabindex="0"><svg viewBox="0 0 1120 560" role="img" aria-label="Your browser talks to the Sprite. Everything the Sprite sends out goes through Fly.io’s connector gateway, which adds the keys, and on to Gemini, AgentMail and Pinecone.">
-<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="var(--red)"/></marker></defs>
-<g fill="none" stroke="var(--strong)" stroke-width="1.5"><rect x="1" y="150" width="210" height="250"/><rect x="900" y="1" width="219" height="118"/><rect x="900" y="146" width="219" height="118"/></g>
-<rect x="292" y="60" width="350" height="440" fill="#17233d" stroke="var(--strong)"/><rect x="900" y="292" width="219" height="267" fill="#17233d" stroke="var(--strong)"/>
-<rect x="716" y="60" width="112" height="440" fill="var(--brasswash)" stroke="var(--brass)"/>
-<text class="t" x="20" y="190">Your browser</text><text x="20" y="232">Reads photos and PDFs</text><text x="20" y="262">Works without a signal</text><text class="s" x="20" y="308">Only words are sent,</text><text class="s" x="20" y="332">never the picture</text>
-<text class="t o" x="316" y="102">Fly.io Sprite</text>
-<g stroke="#3b4e7c" fill="#1f2f54"><rect x="316" y="126" width="302" height="62"/><rect x="316" y="200" width="302" height="62"/><rect x="316" y="274" width="302" height="62"/><rect x="316" y="348" width="302" height="62"/><rect x="316" y="422" width="302" height="54"/></g>
-<text class="o" x="332" y="152">Agent</text><text class="os" x="332" y="175">reads, plans, checks, adds</text><text class="o" x="332" y="226">History</text><text class="os" x="332" y="249">every change, and how to undo it</text><text class="o" x="332" y="300">Lock</text><text class="os" x="332" y="323">the only place a home is opened</text><text class="o" x="332" y="374">Alarms</text><text class="os" x="332" y="397">wake the Sprite, then let it sleep</text><text class="o" x="332" y="455">Disk, kept while it sleeps</text>
-<text class="t" x="732" y="102" style="fill:var(--ink)">Fly.io</text><text x="732" y="128">connectors</text><text class="s" x="732" y="250">The keys</text><text class="s" x="732" y="273">are here,</text><text class="s" x="732" y="296">not on the</text><text class="s" x="732" y="319">Sprite</text>
-<text class="t" x="918" y="40">Gemini</text><text class="s" x="918" y="70">reads letters,</text><text class="s" x="918" y="93">answers and plans</text><text class="t" x="918" y="185">AgentMail</text><text class="s" x="918" y="215">mail in,</text><text class="s" x="918" y="238">reminders out</text>
-<text class="t o" x="918" y="331">Pinecone</text><text class="o" x="918" y="368">marley-sealed</text><text class="os" x="918" y="391">every line, searchable</text><text class="os" x="918" y="413">and locked</text><text class="o" x="918" y="452">marley-vault</text><text class="os" x="918" y="475">history, snapshots</text><text class="os" x="918" y="497">and keys, all locked</text><text class="os" x="918" y="535">embeds and reranks</text>
-<g stroke="var(--red)" stroke-width="2" fill="none" marker-end="url(#ah)" marker-start="url(#ah)"><path d="M215 275H288"/><path d="M646 280H712"/><path d="M832 72H896"/><path d="M832 205H896"/><path d="M832 420H896"/></g></svg></div></section>
+      <section class="part" id="map">
+        <h2>How the pieces connect</h2>
+        <p>
+          Everything runs on one Sprite. When Marley needs a service that requires a key, the
+          request goes through a Fly.io connector. The weather and Wikipedia are free to use without
+          a key, so it contacts those directly.
+        </p>
+        <div class="map scroll" tabindex="0">
+          <svg
+            viewBox="0 0 1120 560"
+            role="img"
+            aria-label="Your browser talks to the Sprite. Everything the Sprite sends out goes through Fly.io’s connector gateway, which adds the keys, and on to Gemini, AgentMail and Pinecone."
+          >
+            <defs>
+              <marker
+                id="ah"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="8"
+                markerHeight="8"
+                orient="auto-start-reverse"
+              >
+                <path d="M0 0 10 5 0 10Z" fill="var(--red)" />
+              </marker>
+            </defs>
+            <g fill="none" stroke="var(--strong)" stroke-width="1.5">
+              <rect x="1" y="150" width="210" height="250" />
+              <rect x="900" y="1" width="219" height="118" />
+              <rect x="900" y="146" width="219" height="118" />
+            </g>
+            <rect x="292" y="60" width="350" height="440" fill="#17233d" stroke="var(--strong)" />
+            <rect x="900" y="292" width="219" height="267" fill="#17233d" stroke="var(--strong)" />
+            <rect
+              x="716"
+              y="60"
+              width="112"
+              height="440"
+              fill="var(--brasswash)"
+              stroke="var(--brass)"
+            />
+            <text class="t" x="20" y="190">Your browser</text>
+            <text x="20" y="232">Reads photos and PDFs</text>
+            <text x="20" y="262">Works without a signal</text>
+            <text class="s" x="20" y="308">Only words are sent,</text>
+            <text class="s" x="20" y="332">never the picture</text>
+            <text class="t o" x="316" y="102">Fly.io Sprite</text>
+            <g stroke="#3b4e7c" fill="#1f2f54">
+              <rect x="316" y="126" width="302" height="62" />
+              <rect x="316" y="200" width="302" height="62" />
+              <rect x="316" y="274" width="302" height="62" />
+              <rect x="316" y="348" width="302" height="62" />
+              <rect x="316" y="422" width="302" height="54" />
+            </g>
+            <text class="o" x="332" y="152">Agent</text>
+            <text class="os" x="332" y="175">reads, plans, checks, adds</text>
+            <text class="o" x="332" y="226">History</text>
+            <text class="os" x="332" y="249">every change, and how to undo it</text>
+            <text class="o" x="332" y="300">Lock</text>
+            <text class="os" x="332" y="323">the only place a home is opened</text>
+            <text class="o" x="332" y="374">Alarms</text>
+            <text class="os" x="332" y="397">wake the Sprite, then let it sleep</text>
+            <text class="o" x="332" y="455">Disk, kept while it sleeps</text>
+            <text class="t" x="732" y="102" style="fill: var(--ink)">Fly.io</text>
+            <text x="732" y="128">connectors</text>
+            <text class="s" x="732" y="250">The keys</text>
+            <text class="s" x="732" y="273">are here,</text>
+            <text class="s" x="732" y="296">not on the</text>
+            <text class="s" x="732" y="319">Sprite</text>
+            <text class="t" x="918" y="40">Gemini</text>
+            <text class="s" x="918" y="70">reads letters,</text>
+            <text class="s" x="918" y="93">answers and plans</text>
+            <text class="t" x="918" y="185">AgentMail</text>
+            <text class="s" x="918" y="215">mail in,</text>
+            <text class="s" x="918" y="238">reminders out</text>
+            <text class="t o" x="918" y="331">Pinecone</text>
+            <text class="o" x="918" y="368">marley-sealed</text>
+            <text class="os" x="918" y="391">every line, searchable</text>
+            <text class="os" x="918" y="413">and locked</text>
+            <text class="o" x="918" y="452">marley-vault</text>
+            <text class="os" x="918" y="475">history, snapshots</text>
+            <text class="os" x="918" y="497">and keys, all locked</text>
+            <text class="os" x="918" y="535">embeds and reranks</text>
+            <g
+              stroke="var(--red)"
+              stroke-width="2"
+              fill="none"
+              marker-end="url(#ah)"
+              marker-start="url(#ah)"
+            >
+              <path d="M215 275H288" />
+              <path d="M646 280H712" />
+              <path d="M832 72H896" />
+              <path d="M832 205H896" />
+              <path d="M832 420H896" />
+            </g>
+          </svg>
+        </div>
+      </section>
 
-<section class="part" id="fly"><h2>How it uses Fly.io</h2><table class="feat"><thead><tr><th scope="col">Feature</th><th scope="col">How Marley uses it</th><th scope="col">Code</th></tr></thead><tbody><tr><th scope="row">Sprite</th><td>This is the computer that runs everything: the website, the agent, the database and the alarms. It’s one Python program with SQLite files, so there’s no other server.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/server.py"><code>server.py</code></a></td></tr><tr><th scope="row">Automations</th><td>These are the two alarms. Marley creates, moves and deletes them itself, which is how it can do things when nobody is using it.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/wake.py"><code>wake.py</code></a></td></tr><tr><th scope="row">Sleeping and waking</th><td>Marley only has a few seconds of work to do on most days, so the Sprite is asleep the rest of the time. It keeps a log of when it slept, which is what you see further up on this page.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/pulse.py"><code>pulse.py</code></a></td></tr><tr><th scope="row">Connectors</th><td>Marley uses these for Pinecone, Gemini and AgentMail. These keys aren’t stored on the Sprite, so even if a letter managed to trick Marley, it couldn’t give them away.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/apps/gateway.py"><code>gateway.py</code></a></td></tr><tr><th scope="row">Disk that keeps its files</th><td>The history of each home is a file on the Sprite’s disk. Changes are written down before they’re made, so if it crashes in the middle, it can work out whether to finish them.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/journal.py"><code>journal.py</code></a></td></tr><tr><th scope="row">Services</th><td>If Marley stops, Fly.io starts it again. I killed it three times with <code>kill -9</code>, and it was back in 0.4 to 3 seconds.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/scripts/deploy.sh"><code>deploy.sh</code></a></td></tr><tr><th scope="row">Checkpoints</th><td>A checkpoint is a saved copy of the whole computer. From the command line, Marley can also fix code. It saves a checkpoint, tries a fix, and restores the whole computer if the fix doesn’t work. It can work with GitHub, Linear and Discord there too.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/rewind.py"><code>rewind.py</code></a></td></tr></tbody></table></section>
-<section class="part" id="pinecone"><h2>How it uses Pinecone</h2><table class="feat"><thead><tr><th scope="col">Feature</th><th scope="col">How Marley uses it</th><th scope="col">Code</th></tr></thead><tbody><tr><th scope="row">Three kinds of search in one request</th><td>Marley searches by meaning, by related words and by exact words, all at once. Pinecone combines the three lists based on how high each result ranked (this is called weighted RRF), and I gave meaning the most weight.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Hosted embeddings</th><td><code>llama-text-embed-v2</code> makes the vectors for meaning, and <code>pinecone-sparse-english-v0</code> makes the ones for related words.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Hosted reranker</th><td><code>bge-reranker-v2-m3</code> sorts the results by how well they answer the question. If even the best score is low, Marley says it doesn’t know.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/papers.py"><code>papers.py</code></a></td></tr><tr><th scope="row"><code>$match_all</code> filter</th><td>If your question has a policy or invoice number in it, Marley only accepts results with exactly that number.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Namespaces</th><td>A namespace is a separate section of the database. Each home gets its own, and the name doesn’t reveal who it belongs to. When you delete your account, the section is emptied.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Delete by filter</th><td>When you delete a letter, all of its sentences are removed with one request.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">A second index for backups</th><td>The second index stores an encrypted copy of each home’s history, and it’s updated whenever something changes.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/mind.py"><code>mind.py</code></a></td></tr><tr><th scope="row">A namespace for keys</th><td>This stores each home’s key, encrypted with the owner’s password. It’s what lets you sign in from a brand new computer.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/accounts.py"><code>accounts.py</code></a></td></tr><tr><th scope="row">Lessons</th><td>When you tell Marley why something was wrong, it saves the reason. Before it does something similar, it searches for reasons with a similar meaning.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/lessons.py"><code>lessons.py</code></a>, <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/mind.py"><code>mind.py</code></a></td></tr></tbody></table></section>
+      <section class="part" id="fly">
+        <h2>How it uses Fly.io</h2>
+        <table class="feat">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">How Marley uses it</th>
+              <th scope="col">Code</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Sprite</th>
+              <td>
+                This is the computer that runs everything: the website, the agent, the database and
+                the alarms. It’s one Python program with SQLite files, so there’s no other server.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/server.py"
+                  ><code>server.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Automations</th>
+              <td>
+                These are the two alarms. Marley creates, moves and deletes them itself, which is
+                how it can do things when nobody is using it.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/wake.py"
+                  ><code>wake.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Sleeping and waking</th>
+              <td>
+                Marley only has a few seconds of work to do on most days, so the Sprite is asleep
+                the rest of the time. It keeps a log of when it slept, which is what you see further
+                up on this page.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/pulse.py"
+                  ><code>pulse.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Connectors</th>
+              <td>
+                Marley uses these for Pinecone, Gemini and AgentMail. These keys aren’t stored on
+                the Sprite, so even if a letter managed to trick Marley, it couldn’t give them away.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/apps/gateway.py"
+                  ><code>gateway.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Disk that keeps its files</th>
+              <td>
+                The history of each home is a file on the Sprite’s disk. Changes are written down
+                before they’re made, so if it crashes in the middle, it can work out whether to
+                finish them.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/journal.py"
+                  ><code>journal.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Services</th>
+              <td>
+                If Marley stops, Fly.io starts it again. I killed it three times with
+                <code>kill -9</code>, and it was back in 0.4 to 3 seconds.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/scripts/deploy.sh"
+                  ><code>deploy.sh</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Checkpoints</th>
+              <td>
+                A checkpoint is a saved copy of the whole computer. From the command line, Marley
+                can also fix code. It saves a checkpoint, tries a fix, and restores the whole
+                computer if the fix doesn’t work. It can work with GitHub, Linear and Discord there
+                too.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/rewind.py"
+                  ><code>rewind.py</code></a
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="part" id="pinecone">
+        <h2>How it uses Pinecone</h2>
+        <table class="feat">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">How Marley uses it</th>
+              <th scope="col">Code</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Three kinds of search in one request</th>
+              <td>
+                Marley searches by meaning, by related words and by exact words, all at once.
+                Pinecone combines the three lists based on how high each result ranked (this is
+                called weighted RRF), and I gave meaning the most weight.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"
+                  ><code>sealed.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Hosted embeddings</th>
+              <td>
+                <code>llama-text-embed-v2</code> makes the vectors for meaning, and
+                <code>pinecone-sparse-english-v0</code> makes the ones for related words.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"
+                  ><code>sealed.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Hosted reranker</th>
+              <td>
+                <code>bge-reranker-v2-m3</code> sorts the results by how well they answer the
+                question. If even the best score is low, Marley says it doesn’t know.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/papers.py"
+                  ><code>papers.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row"><code>$match_all</code> filter</th>
+              <td>
+                If your question has a policy or invoice number in it, Marley only accepts results
+                with exactly that number.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"
+                  ><code>sealed.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Namespaces</th>
+              <td>
+                A namespace is a separate section of the database. Each home gets its own, and the
+                name doesn’t reveal who it belongs to. When you delete your account, the section is
+                emptied.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"
+                  ><code>sealed.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Delete by filter</th>
+              <td>When you delete a letter, all of its sentences are removed with one request.</td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"
+                  ><code>sealed.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">A second index for backups</th>
+              <td>
+                The second index stores an encrypted copy of each home’s history, and it’s updated
+                whenever something changes.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/mind.py"
+                  ><code>mind.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">A namespace for keys</th>
+              <td>
+                This stores each home’s key, encrypted with the owner’s password. It’s what lets you
+                sign in from a brand new computer.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/accounts.py"
+                  ><code>accounts.py</code></a
+                >
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Lessons</th>
+              <td>
+                When you tell Marley why something was wrong, it saves the reason. Before it does
+                something similar, it searches for reasons with a similar meaning.
+              </td>
+              <td>
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/lessons.py"
+                  ><code>lessons.py</code></a
+                >,
+                <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/mind.py"
+                  ><code>mind.py</code></a
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
 
-<section class="part" id="both"><h2>Why it needs both of them</h2><div class="pair">
-<div><h3>If it ran on a normal server</h3><p>The server would have to be on all day for a few seconds of work. You could split it into cloud functions, but then you’d also need a separate database, a scheduler and somewhere to store the keys. A Sprite has all of those, and it turns itself off when it isn’t needed.</p></div>
-<div><h3>If the vectors were stored on the Sprite</h3><p>Searching would still work, but if the Sprite was deleted, you’d lose everything. The data needs to be somewhere else too, and because it’s somewhere else, it needs to be encrypted.</p></div>
-<div><h3>If it only had Fly.io</h3><p>It could still wake up and remind you about things, but it could only search for exact words. If you asked “Can I throw a party at midnight?”, it wouldn’t find anything, because the lease says “Quiet hours are 10pm to 7am” and none of those words are in your question. With Pinecone, it finds that line and says no. There also wouldn’t be a backup.</p></div>
-<div><h3>If it only had Pinecone</h3><p>All the information would be there, but nothing would be running to use it. Nobody would check the mail at 9am or notice that a bill is due tomorrow. The key for reading the data is also only used on the Sprite.</p></div>
-</div></section>
+      <section class="part" id="both">
+        <h2>Why it needs both of them</h2>
+        <div class="pair">
+          <div>
+            <h3>If it ran on a normal server</h3>
+            <p>
+              The server would have to be on all day for a few seconds of work. You could split it
+              into cloud functions, but then you’d also need a separate database, a scheduler and
+              somewhere to store the keys. A Sprite has all of those, and it turns itself off when
+              it isn’t needed.
+            </p>
+          </div>
+          <div>
+            <h3>If the vectors were stored on the Sprite</h3>
+            <p>
+              Searching would still work, but if the Sprite was deleted, you’d lose everything. The
+              data needs to be somewhere else too, and because it’s somewhere else, it needs to be
+              encrypted.
+            </p>
+          </div>
+          <div>
+            <h3>If it only had Fly.io</h3>
+            <p>
+              It could still wake up and remind you about things, but it could only search for exact
+              words. If you asked “Can I throw a party at midnight?”, it wouldn’t find anything,
+              because the lease says “Quiet hours are 10pm to 7am” and none of those words are in
+              your question. With Pinecone, it finds that line and says no. There also wouldn’t be a
+              backup.
+            </p>
+          </div>
+          <div>
+            <h3>If it only had Pinecone</h3>
+            <p>
+              All the information would be there, but nothing would be running to use it. Nobody
+              would check the mail at 9am or notice that a bill is due tomorrow. The key for reading
+              the data is also only used on the Sprite.
+            </p>
+          </div>
+        </div>
+      </section>
 
-<section class="part" id="wrong"><h2>Built to hold up</h2><p>Things go wrong around any app. This is what Marley does about the common ones.</p><div class="pair">
-<div><h3>Crumpled receipts</h3><p>Marley reads a receipt more than one way and keeps the reading that finds the most prices. It got the right total on 16 out of 18 photos of real receipts. When it can’t find a total, it says so and doesn’t guess.</p></div>
-<div><h3>Lots of people at once</h3><p>Every home has its own files and its own lock, so one busy home doesn’t slow down the others. If many people arrive in the same second, 256 of them can wait in line.</p></div>
-<div><h3>Pinecone or Gemini not answering</h3><p>Marley gives up after a few seconds and carries on. Your home still opens, simple requests still work, and anything for Pinecone is sent once it’s back.</p></div>
-<div><h3>No signal</h3><p>The app still opens on your phone. What you type is kept there, and Marley works through it when you’re back online.</p></div>
-</div></section>
+      <section class="part" id="wrong">
+        <h2>Built to hold up</h2>
+        <p>Things go wrong around any app. This is what Marley does about the common ones.</p>
+        <div class="pair">
+          <div>
+            <h3>Crumpled receipts</h3>
+            <p>
+              Marley reads a receipt more than one way and keeps the reading that finds the most
+              prices. It got the right total on 16 out of 18 photos of real receipts. When it can’t
+              find a total, it says so and doesn’t guess.
+            </p>
+          </div>
+          <div>
+            <h3>Lots of people at once</h3>
+            <p>
+              Every home has its own files and its own lock, so one busy home doesn’t slow down the
+              others. If many people arrive in the same second, 256 of them can wait in line.
+            </p>
+          </div>
+          <div>
+            <h3>Pinecone or Gemini not answering</h3>
+            <p>
+              Marley gives up after a few seconds and carries on. Your home still opens, simple
+              requests still work, and anything for Pinecone is sent once it’s back.
+            </p>
+          </div>
+          <div>
+            <h3>No signal</h3>
+            <p>
+              The app still opens on your phone. What you type is kept there, and Marley works
+              through it when you’re back online.
+            </p>
+          </div>
+        </div>
+      </section>
 
-<section class="part" id="tests"><h2>Tests, safety and privacy</h2>
-<table class="feat"><tbody>
-<tr><th scope="row">29 people using it nonstop for 14 seconds</th><td>It handled 1,659 requests with no errors and used 63 MB of memory</td></tr>
-<tr><th scope="row">Killing it 8 times while it was saving</th><td>It had confirmed 1,161 changes, and none of them were lost</td></tr>
-<tr><th scope="row">30 questions to Pinecone, ten at a time</th><td>Half of them were answered within 0.18 seconds, and the slowest took 0.67</td></tr>
-<tr><th scope="row">26 letters and messages meant to trick it</th><td>None of them worked. You can run them with <code>scripts/attacks.py</code></td></tr>
-<tr><th scope="row">Automated tests</th><td>All 1,221 pass. You can run them with <code>python3 -m pytest tests</code></td></tr>
-</tbody></table>
-<h3 style="margin-top:52px">Safety and privacy</h3>
-<ul style="list-style:disc;padding-left:22px"><li>It can’t pay bills or move money. That’s on purpose, so a mistake can’t cost you anything.</li>
-<li>It never writes to anyone else unless you press Send. The email then waits 10 minutes, and you can stop it until it goes.</li>
-<li>Pinecone’s models and Gemini do see words while they’re working on them. Email addresses, links, phone numbers and account numbers are taken out before anything goes to Pinecone’s models. Gemini sees the whole text, and Marley asks before you turn it on.</li>
-<li>The words are encrypted. The search vectors are scrambled, which isn’t as strong: somebody would need to already know several hundred of a home’s own sentences to start undoing it.</li>
-<li>You can have your home open only with your password. Without that setting, whoever runs the server could open it. With it, they could only read it while you have it open.</li>
-<li>If only your password opens your home, Marley can’t read new mail while you’re away. You can still get reminders. Only the text of those reminders is left where the server can reach it.</li>
-<li>Gemini reads handwriting and other languages, so turn the AI on for those. Marley answers in English.</li></ul></section>
+      <section class="part" id="tests">
+        <h2>Tests, safety and privacy</h2>
+        <table class="feat">
+          <tbody>
+            <tr>
+              <th scope="row">29 people using it nonstop for 14 seconds</th>
+              <td>It handled 1,659 requests with no errors and used 63 MB of memory</td>
+            </tr>
+            <tr>
+              <th scope="row">Killing it 8 times while it was saving</th>
+              <td>It had confirmed 1,161 changes, and none of them were lost</td>
+            </tr>
+            <tr>
+              <th scope="row">30 questions to Pinecone, ten at a time</th>
+              <td>Half of them were answered within 0.18 seconds, and the slowest took 0.67</td>
+            </tr>
+            <tr>
+              <th scope="row">26 letters and messages meant to trick it</th>
+              <td>None of them worked. You can run them with <code>scripts/attacks.py</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Automated tests</th>
+              <td>All 1,221 pass. You can run them with <code>python3 -m pytest tests</code></td>
+            </tr>
+          </tbody>
+        </table>
+        <h3 style="margin-top: 52px">Safety and privacy</h3>
+        <ul style="list-style: disc; padding-left: 22px">
+          <li>
+            It can’t pay bills or move money. That’s on purpose, so a mistake can’t cost you
+            anything.
+          </li>
+          <li>
+            It never writes to anyone else unless you press Send. The email then waits 10 minutes,
+            and you can stop it until it goes.
+          </li>
+          <li>
+            Pinecone’s models and Gemini do see words while they’re working on them. Email
+            addresses, links, phone numbers and account numbers are taken out before anything goes
+            to Pinecone’s models. Gemini sees the whole text, and Marley asks before you turn it on.
+          </li>
+          <li>
+            The words are encrypted. The search vectors are scrambled, which isn’t as strong:
+            somebody would need to already know several hundred of a home’s own sentences to start
+            undoing it.
+          </li>
+          <li>
+            You can have your home open only with your password. Without that setting, whoever runs
+            the server could open it. With it, they could only read it while you have it open.
+          </li>
+          <li>
+            If only your password opens your home, Marley can’t read new mail while you’re away. You
+            can still get reminders. Only the text of those reminders is left where the server can
+            reach it.
+          </li>
+          <li>
+            Gemini reads handwriting and other languages, so turn the AI on for those. Marley
+            answers in English.
+          </li>
+        </ul>
+      </section>
 
-<section class="part"><h2>Try it yourself</h2><p>In the tour you’ll sort a family’s mail, fix a clash, plan dinners and undo something. You can also start your own empty home and paste in a real letter.</p><div class="go"><a class="btn main" href="/#tour">Take the tour</a><a href="/">Start your own</a></div></section>
-</main>
-</body>
+      <section class="part">
+        <h2>Try it yourself</h2>
+        <p>
+          In the tour you’ll sort a family’s mail, fix a clash, plan dinners and undo something. You
+          can also start your own empty home and paste in a real letter.
+        </p>
+        <div class="go">
+          <a class="btn main" href="/#tour">Take the tour</a><a href="/">Start your own</a>
+        </div>
+      </section>
+    </main>
+  </body>
 </html>

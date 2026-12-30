@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Exercises a deployed Marley. Usage: ./scripts/check.sh shared|mine
-# shared uses it like a new visitor would (visit.py), then deletes the home it made.
+# Usage: ./scripts/check.sh shared|mine
 set -uo pipefail
 MODE=${1:-shared}; [ "$MODE" = practice ] && MODE=shared; ORG=${ORG:-}
 [ "$MODE" = mine ] && NAME=${NAME:-hackmas-marley-mine} || NAME=${NAME:-hackmas-marley}
@@ -15,7 +14,6 @@ if [ "$MODE" = shared ]; then
 fi
 
 echo "Two repairs that should rewind the whole Sprite, for real. Each rewind drops the connection."
-# The cache teaches him that deleting the database works. On the gift list, that is wrong.
 for job in thumbnails gifts; do
   echo "== $job"
   on "rm -rf /home/sprite/job-$job $STATE/home/last.json; cp -r /home/sprite/marley/demos/$job /home/sprite/job-$job && cd /home/sprite/job-$job && python3 manage.py break &&
@@ -25,5 +23,5 @@ for job in thumbnails gifts; do
     [ "$i" = 90 ] && { echo "No result after 6 minutes"; on "tail -40 /.sprite/logs/services/marley* 2>/dev/null"; exit 1; }
   done
   on "cd /home/sprite/marley && MARLEY_ROOT=$STATE python3 -m marley last; python3 -c 'import json;[print(\"  \",json.loads(l)[\"text\"]) for l in open(\"$STATE/home/journal.jsonl\")]'"
-  sleep ${PAUSE:-60}  # new memories can take about a minute to become searchable
+  sleep ${PAUSE:-60}
 done

@@ -173,6 +173,7 @@ python3 -m pytest tests
 python3 scripts/attacks.py                          # the 26 attacks
 STORMS=1500 python3 -m pytest tests/test_storm.py   # random work, crashes and undos
 python3 scripts/e2e.py                              # saving and restoring the whole computer, offline
+ruff check && ruff format --check                  # style
 ```
 
 ## Put it on your own Sprite

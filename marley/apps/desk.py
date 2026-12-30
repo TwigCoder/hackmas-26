@@ -1,58 +1,112 @@
-"""Marley's own desk: tasks, events, notes, shopping, bills and birthdays. Works with nothing connected."""
 from __future__ import annotations
 
 import datetime as dt
 import re
 
 from ..journal import Journal
-from ..say import ALLOWED
 from ..money import GROUPS
+from ..say import ALLOWED
 from ..world import CLEAN, App, Refused
 
 ALL = {"create": CLEAN, "update": CLEAN, "remove": CLEAN}
-SHAPE = {"task": {"title": "", "done": False, "due": "", "time": "", "every": "", "notes": "", "alert": ""},
-         "event": {"title": "", "start": "", "end": "", "place": "", "notes": "", "with": [], "allday": False, "every": "", "until": "", "skip": [], "alert": ""},
-         "note": {"title": "", "text": ""},
-         "item": {"title": "", "got": False, "for": ""},
-         "bill": {"title": "", "amount": 0, "currency": "", "due": "", "every": "", "paid": False, "alert": ""},
-         "spend": {"title": "", "amount": 0, "currency": "", "date": "", "group": "Other"},
-         "person": {"name": "", "birthday": "", "notes": ""}}
-
+SHAPE = {
+    "task": {
+        "title": "",
+        "done": False,
+        "due": "",
+        "time": "",
+        "every": "",
+        "notes": "",
+        "alert": "",
+    },
+    "event": {
+        "title": "",
+        "start": "",
+        "end": "",
+        "place": "",
+        "notes": "",
+        "with": [],
+        "allday": False,
+        "every": "",
+        "until": "",
+        "skip": [],
+        "alert": "",
+    },
+    "note": {"title": "", "text": ""},
+    "item": {"title": "", "got": False, "for": ""},
+    "bill": {
+        "title": "",
+        "amount": 0,
+        "currency": "",
+        "due": "",
+        "every": "",
+        "paid": False,
+        "alert": "",
+    },
+    "spend": {"title": "", "amount": 0, "currency": "", "date": "", "group": "Other"},
+    "person": {"name": "", "birthday": "", "notes": ""},
+}
 
 
 def check(kind: str, fields: dict, whole: dict) -> None:
-    """Nothing half-formed gets onto the desk, whoever wrote it."""
+
     def date(v, what="date"):
-        try: return dt.date.fromisoformat(v)
-        except (ValueError, TypeError): raise Refused(f"That isn't a real {what}.")
+        try:
+            return dt.date.fromisoformat(v)
+        except (ValueError, TypeError):
+            raise Refused(f"That isn't a real {what}.") from None
+
     main = "name" if kind == "person" else "title"
     if main in fields and not str(fields[main]).strip():
         raise Refused("Give it a name first.")
-    if fields.get("due"): date(fields["due"])
-    if kind == "spend" and "date" in fields: date(fields["date"])
-    if kind == "spend" and "group" in fields and fields["group"] not in GROUPS: raise Refused("Choose a category.")
-    if fields.get("until"): date(fields["until"])
+    if fields.get("due"):
+        date(fields["due"])
+    if kind == "spend" and "date" in fields:
+        date(fields["date"])
+    if kind == "spend" and "group" in fields and fields["group"] not in GROUPS:
+        raise Refused("Choose a category.")
+    if fields.get("until"):
+        date(fields["until"])
     if fields.get("time") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(fields["time"])):
         raise Refused("That isn't a real time.")
     if fields.get("alert") and not re.fullmatch(r"none|\d{1,5}", str(fields["alert"])):
         raise Refused("Choose when to be told.")
     if fields.get("every") and not ALLOWED.fullmatch(str(fields["every"])):
         raise Refused("I can't repeat something that often.")
-    if kind in ("bill", "spend") and "amount" in fields and not (isinstance(fields["amount"], (int, float)) and 0 <= fields["amount"] < 1e9):
+    if (
+        kind in ("bill", "spend")
+        and "amount" in fields
+        and not (isinstance(fields["amount"], (int, float)) and 0 <= fields["amount"] < 1e9)
+    ):
         raise Refused("The amount should be a number.")
     if kind == "person" and fields.get("birthday"):
-        if not re.fullmatch(r"(\d{4}-)?\d\d-\d\d", str(fields["birthday"])): raise Refused("That isn't a real birthday.")
-        date(fields["birthday"] if len(fields["birthday"]) > 5 else "2028-" + fields["birthday"], "birthday")
+        if not re.fullmatch(r"(\d{4}-)?\d\d-\d\d", str(fields["birthday"])):
+            raise Refused("That isn't a real birthday.")
+        date(
+            fields["birthday"] if len(fields["birthday"]) > 5 else "2028-" + fields["birthday"],
+            "birthday",
+        )
     if kind == "event" and ("start" in fields or "end" in fields):
-        try: a, b = (dt.datetime.strptime(whole[k], "%Y-%m-%d %H:%M") for k in ("start", "end"))
-        except (ValueError, TypeError): raise Refused("That isn't a real date and time.")
-        if b < a: raise Refused("It can't end before it starts.")
+        try:
+            a, b = (dt.datetime.strptime(whole[k], "%Y-%m-%d %H:%M") for k in ("start", "end"))
+        except (ValueError, TypeError):
+            raise Refused("That isn't a real date and time.") from None
+        if b < a:
+            raise Refused("It can't end before it starts.")
 
 
 class Desk(App):
     name, title = "desk", "Home"
     local = True
-    kinds = {"task": ALL, "event": ALL, "note": ALL, "item": ALL, "bill": ALL, "spend": ALL, "person": ALL}
+    kinds = {
+        "task": ALL,
+        "event": ALL,
+        "note": ALL,
+        "item": ALL,
+        "bill": ALL,
+        "spend": ALL,
+        "person": ALL,
+    }
 
     def __init__(self, journal: Journal):
         self.db = journal
@@ -63,19 +117,32 @@ class Desk(App):
     def _shape(self, kind: str, fields: dict, base: dict) -> dict:
         extra = set(fields) - set(SHAPE[kind])
         if extra:
-            raise Refused(f"A {kind} has no {', '.join(sorted(extra))}. It has: {', '.join(SHAPE[kind])}")
+            raise Refused(
+                f"A {kind} has no {', '.join(sorted(extra))}. It has: {', '.join(SHAPE[kind])}"
+            )
         out = {**base, **fields}
         check(kind, fields, out)
         return out
 
     def list(self, kind, **query):
-        rows = [{"ref": self.ref(kind, n.rsplit("/", 1)[1]), **self._whole(kind, self.db.get(n))} for n in self.db.names(f"desk/{kind}/")]
+        rows = [
+            {"ref": self.ref(kind, n.rsplit("/", 1)[1]), **self._whole(kind, self.db.get(n))}
+            for n in self.db.names(f"desk/{kind}/")
+        ]
         return [r for r in rows if all(r.get(k) == v for k, v in query.items())]
 
     @staticmethod
     def _whole(kind: str, row: dict | None) -> dict | None:
-        """Things saved before a field existed get that field, empty. So nothing else has to wonder."""
-        return None if row is None else {**{k: list(v) if isinstance(v, list) else v for k, v in SHAPE.get(kind, {}).items()}, **row}
+        return (
+            None
+            if row is None
+            else {
+                **{
+                    k: list(v) if isinstance(v, list) else v for k, v in SHAPE.get(kind, {}).items()
+                },
+                **row,
+            }
+        )
 
     def read(self, ref):
         return self._whole(self.tail(ref)[0], self.db.get(self._name(ref)))

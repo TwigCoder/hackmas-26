@@ -1,8 +1,3 @@
-"""The loop: try a remedy, check it, and rewind the whole machine if it was wrong.
-
-A rewind also erases Marley's memory of having tried. So every step is written to
-Pinecone, and read back, before the disk is allowed to forget it.
-"""
 from __future__ import annotations
 
 import json
@@ -21,9 +16,17 @@ MAX_TRIALS = 5
 
 
 def run(command: str, cwd: str, timeout: int = 300) -> tuple[int, str]:
-    proc = subprocess.Popen(["bash", "-c", command], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, errors="replace", start_new_session=True, stdin=subprocess.DEVNULL,
-                            env={**os.environ, "CI": "1", "NO_COLOR": "1"})
+    proc = subprocess.Popen(
+        ["bash", "-c", command],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        env={**os.environ, "CI": "1", "NO_COLOR": "1"},
+    )
     try:
         out, _ = proc.communicate(timeout=timeout)
         return proc.returncode, out[-20000:]
@@ -40,7 +43,6 @@ class Agent:
         self.case_file, self.dirty_file = home / "case.json", home / "dirty.json"
         self.journal_file, self.last_file = home / "journal.jsonl", home / "last.json"
 
-    # -- what the disk knows -----------------------------------------------------
     def note(self, text: str, **more) -> None:
         with self.journal_file.open("a") as f:
             f.write(json.dumps({"at": time.time(), "text": text, **more}) + "\n")
@@ -48,7 +50,9 @@ class Agent:
     def journal(self) -> list[dict]:
         if not self.journal_file.exists():
             return []
-        return [json.loads(l) for l in self.journal_file.read_text().splitlines() if l.strip()]
+        return [
+            json.loads(line) for line in self.journal_file.read_text().splitlines() if line.strip()
+        ]
 
     def _save(self, path: Path, value: dict) -> None:
         tmp = path.with_suffix(".tmp")
@@ -61,7 +65,6 @@ class Agent:
     def case(self) -> dict | None:
         return json.loads(self.case_file.read_text()) if self.case_file.exists() else None
 
-    # -- opening a case ------------------------------------------------------------
     def open(self, command: str, cwd: str, project: str | None = None) -> dict:
         if self.case():
             raise RuntimeError("Marley is already working on something")
@@ -75,16 +78,36 @@ class Agent:
         error = errors.excerpt(out)
         self.note(f"It failed with exit code {code}.", error=error)
         plan = self.plan(error, project)
-        case = {"id": uuid.uuid4().hex[:10], "command": command, "cwd": cwd, "project": project,
-                "error": error, "plan": plan, "opened": time.time()}
+        case = {
+            "id": uuid.uuid4().hex[:10],
+            "command": command,
+            "cwd": cwd,
+            "project": project,
+            "error": error,
+            "plan": plan,
+            "opened": time.time(),
+        }
         if not plan:
-            self.note("There is nothing in my memory I can safely try. Fix it yourself, then teach me with marley fix.")
+            self.note(
+                "There is nothing in my memory I can safely try. Fix it yourself, then teach me with marley fix."
+            )
             return self._finish(case, "stumped", None, [])
-        self.note(f"Recalled {len(plan)} possible {'remedy' if len(plan) == 1 else 'remedies'} from Pinecone.")
+        self.note(
+            f"Recalled {len(plan)} possible {'remedy' if len(plan) == 1 else 'remedies'} from Pinecone."
+        )
         self._save(self.case_file, case)
-        self.memory.put({"_id": f"case-{case['id']}", "kind": "case", "status": "open", "error": error,
-                         "signature": errors.signature(error), "project": project,
-                         "command": errors.redact(command), "opened": int(case["opened"])})
+        self.memory.put(
+            {
+                "_id": f"case-{case['id']}",
+                "kind": "case",
+                "status": "open",
+                "error": error,
+                "signature": errors.signature(error),
+                "project": project,
+                "command": errors.redact(command),
+                "opened": int(case["opened"]),
+            }
+        )
         self.note("Took a checkpoint of this machine.")
         self.machine.checkpoint(self.mark(case))
         return self.advance()
@@ -102,22 +125,40 @@ class Agent:
         return plan[:MAX_TRIALS]
 
     def ask_helper(self, error: str) -> list[dict]:
-        """Ask one of the coding agents that ship on every Sprite. Its answer is a
-        guess like any other: tried after a checkpoint, and checked."""
-        prompt = ("Reply with one bash command, on one line, that most likely fixes this error. "
-                  "No explanation.\n\n" + error)
+        prompt = (
+            "Reply with one bash command, on one line, that most likely fixes this error. "
+            "No explanation.\n\n" + error
+        )
         try:
-            out = subprocess.run(["bash", "-c", os.environ["MARLEY_HELPER"]], input=prompt, text=True,
-                                 capture_output=True, timeout=180).stdout
+            out = subprocess.run(
+                ["bash", "-c", os.environ["MARLEY_HELPER"]],
+                input=prompt,
+                text=True,
+                capture_output=True,
+                timeout=180,
+            ).stdout
         except subprocess.TimeoutExpired:
             return []
-        lines = [l.strip().strip("`") for l in out.splitlines()]
-        lines = [l for l in lines if l and not re.fullmatch(r"bash|sh", l)]
+        lines = [line.strip().strip("`") for line in out.splitlines()]
+        lines = [line for line in lines if line and not re.fullmatch(r"bash|sh", line)]
         if not lines or errors.irreversible(lines[0]):
             return []
         self.note(f"No memory of this, so I asked the helper. It suggested {lines[0]}")
-        return [{"command": lines[0], "template": lines[0], "relevance": 0, "trust": .5, "score": 0,
-                 "wins": 0, "losses": 0, "here_wins": 0, "here_losses": 0, "from": [], "how": "helper"}]
+        return [
+            {
+                "command": lines[0],
+                "template": lines[0],
+                "relevance": 0,
+                "trust": 0.5,
+                "score": 0,
+                "wins": 0,
+                "losses": 0,
+                "here_wins": 0,
+                "here_losses": 0,
+                "from": [],
+                "how": "helper",
+            }
+        ]
 
     @staticmethod
     def mark(case: dict) -> str:
@@ -132,9 +173,7 @@ class Agent:
         found = self.memory.fetch(ids)
         return [found[i] for i in ids if i in found]
 
-    # -- working a case --------------------------------------------------------------
     def resume(self) -> dict | None:
-        """Called on every start. If a case is open, Marley was probably just rewound."""
         case = self.case()
         if not case:
             return None
@@ -150,11 +189,14 @@ class Agent:
         known = {t["n"]: t for t in self.trials(case)}
         failed = [n for n, t in known.items() if t["status"] == "failed"]
         if failed:
-            self.note(f"Pinecone remembers {len(failed)} failed {'attempt' if len(failed) == 1 else 'attempts'}. "
-                      "Skipping what I already tried.", recalled=len(failed))
+            self.note(
+                f"Pinecone remembers {len(failed)} failed {'attempt' if len(failed) == 1 else 'attempts'}. "
+                "Skipping what I already tried.",
+                recalled=len(failed),
+            )
         for n, remedy in enumerate(case["plan"]):
             if n in known and known[n]["status"] == "failed":
-                self._learn(case, n, False)  # replays safely if the last life was cut short
+                self._learn(case, n, False)
                 continue
             if n in known and known[n]["status"] == "worked":
                 return self._won(case, n)
@@ -163,10 +205,18 @@ class Agent:
         return self._finish(case, "beaten", None, self.trials(case))
 
     def _trial(self, case: dict, n: int, status: str, evidence: str = "") -> dict:
-        return {"_id": self.trial_id(case, n), "kind": "trial", "case": case["id"], "n": n, "status": status,
-                "remedy": errors.redact(case["plan"][n]["command"]), "error": evidence or case["error"],
-                "signature": errors.signature(evidence or case["error"]), "project": case["project"],
-                "at": int(time.time())}
+        return {
+            "_id": self.trial_id(case, n),
+            "kind": "trial",
+            "case": case["id"],
+            "n": n,
+            "status": status,
+            "remedy": errors.redact(case["plan"][n]["command"]),
+            "error": evidence or case["error"],
+            "signature": errors.signature(evidence or case["error"]),
+            "project": case["project"],
+            "at": int(time.time()),
+        }
 
     def _try(self, case: dict, n: int, remedy: dict) -> dict:
         self.note("Telling Pinecone what I'm about to try.")
@@ -183,6 +233,7 @@ class Agent:
             self.memory.put_durably(self._trial(case, n, "worked"), "status")
             return self._won(case, n)
         self._fail(case, n, errors.excerpt(out))
+        return None
 
     def _fail(self, case: dict, n: int, evidence: str) -> None:
         self.note("That didn't fix it.", error=evidence)
@@ -193,8 +244,14 @@ class Agent:
         raise AssertionError("unreachable: a rewind ends this process")
 
     def _learn(self, case: dict, n: int, worked: bool) -> None:
-        self.memory.learn(error=case["error"], remedy=case["plan"][n]["command"], project=case["project"],
-                          command=case["command"], trial=self.trial_id(case, n), worked=worked)
+        self.memory.learn(
+            error=case["error"],
+            remedy=case["plan"][n]["command"],
+            project=case["project"],
+            command=case["command"],
+            trial=self.trial_id(case, n),
+            worked=worked,
+        )
 
     def _won(self, case: dict, n: int) -> dict:
         self._learn(case, n, True)
@@ -202,20 +259,34 @@ class Agent:
         return self._finish(case, "fixed", n, self.trials(case))
 
     def _finish(self, case: dict, outcome: str, winner: int | None, trials: list[dict]) -> dict:
-        result = {**case, "outcome": outcome, "winner": winner, "trials": trials, "closed": time.time()}
+        result = {
+            **case,
+            "outcome": outcome,
+            "winner": winner,
+            "trials": trials,
+            "closed": time.time(),
+        }
         if case.get("id") and case.get("plan"):
-            self.memory.put({"_id": f"case-{case['id']}", "kind": "case", "status": outcome, "error": case["error"],
-                             "signature": errors.signature(case["error"]), "project": case["project"],
-                             "command": errors.redact(case["command"]), "rewinds": sum(t["status"] == "failed" for t in trials),
-                             "opened": int(case["opened"]), "closed": int(result["closed"])})
+            self.memory.put(
+                {
+                    "_id": f"case-{case['id']}",
+                    "kind": "case",
+                    "status": outcome,
+                    "error": case["error"],
+                    "signature": errors.signature(case["error"]),
+                    "project": case["project"],
+                    "command": errors.redact(case["command"]),
+                    "rewinds": sum(t["status"] == "failed" for t in trials),
+                    "opened": int(case["opened"]),
+                    "closed": int(result["closed"]),
+                }
+            )
         self._save(self.last_file, result)
         self.dirty_file.unlink(missing_ok=True)
         self.case_file.unlink(missing_ok=True)
         return result
 
-    # -- being taught, and warning ----------------------------------------------------
     def teach(self, command: str, remedy: str, cwd: str, project: str | None = None) -> dict:
-        """You fix it; Marley checks that it really worked before remembering."""
         project = project or Path(cwd).name
         code, out = run(command, cwd)
         if code == 0:
@@ -224,11 +295,24 @@ class Agent:
         code, out = run(remedy, cwd)
         if code == 0:
             code, out = run(command, cwd)
-        doc = self.memory.learn(error=error, remedy=remedy, project=project, command=command,
-                                trial="taught-" + uuid.uuid4().hex[:10], worked=code == 0, origin="taught")
-        return {"outcome": "learned" if code == 0 else "failed", "error": error, "after": errors.excerpt(out), "memory": doc}
+        doc = self.memory.learn(
+            error=error,
+            remedy=remedy,
+            project=project,
+            command=command,
+            trial="taught-" + uuid.uuid4().hex[:10],
+            worked=code == 0,
+            origin="taught",
+        )
+        return {
+            "outcome": "learned" if code == 0 else "failed",
+            "error": error,
+            "after": errors.excerpt(out),
+            "memory": doc,
+        }
 
     def warn(self, command: str, project: str) -> list[dict]:
-        """Before you run something: how has it gone wrong here before?"""
-        where = {"$and": [{"command": {"$eq": errors.redact(command)}}, {"project": {"$eq": project}}]}
+        where = {
+            "$and": [{"command": {"$eq": errors.redact(command)}}, {"project": {"$eq": project}}]
+        }
         return self.memory.search(command, top_k=5, extra=where)
