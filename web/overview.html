@@ -4,101 +4,192 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Overview of the project, for judges</title>
-<meta name="description" content="What Marley does, and how it uses Fly.io and Pinecone.">
+<title>How Marley works, for the judges</title>
+<meta name="description" content="One letter, followed through a Fly.io Sprite and Pinecone for a night.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <style>
-.judge{max-width:820px;margin:0 auto;padding:30px 28px 90px}
-.judge .top{display:flex;justify-content:space-between;align-items:baseline;gap:20px;margin-bottom:clamp(28px,6vh,60px)}
-.judge h1{font-size:clamp(38px,5.4vw,62px);line-height:1.06;letter-spacing:-.014em;text-wrap:balance}
-.judge h2{font-size:36px;margin:58px 0 12px;padding-top:20px;border-top:1px solid var(--strong)}
-.judge h3{font:500 20px/1.35 Sans,"Gill Sans",sans-serif;margin:28px 0 6px}
-.judge p,.judge li{font-size:19px;line-height:1.5;max-width:66ch}
-.judge p+p{margin-top:14px}
-.judge h1+p{font-size:22px;margin-top:20px}
-.judge ol{margin:14px 0 0;padding-left:26px}.judge li{padding:5px 0 5px 4px}.judge li::marker{color:var(--red);font-weight:500}
-.judge figure{margin:24px 0 8px}.judge img{display:block;width:100%;height:auto;border:1px solid var(--strong)}
-.judge figure+p{margin-top:18px}.judge figcaption{color:var(--soft);font-size:17px;margin-top:8px}
-.judge table{width:100%;border-collapse:collapse;margin:16px 0 6px;font-size:18px;line-height:1.4}
-.judge th,.judge td{text-align:left;vertical-align:top;padding:11px 18px 11px 0;border-bottom:1px solid var(--rule)}
-.judge th{font-weight:500}.judge tr>:first-child{width:38%}.judge thead th{border-color:var(--strong)}
-.judge a:not(.btn){color:inherit;text-decoration-color:var(--red);text-underline-offset:.16em}
-.judge .btn{text-decoration:none}
-@media(max-width:620px){.judge{padding:18px 16px 60px}.judge h2{font-size:31px;margin-top:44px}.judge tr>:first-child{width:42%}.judge td,.judge th{padding-right:12px}}
+.jd{--night:#17233d;--dark:#121d35;--dim:#9fb0d0;overflow-x:clip}
+.jd main{max-width:1180px;margin:0 auto;padding:22px 28px 90px}
+.jd .bar0{display:flex;justify-content:space-between;align-items:baseline;gap:20px}
+.jd h1{font-size:clamp(46px,7vw,92px);line-height:.98;letter-spacing:-.02em;margin:clamp(34px,7vh,76px) 0 20px}
+.jd h2{font-size:clamp(34px,4.4vw,54px);line-height:1.05;letter-spacing:-.012em;text-wrap:balance}
+.jd h3{font-size:28px;line-height:1.15;margin-bottom:10px}
+.jd p,.jd li{font-size:19px;line-height:1.5;max-width:62ch}.jd p+p,.jd p+ul,.jd ul+p{margin-top:13px}
+.jd .lead{font-size:23px;line-height:1.42;max-width:44ch}
+.jd a:not(.btn):not(.mark){color:inherit;text-decoration-color:var(--red);text-underline-offset:.16em}.jd .btn{text-decoration:none}
+.jd code{font-size:.92em}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:30px 70px;align-items:end}
+.toc{border-top:1px solid var(--strong)}.toc a{display:block;padding:9px 0;border-bottom:1px solid var(--rule);text-decoration:none!important;font-size:18px}.toc a:hover{color:var(--red)}
+.film{margin:44px 0 0}.film video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--dark)}
+.jd figcaption,.jd .hintish{color:var(--soft);font-size:17px;line-height:1.4;margin-top:9px;max-width:70ch}
+.part{margin-top:clamp(74px,12vh,130px)}.part>h2+p{margin-top:16px}
+/* the night, on the ledger's own double rule */
+.night{list-style:none;margin:46px 0 0;padding:0}
+.night>li{position:relative;max-width:none;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:26px 56px;padding:0 0 74px 82px}
+.night>li::before{content:"";position:absolute;left:27px;top:0;bottom:0;width:6px;border:solid var(--red);border-width:0 1px;opacity:.6}
+.night>li:last-child{padding-bottom:6px}
+.night>li>svg{position:absolute;left:8px;top:-4px;width:44px;height:58px;fill:var(--paper);stroke:var(--iron);stroke-width:6}
+.night .when{color:var(--red);font-size:19px;font-weight:500;margin-bottom:4px;display:block}
+.night figure,.night .work{margin:0}.night img{display:block;width:100%;height:auto;border:1px solid var(--strong)}
+.night .wide{grid-column:1/-1}
+pre{margin:0;background:var(--dark);color:#dfe7f5;padding:20px 22px;overflow-x:auto;font:400 15px/1.55 "Courier Prime",Courier,monospace;tab-size:2}
+pre b{font-weight:400;color:#e3b95a}pre i{font-style:normal;color:var(--dim)}
+.night .work>*+*{margin-top:16px}
+.mailcard{background:#fbfaf3;color:#26241f;padding:22px 26px;box-shadow:0 1px 0 #c9c7b8,0 14px 34px rgb(10 25 22/.16);font-size:18px}
+.mailcard b{display:block;font:400 27px/1.2 Fell,Georgia,serif;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid #26241f}.mailcard p{font-size:18px}
+/* things to try */
+.try{background:var(--raised);border:1px solid var(--strong);padding:24px 26px 26px}
+.try label{font-weight:500;display:block;margin-bottom:7px}
+.try textarea,.try input[type=text]{width:100%;padding:11px 13px;background:var(--paper);border:1px solid var(--strong);border-radius:3px;font-size:19px;color:inherit}
+.try textarea{resize:vertical;min-height:112px;line-height:1.4;display:block}
+.try dl{margin:20px 0 0;display:grid;grid-template-columns:92px minmax(0,1fr);gap:0 18px}.try dt,.try dd{padding:11px 0;border-top:1px solid var(--rule);margin:0;font-size:17px}
+.try dt{font:400 16px/1.6 "Courier Prime",monospace}.try dd code{word-break:break-all;line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;gap:8px 12px}.tags span{display:grid;font-size:16px}.tags code{font-size:14px;color:var(--soft)}.tags .no{opacity:.5;text-decoration:line-through}
+.try .go{margin-top:18px}.try .verdict{margin-top:16px;font-size:19px;font-weight:500}.verdict.bad{color:var(--red)}.verdict.good{color:var(--green)}
+.rows{list-style:none;margin:18px 0 0;padding:0}.rows li{max-width:none;display:grid;grid-template-columns:18px minmax(0,1fr) 128px;gap:14px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
+.rows code{font-size:14.5px;color:var(--soft);line-height:1.35;overflow-wrap:normal;white-space:nowrap}.rows li.bad code,.rows li.bad{color:var(--red)}.rows li.after{opacity:.42}
+.sleep{display:block;width:100%;height:auto;overflow:visible}.sleep text{font:400 17px Sans,sans-serif;fill:var(--ink)}.sleep .q{fill:var(--soft)}
+.live{border:1px solid var(--strong);padding:18px 22px;margin-top:18px}.live p{font-size:18px}
+.map{margin:34px 0 0}.map svg{display:block;width:100%;height:auto}.map text{font:400 17px Sans,sans-serif;fill:var(--ink)}.map .t{font:400 27px Fell,Georgia,serif}.map .s{fill:var(--soft);font-size:16px}.map .o{fill:#eff4eb}.map .os{fill:#b9c6e0;font-size:16px}
+.jd table{width:100%;border-collapse:collapse;margin-top:26px;font-size:18px;line-height:1.42}
+.jd th,.jd td{text-align:left;vertical-align:top;padding:14px 26px 14px 0;border-bottom:1px solid var(--rule)}.jd thead th{border-color:var(--strong)}.jd th{font-weight:500}
+.jd td:last-child,.jd th:last-child{padding-right:0}.feat th:first-child{width:24%}.feat td:last-child{width:19%}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 64px;margin-top:34px}
+.pair h3{margin-bottom:8px}
+@media(max-width:900px){.hero,.night>li,.pair{grid-template-columns:minmax(0,1fr)}.night>li{padding-left:58px;gap:20px;padding-bottom:58px}.night>li::before{left:17px}.night>li>svg{left:0;width:40px}.scroll{overflow-x:auto}.scroll svg{min-width:760px}}
+@media(max-width:620px){.jd main{padding:16px 16px 60px}.night>li{padding-left:46px}.night>li>svg{width:32px;height:44px;left:-1px}.night>li::before{left:12px}.try{padding:18px 16px 20px}.try dl{grid-template-columns:1fr}.try dd{border:0;padding-top:0}.rows li{grid-template-columns:20px minmax(0,1fr)}.rows code{grid-column:2}
+ .jd table,.jd tbody,.jd tr,.jd td,.jd tbody th{display:block;width:auto!important}.jd thead{display:none}.jd td,.jd tbody th{border:0;padding:2px 0}.jd tr{padding:14px 0;border-bottom:1px solid var(--rule);display:block}pre{padding:16px;font-size:14px}}
+@media (prefers-color-scheme:dark){.jd{--night:#41578a}}
+@media print{.night>li{break-inside:avoid}}
 </style>
+<script src="overview.js" defer></script>
 </head>
-<body>
-<main class="judge">
-<div class="top"><a class="mark" style="text-decoration:none" href="/">Marley</a><a href="/">Back to the start</a></div>
+<body class="jd">
+<main>
+<div class="bar0"><a class="mark" href="/">Marley</a><a href="/">Back to the start</a></div>
+<div class="hero"><div><h1>How Marley works</h1>
+<p class="lead">Marley is an agent for the paperwork at home. You give it letters, receipts and messages. It fills in your calendar, bills and lists, writes to you when something’s due, and can take back anything it added.</p>
+<div class="go"><a class="btn main" href="/#tour">Take the tour</a><a href="https://github.com/TwigCoder/hackmas-26">Read the code</a></div>
+<p class="hintish">The tour is about five minutes. You run a family’s home for a week with the real app.</p></div>
+<nav class="toc" aria-label="On this page"><a href="#night">One letter, one night</a><a href="#undo">Undo, and proving it</a><a href="#map">Where everything runs</a><a href="#fly">What Fly.io does</a><a href="#pinecone">What Pinecone does</a><a href="#both">Why it needs both</a><a href="#wrong">What went wrong</a><a href="#tests">Tests and limits</a></nav></div>
+<figure class="film"><video controls playsinline preload="none" poster="film-cover.png" width="1280" height="720"><source src="film.mp4" type="video/mp4"></video><figcaption>75 seconds, with sound.</figcaption></figure>
 
-<h1>Overview of the project, for judges</h1>
-<p>Marley looks after the paperwork at home. You give it letters, receipts and messages, and it keeps your calendar, bills, to-do list and shopping list up to date.</p>
-<div class="go"><a class="btn main" href="/#tour">Take the tour</a><a href="https://github.com/TwigCoder/hackmas-26">Code on GitHub</a></div>
-<p class="hint" style="margin-top:12px">The tour takes about five minutes. You run a family’s home for a week, and nothing you do there touches your own account.</p>
+<section class="part" id="night"><h2>One letter, one night</h2><p>This follows a single school letter from the photo to the reminder the next morning. On one side is what you see. On the other is what the machine is doing.</p>
+<ol class="night">
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Monday, 8:12 pm</span><h3>You photograph a school letter</h3><p>The photo is read inside your browser, so the picture never leaves your phone. Only the words are sent.</p>
+<p>Gemini lists what it found. It has to copy out the sentence each item came from, and if that sentence isn’t in the letter, the item is thrown away. Dates and prices are checked against the letter too.</p>
+<p>Each item is written into the home’s history before it’s added, then marked done. That order is what makes undo and crash recovery work.</p></div><div class="work"><pre><i># ai.py: a quote that isn’t in the letter</i>
+<b>if</b> _flat(quote) <b>not in</b> flat:
+    dropped += 1; <b>continue</b></pre>
+<pre><i># world.py: before anything is touched</i>
+journal.append("<b>intended</b>", link, {…})
+ref, post = self._do(link, …)
+journal.append("<b>done</b>", link, {…})</pre></div><figure class="wide"><img src="shot-letter.png" width="2000" height="696" alt="A school letter with two sentences underlined, next to a science fair added to the calendar and an $18 class trip added to the bills."></figure></li>
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:12 pm, a moment later</span><h3>The letter is locked, then sent to Pinecone</h3><p>Every home has its own random key. Before a line goes to Pinecone, the words are encrypted, each word is swapped for a tag only that key can make, and the vector is turned by a secret rotation.</p>
+<p>Pinecone can still search all of it. It just can’t tell what any of it says.</p>
+<p>Try it with your own sentence. This box does what <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/vault.py"><code>vault.py</code></a> does, in your browser, and sends nothing.</p></div><div class="work"><div class="try" id="lock"><label for="line">A line from a letter</label><textarea id="line" maxlength="300">Leo’s class is now nut-free, so no peanut butter in lunch boxes, please.</textarea>
+<dl><dt>_id</dt><dd><code id="l-id"></code></dd><dt>box</dt><dd><code id="l-box"></code></dd><dt>words</dt><dd><div class="tags" id="l-words"></div></dd></dl>
+<div class="go"><button class="btn small" id="l-open" type="button">Open it with this key</button><button class="btn small" id="l-wrong" type="button">Try another home’s key</button><button class="act" id="l-new" type="button">Make a new key</button></div><p class="verdict" id="l-said" role="status"></p></div></div></li>
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:20 pm</span><h3>Dana texts, and you ask a question</h3><p>Dana’s text says “I’m bringing PB&amp;J sandwiches for everyone on Saturday!” You ask, “Is Dana’s food safe for Leo?”</p>
+<p>Neither one answers that alone. The letter doesn’t mention Dana, and she didn’t say anything about nuts. Marley sends Pinecone one request that searches three ways at once, and Pinecone merges the three rankings.</p>
+<p>The lines come back locked and are opened on the Sprite. Pinecone’s reranker sorts them by which ones answer the question, and Gemini writes one sentence from those lines and nothing else.</p>
+<p>On the live site this question took 1.06 seconds from start to finish.</p></div><div class="work"><figure><img src="shot-ask.png" width="1500" height="529" alt="The answer: No. Dana is bringing peanut butter sandwiches, but Leo’s class is nut-free. The two lines it came from are listed underneath."></figure>
+<pre>POST /indexes/<b>marley-sealed</b>
+     /namespaces/h7c1e…/documents/search
+{
+  "score_by": [
+    { "type": "<b>dense_vector</b>", "field": "meaning" },
+    { "type": "<b>sparse_vector</b>", "field": "terms" },
+    { "type": "<b>text</b>", "fields": ["words"] }
+  ],
+  "fusion": { "type": "<b>rrf</b>", "clauses": {
+    "meaning": { "weight": 1.0 },
+    "terms":   { "weight": 0.7 },
+    "words":   { "weight": 0.6 } } },
+  "filter":  { "kind": { "$eq": "a41f…" } },
+  "include_fields": ["box"]
+}</pre></div></li>
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:31 pm</span><h3>You ask for a reminder and close the tab</h3><p>You type “email me the day before the class trip is due”. Marley works out when that is, 9am tomorrow, and sets an alarm on the machine it’s running on.</p>
+<p>It keeps two alarms with Sprite automations. One is for the exact minute of the next thing due, and it moves whenever your plans change. The other goes off every 15 minutes while you’re likely to be awake, to look for mail.</p>
+<p><code>sleep_if_woken</code> sends the Sprite back to sleep after the job, but only if the alarm is what woke it. If someone’s using the page, it stays up.</p></div><div class="work"><pre><i># wake.py: 9am in Chicago is 15:00 UTC</i>
+sprite-env automation create <b>marley-next</b> \
+  --cron "<b>0 15 12 1 *</b>" --exec --timeout 120 \
+  --after <b>sleep_if_woken</b> \
+  -- sh -c 'curl … localhost:8080/api/rounds'
 
-<h2>What it does</h2>
-<p>Take a photo of a school letter. Marley pulls out the dates, the money owed and anything worth remembering, then adds them. Every item shows the sentence it came from, so you can check it.</p>
-<figure><img src="shot-letter.png" width="1400" height="494" alt="A school letter on the left with two sentences underlined. On the right, a science fair added to the calendar and an $18 class trip added to the bills."><figcaption>One letter in, one date and one bill out.</figcaption></figure>
-<p>You can also just type. “Plan dinners for this week” gets a few questions first, then five meals with recipes, and the ingredients go on the shopping list. It reads receipts and ticks off what you bought. It flags scam letters. It tells you when two things clash, or when rain is likely during soccer practice.</p>
-<p>It acts without waiting for permission on ordinary things, so undo matters. Each change is saved along with what depends on it. If Grandma’s visit is cancelled, the pickup and the guest bed go with it, and one click on Undo brings them all back. If you tell it why you undid something, it uses that next time.</p>
+sprite-env automation create <b>marley-mail</b> \
+  --cron "<b>*/15 0,1,2,3,13,14,15,…,23 * * *</b>" …</pre>
+<figure><img src="shot-alerts.png" width="1212" height="628" alt="Marley’s settings for when it writes to you: when something matters, when mail is urgent, one hour before things on the calendar, when my landlord writes, when a bill over $100 comes in."><figcaption>You choose what it writes to you about, in your own words.</figcaption></figure></div></li>
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">8:32 pm</span><h3>The computer goes to sleep</h3><p>With nobody connected, Fly.io freezes the Sprite. For a household that’s most of the day, and while it’s asleep only the storage is billed.</p></div><div class="work"><p>To see it properly, a second Sprite was given a program that wrote down the time twice a second, and an alarm for 22:24:00. Nobody was connected. This is what it wrote.</p></div><div class="wide"><div class="scroll"><svg class="sleep" id="trace" viewBox="0 0 1040 150" role="img" aria-label="Awake from 22:19:16 to 22:19:46. Frozen for 254.8 seconds. Awake at 22:24:01.0, the job ran at 22:24:01.5, and it froze again straight after, for another 119 seconds."></svg></div>
+<div class="live" id="live"><p>Looking at this machine…</p></div></div></li>
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Tuesday, 9:00 am</span><h3>It wakes, and writes to you</h3><p>The alarm fires. The Sprite is running again a second or two later. After a short sleep it carries on from where it froze. After a long one the memory is gone, so Fly.io starts Marley again as a service and it picks up from its disk. Either way it doesn’t matter, because nothing important is only in memory.</p>
+<p>Marley does one round: read new mail, set aside anything that looks like a scam, send what’s due, set the next alarm. Then it goes back to sleep. Nobody opened the page.</p>
+<p>You can answer the email. “Done” ticks it off and “later” asks again tomorrow.</p></div><div class="work"><div class="mailcard"><b>Class trip</b><p>Class trip, $18.00, is due tomorrow.</p><p>Reply “done” to tick it off, or “later” to be asked again tomorrow.<br>Marley</p></div>
+<pre>A round: 1 home, 1 sent. Next: 0 23 15 1 *</pre></div></li>
+<li><svg viewBox="0 0 44 58" aria-hidden="true"><rect x="7" y="5" width="30" height="48" rx="15"/></svg><div><span class="when">Any day</span><h3>The computer is destroyed</h3><p>Say the Sprite is deleted, disk and all. You open Marley on a new one and sign in.</p>
+<p>Your email and password make a key. That key works out where your home’s real key is kept in Pinecone and unlocks it. Then Marley fetches the last snapshot and every event after it, and checks each one’s hash before believing it.</p>
+<p>This was tested by deleting the whole data folder and the server’s own key, then signing in on an empty server. Everything was back in half a second, and undo still worked. A wrong password finds nothing at all.</p></div><div class="work"><figure><img src="shot-pinecone.png" width="1212" height="770" alt="A sentence as you see it, above the same sentence as Pinecone holds it: encrypted text, five keyed word tags and the first few numbers of a vector."><figcaption>In Settings, “See what Pinecone holds” fetches one of your lines and shows both versions.</figcaption></figure>
+<pre>password ─scrypt→ <b>where it is</b>, and what opens it
+        ─fetch→  your home’s key
+        ─fetch→  last snapshot
+        ─fetch→  every event since, <b>each hash checked</b></pre></div></li>
+</ol></section>
 
-<h2>How it uses Fly.io</h2>
-<p>All of Marley runs on one Fly.io Sprite: the web page, the agent, the database and the alarms. It’s a Python server and a SQLite file. There’s no other server.</p>
-<h3>It wakes itself up</h3>
-<p>A household agent has to do things when nobody has the page open, but it has nothing to do for most of the day. So the Sprite sleeps, and Marley sets its own alarms using Sprite automations. One is set for the exact minute the next thing is due, and it moves whenever your plans change. Another goes off every 15 minutes between 7am and 10pm to check for mail.</p>
-<p>On each wake, Marley:</p>
-<ol><li>reads any new mail and sets scams aside</li><li>emails you if something is due or urgent</li><li>works out when it next needs to be awake, and moves the alarm</li><li>goes back to sleep</li></ol>
-<p style="margin-top:14px">We timed this on a test Sprite with nobody connected. It froze after 30 seconds, woke one second into the minute we’d set, ran the job, and froze again half a second later.</p>
-<h3>Its API keys aren’t on the machine</h3>
-<p>Pinecone, Gemini and AgentMail are all reached through Sprites connectors. Fly.io adds the key on the way out, so none of those keys are stored on the Sprite. A malicious letter can’t trick Marley into giving away something it doesn’t have.</p>
-<h3>The disk is the database</h3>
-<p>The Sprite’s disk is still there after a sleep, so the SQLite file is enough. Each action is written down before it happens. If the process dies halfway, Marley checks on restart whether the action went through and finishes it once. We killed a copy eight times in the middle of saving and it kept every change it had confirmed.</p>
-<h3>It can rewind the whole machine</h3>
-<p>The owner’s version can also repair software. Before trying a fix it takes a Sprite checkpoint, and if the fix was wrong it restores the entire machine. A restore would also wipe Marley’s own record of what it had done, so it first saves that record in Pinecone, checks that it can read it back, and picks it up again after the restore.</p>
+<section class="part" id="undo"><h2>Undo, and proving it</h2>
+<div class="pair"><div><p>Marley adds clear things without asking first, so taking them back has to be easy. Every change goes into the home’s history along with how to reverse it and which earlier change it relied on.</p>
+<p>If Grandma’s visit comes off, the guest bed and the scones come off with it. Undo brings all three back. If you’d edited one of them since, your edit is kept.</p>
+<p>Each entry’s hash covers the entry before it, so the history can’t be quietly changed. The same check runs when a home is brought back from Pinecone.</p>
+<p>Change any line here and see. The hashes are worked out in your browser the way <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/journal.py"><code>journal.py</code></a> does it.</p></div>
+<div class="try" id="hist"><label id="c-label">A home’s history</label><ol class="rows" id="c-rows" aria-labelledby="c-label"></ol><p class="verdict" id="c-said" role="status"></p><div class="go"><button class="btn small" type="button" id="c-back">Put it back</button></div></div></div></section>
 
-<h2>How it uses Pinecone</h2>
-<p>Pinecone is Marley’s memory. It has two jobs: finding the right line when you ask something, and keeping a copy of the home somewhere other than the Sprite.</p>
-<h3>Finding things by what they mean</h3>
-<p>Say Dana texts that she’s bringing PB&amp;J on Saturday. A week earlier, a school letter said Leo’s class is nut-free. If you ask “Is Dana’s food safe for Leo?”, the letter never mentions Dana and her text never mentions Leo. Pinecone finds both, and Gemini answers from them: no, she’s bringing peanut butter and his class is nut-free.</p>
-<p>Every line is searched three ways in one request:</p>
-<table><thead><tr><th scope="col">Search</th><th scope="col">Good for</th></tr></thead><tbody>
-<tr><th scope="row">Dense vectors<br>(llama-text-embed-v2)</th><td>Meaning. “Braces appointment” finds the orthodontist.</td></tr>
-<tr><th scope="row">Sparse vectors<br>(pinecone-sparse-english-v0)</th><td>Related words a model would expect to see.</td></tr>
-<tr><th scope="row">Full text, with BM25</th><td>Exact words, such as policy and invoice numbers.</td></tr></tbody></table>
-<p>Pinecone combines the three rankings by weight. Then its hosted reranker, bge-reranker-v2-m3, picks the lines that answer the question.</p>
-<p>The same search is used in other places. Meal and party plans look up what’s known about the people coming. When you undo something and say why, Marley searches for that reason the next time it’s about to do something similar.</p>
-<h3>Searching text it can’t read</h3>
-<p>These are people’s letters, so we didn’t want them sitting in an index as plain text. Every home gets its own random key. Before a line is stored, the text is encrypted with AES-256-GCM, the dense vector is turned by a secret rotation that keeps the distances the same, and the words are swapped for keyed tags. All three searches still work.</p>
-<figure><img src="shot-pinecone.png" width="1212" height="770" alt="A sentence as you see it, above the same sentence as Pinecone holds it: a block of encrypted text, five keyed word tags and the first few numbers of a vector."><figcaption>Settings has a button that fetches one of your lines and shows you both versions.</figcaption></figure>
-<h3>Bringing a home back</h3>
-<p>A second index holds an encrypted copy of the home: its full history, a snapshot, and its key, locked with your password. We deleted the whole data folder and the server’s key, then signed in on an empty server. Everything was back in half a second, and Undo still worked. The wrong password finds nothing.</p>
+<section class="part" id="map"><h2>Where everything runs</h2><p>There’s one computer, and it’s the Sprite. Everything that needs a key goes out through Fly.io’s connectors. The weather and Wikipedia don’t need one, so those are looked up directly.</p><div class="map scroll"><svg viewBox="0 0 1120 560" role="img" aria-label="Your browser talks to the Sprite. Everything the Sprite sends out goes through Fly.io’s connector gateway, which adds the keys, and on to Gemini, AgentMail and Pinecone.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="var(--red)"/></marker></defs>
+<g fill="none" stroke="var(--strong)" stroke-width="1.5"><rect x="1" y="150" width="210" height="250"/><rect x="900" y="1" width="219" height="118"/><rect x="900" y="146" width="219" height="118"/></g>
+<rect x="292" y="60" width="350" height="440" fill="#17233d" stroke="var(--strong)"/><rect x="900" y="292" width="219" height="267" fill="#17233d" stroke="var(--strong)"/>
+<rect x="716" y="60" width="112" height="440" fill="var(--brasswash)" stroke="var(--brass)"/>
+<text class="t" x="20" y="190">Your browser</text><text x="20" y="232">Reads photos and PDFs</text><text x="20" y="262">Works without a signal</text><text class="s" x="20" y="308">Only words are sent,</text><text class="s" x="20" y="332">never the picture</text>
+<text class="t o" x="316" y="102">Fly.io Sprite</text>
+<g stroke="#3b4e7c" fill="#1f2f54"><rect x="316" y="126" width="302" height="62"/><rect x="316" y="200" width="302" height="62"/><rect x="316" y="274" width="302" height="62"/><rect x="316" y="348" width="302" height="62"/><rect x="316" y="422" width="302" height="54"/></g>
+<text class="o" x="332" y="152">Agent</text><text class="os" x="332" y="175">reads, plans, checks, adds</text><text class="o" x="332" y="226">History</text><text class="os" x="332" y="249">every change, and how to undo it</text><text class="o" x="332" y="300">Lock</text><text class="os" x="332" y="323">the only place a home is opened</text><text class="o" x="332" y="374">Alarms</text><text class="os" x="332" y="397">wake the Sprite, then let it sleep</text><text class="o" x="332" y="455">Disk, kept while it sleeps</text>
+<text class="t" x="732" y="102" style="fill:var(--ink)">Fly.io</text><text x="732" y="128">connectors</text><text class="s" x="732" y="250">The keys</text><text class="s" x="732" y="273">are here,</text><text class="s" x="732" y="296">not on the</text><text class="s" x="732" y="319">Sprite</text>
+<text class="t" x="918" y="40">Gemini</text><text class="s" x="918" y="70">reads letters,</text><text class="s" x="918" y="93">answers and plans</text><text class="t" x="918" y="185">AgentMail</text><text class="s" x="918" y="215">mail in,</text><text class="s" x="918" y="238">reminders out</text>
+<text class="t o" x="918" y="331">Pinecone</text><text class="o" x="918" y="368">marley-sealed</text><text class="os" x="918" y="391">every line, searchable</text><text class="os" x="918" y="413">and locked</text><text class="o" x="918" y="452">marley-vault</text><text class="os" x="918" y="475">history, snapshots</text><text class="os" x="918" y="497">and keys, all locked</text><text class="os" x="918" y="535">embeds and reranks</text>
+<g stroke="var(--red)" stroke-width="2" fill="none" marker-end="url(#ah)" marker-start="url(#ah)"><path d="M215 275H288"/><path d="M646 280H712"/><path d="M832 72H896"/><path d="M832 205H896"/><path d="M832 420H896"/></g></svg></div></section>
 
-<h2>Why it needs both</h2>
-<p>Without the Sprite, Marley would only work while you were looking at it. Nobody would read the mail at 7:30 or notice that rent is due tomorrow.</p>
-<p>Without Pinecone, it could only match the exact words you typed, and if the Sprite was lost, the home would be lost with it.</p>
-<p>They also cover for each other. The Sprite can be wiped or rewound because Pinecone has the history, and Pinecone can hold private letters because the key to read them is only used on the Sprite.</p>
+<section class="part" id="fly"><h2>What Fly.io does</h2><table class="feat"><thead><tr><th scope="col">Part of Fly.io</th><th scope="col">What Marley does with it</th><th scope="col">Code</th></tr></thead><tbody><tr><th scope="row">Sprite</th><td>Runs the page, the agent, the database and the alarms. One Python process and SQLite files. There’s no other server.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/server.py"><code>server.py</code></a></td></tr><tr><th scope="row">Automations</th><td>Two alarms that Marley creates, moves and deletes itself, so it can act when nobody’s there.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/wake.py"><code>wake.py</code></a></td></tr><tr><th scope="row">Sleep and wake</th><td>A household needs a few seconds of work a day, so the Sprite is off for the rest of it. Marley keeps its own log of when it slept.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/pulse.py"><code>pulse.py</code></a></td></tr><tr><th scope="row">Connectors</th><td>Pinecone, Gemini and AgentMail are all called through Fly’s gateway, which adds the key. None of those keys are on the Sprite, so a letter can’t trick Marley into leaking one.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/apps/gateway.py"><code>gateway.py</code></a></td></tr><tr><th scope="row">Persistent disk</th><td>Each home’s history is a file on the Sprite. Actions are written before they happen, so a crash halfway can be finished or left alone correctly.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/journal.py"><code>journal.py</code></a></td></tr><tr><th scope="row">Services</th><td>Keep it running. Killed with <code>kill -9</code> three times, it was answering again in 0.4 to 3 seconds.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/scripts/deploy.sh"><code>deploy.sh</code></a></td></tr><tr><th scope="row">Checkpoints</th><td>For the version that repairs code: take a checkpoint, try a fix, and restore the entire machine if it was wrong. This one runs from the command line and isn’t in the household app.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/rewind.py"><code>rewind.py</code></a></td></tr></tbody></table></section>
+<section class="part" id="pinecone"><h2>What Pinecone does</h2><table class="feat"><thead><tr><th scope="col">Part of Pinecone</th><th scope="col">What Marley does with it</th><th scope="col">Code</th></tr></thead><tbody><tr><th scope="row">Dense, sparse and full-text search in one request</th><td>Finds a line by meaning, by related words and by exact words. Rankings are merged with weighted RRF.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Hosted embeddings</th><td><code>llama-text-embed-v2</code> for meaning and <code>pinecone-sparse-english-v0</code> for words.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Hosted reranker</th><td><code>bge-reranker-v2-m3</code> picks the lines that answer the question. Its score also decides when to say “I don’t know”.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/papers.py"><code>papers.py</code></a></td></tr><tr><th scope="row"><code>$match_all</code> filter</th><td>Policy and invoice numbers have to match exactly. “Close” would be the wrong letter.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Namespaces</th><td>One for each home, named with a keyed tag. Deleting an account empties it.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">Delete by filter</th><td>Removing a letter removes all of its lines in one request, without knowing their IDs.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/sealed.py"><code>sealed.py</code></a></td></tr><tr><th scope="row">A second index as a backup</th><td>Locked history and snapshots, sent as things happen.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/mind.py"><code>mind.py</code></a></td></tr><tr><th scope="row">A namespace for keys</th><td>Each home’s key, locked with its owner’s password, so a new computer can find it.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/accounts.py"><code>accounts.py</code></a></td></tr><tr><th scope="row">Lessons</th><td>When you say why something was wrong, the reason is kept. Marley looks for reasons with a similar meaning before it does something like it again.</td><td><a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/lessons.py"><code>lessons.py</code></a>, <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/mind.py"><code>mind.py</code></a></td></tr></tbody></table></section>
 
-<h2>What we tested</h2>
-<table><tbody>
+<section class="part" id="both"><h2>Why it needs both</h2><div class="pair">
+<div><h3>On an ordinary server</h3><p>It would run all day to do a few seconds of work, or be a set of functions with a separate database, a scheduler and somewhere to keep secrets. A Sprite is all of those in one place, and it’s off when there’s nothing to do.</p></div>
+<div><h3>With the vectors on the Sprite’s own disk</h3><p>Search would work, but losing the Sprite would lose the home. The memory has to be somewhere else, and since it’s somewhere else, it has to be locked.</p></div>
+<div><h3>With only Fly.io</h3><p>Marley falls back to matching the words you typed. It still wakes up and reminds you. But ask “Can I throw a party at midnight?” and it finds nothing, because the lease says “Quiet hours are 10pm to 7am” and none of those words are in the question. With Pinecone it answers no. There’s also no backup.</p></div>
+<div><h3>With only Pinecone</h3><p>There’s a memory and nobody to use it. Nothing reads the mail at 9am or notices that something’s due tomorrow. Nothing holds the key, either, so the memory can’t be opened.</p></div>
+</div></section>
+
+<section class="part" id="wrong"><h2>What went wrong</h2><p>Four problems that testing turned up, and what changed.</p><div class="pair">
+<div><h3>Real receipts</h3><p>The first version read 1 of 18 photographed receipts. The parser was rewritten around real ones, and it now reads 16. It leaves the other two alone and doesn’t guess.</p></div>
+<div><h3>A crowd at the door</h3><p>Python’s built-in server lets five people wait and makes the rest try again a second later. The load test found it. The line is now 256 long.</p></div>
+<div><h3>Pinecone going quiet</h3><p>If Pinecone stopped answering, a new visitor waited on a blank page while Marley looked for an old copy of their home. It now gives up in seconds and doesn’t ask again for a minute.</p></div>
+<div><h3>A Sprite that wouldn’t sleep</h3><p>One forgotten terminal window kept the Sprite awake for two days and used up most of its free credit. That’s why this page has a sleep log.</p></div>
+</div></section>
+
+<section class="part" id="tests"><h2>Tests and limits</h2>
+<table class="feat"><tbody>
 <tr><th scope="row">29 people clicking nonstop for 14 seconds</th><td>1,659 requests, no errors, 63 MB of memory</td></tr>
-<tr><th scope="row">Live service killed three times</th><td>Back in 0.4 to 3 seconds</td></tr>
-<tr><th scope="row">30 questions to Pinecone, ten at a time</th><td>Usually 0.18 seconds, 0.67 at worst</td></tr>
-<tr><th scope="row">26 letters and messages written to trick it</th><td>None of them got it to do anything it shouldn’t</td></tr>
-<tr><th scope="row">Photos of real receipts</th><td>16 of 18 read exactly. It didn’t guess at the other two</td></tr>
-<tr><th scope="row">Automated tests</th><td>1,106, all passing</td></tr></tbody></table>
+<tr><th scope="row">Killed 8 times in the middle of saving</th><td>1,161 changes confirmed, none missing, and the history still checks out</td></tr>
+<tr><th scope="row">30 questions to Pinecone, ten at a time</th><td>Half were answered within 0.18 seconds. The slowest took 0.67</td></tr>
+<tr><th scope="row">26 letters and messages written to trick it</th><td>None got it to do something it shouldn’t. Run them with <code>scripts/attacks.py</code></td></tr>
+<tr><th scope="row">Automated tests</th><td>1,110, all passing. Run them with <code>python3 -m pytest tests</code></td></tr>
+</tbody></table>
+<h3 style="margin-top:52px">Limits</h3>
+<ul style="list-style:disc;padding-left:22px"><li>An email can’t be unsent, so Marley only ever writes to you. It never moves money.</li>
+<li>What’s stored is locked, but Pinecone’s embedding and reranking models and Gemini do see the words for as long as it takes to answer.</li>
+<li>Turning the vectors isn’t encryption. It keeps out someone who only has the database, but with enough known examples it could be worked out.</li>
+<li>Whoever runs the server could read a home while it’s open. One setting makes your password the only way in when you’re away, and then there are no reminders.</li>
+<li>It doesn’t read handwriting well, and it only reads English.</li></ul></section>
 
-<h2>What it doesn’t do</h2>
-<ul>
-<li>It can’t unsend an email. It never spends money.</li>
-<li>Pinecone’s models and Gemini see the words for the moment it takes to process them. What’s stored is locked.</li>
-<li>The rotation hides what a vector means, but it isn’t encryption. With enough known examples, someone could work it out.</li>
-<li>Whoever runs the server could read a home while it’s open. There’s a setting that makes your password the only way in when you’re away.</li>
-</ul>
-
-<h2>Try it</h2>
-<p>The tour uses the same code as a real account. You sort a family’s mail, fix a clash, plan dinners and undo something.</p>
-<div class="go"><a class="btn main" href="/#tour">Take the tour</a><a href="/">Start your own</a></div>
+<section class="part"><h2>Now try it</h2><p>In the tour you sort a family’s mail, fix a clash, plan dinners and undo something. Or start an empty home and paste in a letter of your own.</p><div class="go"><a class="btn main" href="/#tour">Take the tour</a><a href="/">Start your own</a></div></section>
 </main>
 </body>
 </html>

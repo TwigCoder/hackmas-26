@@ -33,13 +33,14 @@ from .memory import MemoryError_
 from .rewind import Agent
 from .world import Refused
 from .accounts import COOKIE, LASTS, Accounts
+from .pulse import Pulse
 from .sealed import Rings, Sealed
 from .vault import SECRETS, Key, Locked, from_secret
 from . import ownai, proof, ahead, ai, alert, doorstep, family, fit, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
-TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+TYPES = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".mp4": "video/mp4", ".webmanifest": "application/manifest+json"}
 EXAMPLE = {"check": "python3 manage.py report", "commands": [
     "rm -f db.sqlite3 && python3 manage.py migrate", "python3 manage.py migrate", "python3 manage.py break"]}
 VISITORS = 60  # open at once; the rest wait on disk
@@ -130,7 +131,7 @@ class Homes:
         self.accounts.rings = Rings(self.url) if self.url else None; self.here: dict[str, float] = {}; self.met: set[str] = set()
         self.spare = mailbox.Spare(root)
         self.wake = wake.Wake(root, int(os.environ.get("PORT", "8080"))); self.stir, self.quiet = threading.Event(), {}
-        self.made: list[float] = []
+        self.made: list[float] = []; self.pulse = Pulse(root)
         self.erased: dict[str, float] = {}
         self.busy: dict[str, list[float]] = {}
         threading.Thread(target=self.clock, daemon=True).start()
@@ -289,7 +290,7 @@ class Homes:
 
     def rounds(self) -> dict:
         """What happens on each wake: look for mail, write what's due, set the next alarm."""
-        homes, sent = self.written_to(), 0
+        self.pulse.beat(); homes, sent = self.written_to(), 0
         for m in homes:
             try:
                 n = len(alert.get(m)["log"]); m.tick(); ahead.tick(m); mailbox.check(m, 0); alert.tick(m); alert.put(m, woke=time.time()); sent += max(0, len(alert.get(m)["log"]) - n)
@@ -666,6 +667,8 @@ def handler(room):
             path = urlparse(self.path).path
             if path == "/healthz":
                 return self.json(200, {"ok": True})
+            if path == "/api/live" and room.practice:
+                return self.json(200, room.pulse.show(room.wake.can, room.url, sorted(room.connected)))
             if path.startswith("/api/"):
                 return self.api("GET", path)
             if re.fullmatch(r"/readers/[\w-]+(\.[\w-]+)+", path) and (READERS / path.rsplit("/", 1)[1]).is_file():
@@ -674,10 +677,27 @@ def handler(room):
                 zipped = script and small.is_file() and "gzip" in self.headers.get("Accept-Encoding", "")
                 return self.send(200, (small if zipped else f).read_bytes(), "text/javascript" if script else "application/octet-stream", "max-age=604800", zipped)
             name = "index.html" if path == "/" else path.lstrip("/")
-            if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg|png|webmanifest)", name) or not (HOME / "web" / name).is_file():
+            if not re.fullmatch(r"[\w-]+\.(html|woff2|js|css|svg|png|mp4|webmanifest)", name) or not (HOME / "web" / name).is_file():
                 return self.json(404, {"error": "Not found"})
             f = HOME / "web" / name
+            if f.suffix == ".mp4": return self.film(f)
             self.send(200, f.read_bytes(), TYPES[f.suffix], "max-age=86400" if f.suffix == ".woff2" else "no-store")
+
+        def film(self, f):
+            """A piece at a time, which Safari insists on."""
+            size = f.stat().st_size; r = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "")); a, b = 0, size - 1
+            if r and (r[1] or r[2]):
+                a, b = (int(r[1]), min(int(r[2] or b), b)) if r[1] else (max(0, size - int(r[2])), b)
+                if a > b: self.send_response(416); self.send_header("Content-Range", f"bytes */{size}"); self.send_header("Content-Length", "0"); return self.end_headers()
+            else: r = None
+            self.send_response(206 if r else 200)
+            for k, v in {"Content-Type": "video/mp4", "Content-Length": str(b - a + 1), "Accept-Ranges": "bytes", "Cache-Control": "max-age=3600", **({"Content-Range": f"bytes {a}-{b}/{size}"} if r else {})}.items(): self.send_header(k, v)
+            self.end_headers()
+            with f.open("rb") as x:
+                x.seek(a); left = b - a + 1
+                try:
+                    while left > 0 and (part := x.read(min(left, 1 << 18))): self.wfile.write(part); left -= len(part)
+                except OSError: self.close_connection = True  # they skipped ahead
 
         def do_POST(self):
             self.api("POST", urlparse(self.path).path)

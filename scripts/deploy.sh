@@ -23,10 +23,12 @@ fi
 
 echo "Copying the code"
 DIR=/home/sprite/marley; STATE=/home/sprite/marley-state
-PACK=$(COPYFILE_DISABLE=1 tar cz --exclude=web/readers --exclude=__pycache__ marley demos web scripts/readers.py | base64 | tr -d '\n')
+PACK=$(COPYFILE_DISABLE=1 tar cz --exclude=web/readers --exclude=web/film.mp4 --exclude=__pycache__ marley demos web scripts/readers.py | base64 | tr -d '\n')
 on "rm -f /tmp/marley.b64"
 while [ -n "$PACK" ]; do on "printf %s '${PACK:0:60000}' >> /tmp/marley.b64"; PACK=${PACK:60000}; done
 on "mkdir -p $DIR $STATE && base64 -d /tmp/marley.b64 | tar xz -C $DIR && rm /tmp/marley.b64"
+# The film is too big to send that way, so the Sprite fetches it. Without it, the page for judges leaves it out.
+on "curl -fsSL --retry 2 -o $DIR/web/film.mp4 https://raw.githubusercontent.com/TwigCoder/hackmas-26/main/web/film.mp4 || rm -f $DIR/web/film.mp4"
 [ "$MODE" = practice ] && FLAG=1 || FLAG=0
 on "touch $STATE/settings.env && sed -i '/^MARLEY_PRACTICE=/d' $STATE/settings.env && echo MARLEY_PRACTICE=$FLAG >> $STATE/settings.env"
 

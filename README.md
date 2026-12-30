@@ -8,7 +8,9 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). In *A Christmas Carol
 
 ## Try it in a minute
 
-You only need Python 3.10 or later:
+You only need Python 3.10 or later. **Judges:** the first page links to an overview of how it all works, with the film, parts you can try and links into the code.
+
+Run:
 
 ```sh
 ./scripts/try.sh
