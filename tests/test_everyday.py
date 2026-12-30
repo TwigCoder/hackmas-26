@@ -66,3 +66,42 @@ def test_what_to_buy(home):
 def test_whose_birthday_is_next(home):
     home.do("create", "desk:person", {"name": "Mia", "birthday": "02-08"}); home.do("create", "desk:person", {"name": "Rose", "birthday": "1947-01-04"})
     assert papers.ask(home, "who's birthday is next")["answers"][0]["said"] == "Rose, on Monday, January 4."
+
+
+def test_a_new_time_for_one_week_or_for_good(home):
+    r, (skip, new) = got(home, "swimming is at 5 this week")
+    assert skip[2]["skip"] == ["2026-12-30"] and new[2]["start"] == "2026-12-30 17:00" and "other days stay" in r["said"]
+    assert got(home, "swimming moved to 5")[1][0][2]["start"][11:] == "17:00" and "every time" in home.propose("swimming is at 5 from now on")["said"]
+
+
+@pytest.mark.parametrize("said, kind, want", [
+    ("Grandma is staying from the 8th to the 11th", "event", {"title": "Grandma staying", "start": "2027-01-08 00:00", "end": "2027-01-11 23:59"}),
+    ("I'm out of town next week", "event", {"title": "Out of town", "start": "2027-01-04 00:00", "end": "2027-01-10 23:59"}),
+    ("add dentist to calendar jan 20 2pm", "event", {"title": "Dentist", "start": "2027-01-20 14:00"}),
+    ("dinner at Rosa's friday 7", "event", {"title": "Dinner at Rosa's", "start": "2027-01-01 19:00"}),
+    ("dinner is at 7 not 6", "event", {"title": "Dinner", "start": "2026-12-29 19:00"}),
+    ("ballet recital feb 6 at 2, bring flowers", "event", {"title": "Ballet recital", "notes": "Bring flowers"}),
+    ("buy a gift for grandma before the 4th", "task", {"title": "Buy a gift for grandma", "due": "2027-01-04"}),
+    ("remind me every month on the 1st to change the filter", "task", {"title": "Change the filter", "every": "month", "due": "2027-01-01"}),
+    ("coffee 4.50", "spend", {"title": "Coffee", "amount": 4.5}), ("we ate out, 62 dollars", "spend", {"amount": 62, "group": "Eating out"}),
+    ("Leo needs new shoes", "task", {"title": "New shoes for Leo"}), ("gym is 45 now", "bill", {"amount": 45})])
+def test_said_the_short_way(home, said, kind, want):
+    _, ((_, k, f),) = got(home, said)
+    assert k == kind and want.items() <= f.items(), f
+
+
+def test_twice_a_day(home): assert [c[2]["time"] for c in got(home, "take meds at 8am and 8pm every day")[1]] == ["08:00", "20:00"]
+
+
+def test_paid_said_backwards(home): assert got(home, "gym is paid")[1][0][:2] == ("update", "bill")
+
+
+@pytest.mark.parametrize("said, kinds", [
+    ("mia's recital is on the 16th at 4, and we're out of milk", ["event", "item"]),
+    ("Mia's recital is on Friday at 5, we're out of eggs, and remind me to call Grandma Rose tomorrow", ["event", "item", "task"]),
+    ("skip swimming this week and remind me to call the pool", ["event", "task"]),
+    ("buy milk and call mom", ["item", "task"]), ("remind me to buy milk and call mom", ["task", "task"]), ("milk, eggs and bread", ["item", "item", "item"])])
+def test_several_things_at_once(home, said, kinds): assert [c[1] for c in got(home, said)[1]] == kinds, got(home, said)
+
+
+def test_owing_somebody_isnt_spending(home): assert got(home, "owe Dave $20")[1][0][1] == "task"

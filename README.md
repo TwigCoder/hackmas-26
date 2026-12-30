@@ -22,7 +22,7 @@ Open the link it prints. The first page has three things on it:
 
 You don't have to sign up. If you add an email and password later, you can open your home on another device.
 
-Without any connectors, Marley reads letters using rules, which works for clearly written ones. Connect Gemini and it can also plan things, understand messy requests and answer questions in full sentences.
+Without any connectors, Marley uses rules, which work for clearly written letters and everyday requests like "swimming is at 5 this week". Connect Gemini and it can also plan things, understand messier requests and answer questions in full sentences.
 
 ## What you can ask it
 
@@ -134,7 +134,7 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 
 ## Tests
 
-1,129 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
+1,151 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
 
 | Test | Result |
 |---|---|
