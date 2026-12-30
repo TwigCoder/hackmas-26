@@ -12,7 +12,9 @@ class Brain:
         p = set(schema["properties"]); self.seen.append((p, text)); key = "questions" if "questions" in p else "meals" if "meals" in p else "invite" if "invite" in p else "scheme" if "events" in p else "adjust" if p == {"reply", "facts", "steps"} else "request" if "intent" in p else "receipt" if "shop" in p else "subject" if "general" in p else "outside" if "page" in p else "needs" if "needs" in p else "letter" if "entries" in p else "answer"
         return self.k.get(key) or {"meals": [], "invite": False, "who": [], "what": "", "events": [], "intent": "chat", "reply": "", "question": "", "steps": [], "general": False, "needs": [], "entries": [], "known": False, "about": "", "gist": "", "warning": "", "answer": "", "lines": []}
 @pytest.fixture
-def m(tmp_path): m = Marley(tmp_path / "s", connected={}); m.clock = lambda *a: NOW; m.journal.set("lang", "en-US"); m.journal.set("name", "Pat"); m.journal.set("zone", "America/New_York"); return m
+def m(tmp_path, monkeypatch):
+    import time; real, off = time.time, NOW.replace(tzinfo=dt.timezone.utc).timestamp() + 5 * 3600 - time.time(); monkeypatch.setattr(time, "time", lambda: real() + off)  # the day these are set on
+    m = Marley(tmp_path / "s", connected={}); m.clock = lambda *a: NOW; m.journal.set("lang", "en-US"); m.journal.set("name", "Pat"); m.journal.set("zone", "America/New_York"); return m
 def on(m, **k): m.journal.set("ai", True); m.brain.engine = Brain(**k); return m.brain.engine
 def facts(m): return [(f["who"], f["said"]) for f in know.state(m)]
 MEALS = {"cost": 38, "meals": [{"date": f"2026-12-{28 + n}" if n < 4 else "2027-01-01", "dish": d, "minutes": 20, "steps": ["Cook it."], "buy": [{"name": "Rice", "amount": "1 cup"}, {"name": i, "amount": "1 lb"}]} for n, (d, i) in enumerate([("Tomato and egg rice", "Eggs"), ("Kung pao chicken with peanuts", "Chicken"), ("Mapo tofu", "Tofu"), ("Beef noodles", "Beef"), ("Fried rice", "Peas")])]}

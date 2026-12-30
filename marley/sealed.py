@@ -168,7 +168,7 @@ class Rings(Indexes):
     """Where a home's key waits, locked with the person's password, so signing in on a brand new computer brings everything back.
     Neither its name nor its box can be worked out without the password."""
 
-    def __init__(self, base: str | None): super().__init__(base, "keys")
+    def __init__(self, base: str | None): super().__init__(base, "keys"); self.quick = True  # someone is at the door
     def _at(self, op: str, body: dict) -> dict: return self.call("POST", f"/indexes/{VAULT}/namespaces/keys/documents/{op}", body)
     def put_ring(self, by: Key, ring: dict) -> str:
         self.ensure_index(); where = by.tag("where"); self._at("upsert", {"documents": [{"_id": where, "tag": "ring", "box": by.shut_text(canon(ring), where)}]}); return where

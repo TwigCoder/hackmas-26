@@ -43,6 +43,9 @@ def discover() -> str:
 
 
 class Memory:
+    quick = False  # set while somebody is waiting: give up in seconds, and don't try again for a minute
+    down: dict[str, float] = {}
+
     def __init__(self, base: str | None = None, namespace: str | None = None):
         self._base = base
         self.namespace = namespace or os.environ.get("MARLEY_NAMESPACE", "marley")
@@ -57,11 +60,12 @@ class Memory:
     def call(self, method: str, path: str, body: dict | None = None, ok=(200, 201, 202)) -> dict:
         data = None if body is None else json.dumps(body).encode()
         delay, started = 0.5, time.time()
-        for attempt in range(5):
+        if self.quick and time.time() < self.down.get(self.base, 0): raise MemoryError_("Pinecone isn't answering")
+        for attempt in range(2 if self.quick else 5):
             req = urllib.request.Request(self.base + path, data=data, method=method, headers={
                 "Content-Type": "application/json", "X-Pinecone-Api-Version": API_VERSION})
             try:
-                with urllib.request.urlopen(req, timeout=30) as r:
+                with urllib.request.urlopen(req, timeout=5 if self.quick else 30) as r:
                     status, text = r.status, r.read().decode()
             except urllib.error.HTTPError as e:
                 status, text = e.code, e.read().decode(errors="replace")
@@ -75,6 +79,7 @@ class Memory:
                 break
             time.sleep(delay)
             delay *= 2
+        if status in (0, 502, 503, 504): self.down[self.base] = time.time() + 60
         raise MemoryError_(f"Pinecone {method} {path} returned {status}: {text[:300]}")
 
     def _ns(self, op: str, body: dict) -> dict:

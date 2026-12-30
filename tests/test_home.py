@@ -240,8 +240,8 @@ def test_letters_as_people_really_write_them(bare, letter):
 def test_times_are_written_out(text, want): assert reader.tidy(text) == want
 
 def test_a_calendar_file_a_phone_can_use(bare):
-    from marley import ics
-    for g in ("remind me to ring Mum tomorrow at 6pm", "Gran's birthday is 29 February", "dentist on 9 March at 3pm", "gas bill £84.20 due 5 January", "remind me to post the form on 8 January"):
+    from marley import ics; a, b = (dt.date.today() + dt.timedelta(days=n) for n in (12, 15))
+    for g in ("remind me to ring Mum tomorrow at 6pm", "Gran's birthday is 29 February", "dentist on 9 March at 3pm", f"gas bill £84.20 due {a.day} {a:%B}", f"remind me to post the form on {b.day} {b:%B}"):
         bare.commit(bare.propose(g)["id"])
     desk = {k: bare.apps["desk"].list(k) for k in ("event", "task", "bill", "person")}
     desk["event"][0].update(place="Bright Smiles, High St; upstairs", notes="Ünïcode " * 30)
@@ -368,8 +368,8 @@ def test_the_way_people_really_type(bare, said, does):
     assert "|".join(got).startswith(does) if p["status"] in ("draft", "unsure") else "|".join(got) == does
 
 def test_it_asks_when_two_things_match(bare):
-    d = bare.apps["desk"]
-    for n in ("Dentist for Mia", "Dentist for Leo"): d.create("event", {"title": n, "start": "2027-01-08 14:00", "end": "2027-01-08 15:00"}, n[-3:])
+    d, day = bare.apps["desk"], dt.date.today() + dt.timedelta(days=9); day += dt.timedelta(days=day.weekday() == 4)  # any day but a Friday
+    for n in ("Dentist for Mia", "Dentist for Leo"): d.create("event", {"title": n, "start": f"{day} 14:00", "end": f"{day} 15:00"}, n[-3:])
     with pytest.raises(Refused, match="Leo.*Mia"): bare.propose(goal="move the dentist to friday")
     assert bare.propose(goal="move Leo's dentist to friday")["changes"][0]["target"].endswith("Leo")
 

@@ -221,10 +221,12 @@ class Homes:
             m.spare = None if spare else self.spare
             m.wakes = not spare and self.wake.can
             if new and cloud and time.time() - self.erased.get(name, 0) > 900:
+                cloud.quick = True  # everyone else is waiting behind this
                 try:
                     m.back = m.mind.restore()
                 except (MemoryError_, Broken, ValueError, KeyError) as e:
                     print(f"Couldn't look for a copy of this home: {str(e)[:160]}", flush=True)  # start empty rather than keep someone waiting
+                finally: cloud.quick = False
             m.set_zone(headers.get("X-Marley-Zone", ""))
             m.journal.set("lang", headers.get("X-Marley-Lang", "")[:12])
             if pretend:

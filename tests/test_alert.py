@@ -10,7 +10,8 @@ class Clock:
     def __init__(self): self.at = dt.datetime(2026, 12, 29, 9, 0)
     def __call__(self, at=None): return self.at if at is None else dt.datetime.fromtimestamp(at)
 @pytest.fixture
-def m(tmp_path):
+def m(tmp_path, monkeypatch):
+    import time; real, off = time.time, dt.datetime(2026, 12, 29, 9, tzinfo=dt.timezone.utc).timestamp() + 5 * 3600 - time.time(); monkeypatch.setattr(time, "time", lambda: real() + off)  # the day these are set on, whatever today is
     m = Marley(tmp_path / "s", connected={}); m.clock = Clock(); m.mail = Post(); m.wakes = True; m.journal.set("lang", "en-US"); m.journal.set("name", "Pat"); m.journal.set("zone", "America/New_York")
     mailbox.open_box(m); mailbox.put(m, to="pat@home.example"); return m
 def go(m, h, mi=0, d=29): m.clock.at = dt.datetime(2026, 12, d, h, mi); mailbox.check(m, 0); return alert.tick(m)
