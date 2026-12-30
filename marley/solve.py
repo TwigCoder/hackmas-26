@@ -145,6 +145,10 @@ def likely(m, q: str, n: int = 4) -> list[str]:
 
 
 def answer(m, q: str, new: list[str]) -> dict:
+    asked = q; q = m.plainly(q); got = _answer(m, q, new); return {**got, "question": asked} if q != asked else got
+
+
+def _answer(m, q: str, new: list[str]) -> dict:
     if near := outside.nearby(m, q): return near
     last, m.asked = getattr(m, "asked", None), (time.time(), q)
     if not new and last and time.time() - last[0] < 900 and MORE.match(q) and len(q.split()) < 12:  # "and with Alex paying half?" is about what you just asked

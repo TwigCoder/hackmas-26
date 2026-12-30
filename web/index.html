@@ -45,6 +45,7 @@
   <section id="v-today">
     <div id="asideNew"></div>
     <div class="brief" id="brief"><h1 id="line">&nbsp;</h1><div class="pretend" id="practice" hidden><a class="act" href="#" id="leave">Start my own</a></div></div>
+    <div id="going"></div>
     <section id="needs" aria-labelledby="needHead" hidden><div class="head"><h2 id="needHead">Needs you</h2><span id="needAll"></span></div><ul id="needList"></ul></section>
     <section id="aiAsk" aria-label="Turn on AI"></section>
     <section id="did" aria-label="Handled for you"></section>
@@ -99,6 +100,7 @@
     <div class="go"><button class="btn main" type="button" id="give2">Add a letter</button><button class="btn" type="button" id="write2">Write one for me</button></div>
     <section id="askPapers"><h2>Ask instead of searching</h2><form class="inline" data-quick="ask"><input type="text" autocomplete="off" aria-label="Ask about your letters" placeholder="What time does the school gate close?"><button class="btn small">Ask</button></form></section>
     <section><div class="head"><h2>Kept for you</h2></div><ul class="list" id="paperList"></ul></section>
+    <section id="sentBox" hidden><div class="head"><h2>Sent for you</h2></div><ul class="list" id="sentList"></ul></section>
     <section id="asideBox" hidden><div class="head"><h2>Kept out</h2></div><p class="lead">Scams and adverts that came by email. Nothing from these was added.</p><ul class="list" id="asideList"></ul></section>
   </section>
 
@@ -127,7 +129,7 @@
   <textarea id="handText" aria-label="Letter or email" placeholder="Paste it here"></textarea>
   <div class="reading" id="handBusy" hidden><span id="handSaid" role="status"></span><progress id="handBar" max="1" value="0" aria-label="Reading"></progress></div>
   <p class="say" id="handWrong" role="alert" hidden></p>
-  <div class="go"><button class="btn main">Read it</button><button class="btn" type="button" id="handSnap" hidden>Take a photo</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
+  <div class="go"><button class="btn main">Read it</button><button class="btn" type="button" id="handEyes" hidden>Let the AI read the photo</button><button class="btn" type="button" id="handSnap" hidden>Take a photo</button><button class="btn" type="button" id="handFile">Choose a file</button><button class="act" type="button" id="handShut">Cancel</button></div>
 </form></dialog>
 <dialog id="scan" aria-labelledby="scanHead"><div class="scanwrap">
   <div class="paper" id="scanPaper"><div class="from"><span id="scanHead"></span><button class="act" type="button" id="scanFix">Fix the words</button></div><div class="typed" id="scanText"></div>

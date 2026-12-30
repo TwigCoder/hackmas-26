@@ -343,7 +343,8 @@ def _check(m, wait: int) -> int:
 
 def tick(m) -> None:
     if not m.mail or not get(m).get("inbox") or m.stopped: return
-    check(m); plan(m); alert.tick(m)
+    from . import outbox
+    outbox.tick(m); check(m); plan(m); alert.tick(m)
 
 
 def close(m) -> None:

@@ -32,6 +32,8 @@ except ImportError as e:  # never quietly go without
     raise SystemExit("Marley encrypts what it keeps, and needs one package to do it. Run: python3 -m pip install cryptography") from e
 
 SIZE = 1024  # numbers in one of Pinecone's meaning vectors
+BLUR = .25  # how much noise goes on each one that's kept, next to its own length. Scores drop by 3%, the order hardly changes
+_dice = secrets.SystemRandom()
 STOP = set("a an the to of in on for and or is it this that i my me we our you your do does did have has had what when where who how much many be are was were will can with at by from as if so".split())
 
 
@@ -92,13 +94,17 @@ class Key:
             n = int.from_bytes(hmac.new(self._term, str(int(i)).encode(), hashlib.sha256).digest()[:4], "big"); out[n] = max(out.get(n, 0), float(v))
         return {"indices": sorted(out), "values": [out[n] for n in sorted(out)]}
 
-    def turn(self, v: list[float]) -> list[float]:
+    def turn(self, v: list[float], blur: bool = False) -> list[float]:
         """A meaning vector, turned by this home's own secret rotation. Distances stay the same, so search still works,
-        but the numbers no longer line up with the public model or with any other home's."""
+        but the numbers no longer line up with the public model or with any other home's. What's kept is blurred as well,
+        so somebody who knows a few sentences and their vectors can't solve for the rotation exactly."""
         if len(v) != SIZE: raise ValueError(f"Expected {SIZE} numbers")
         if self._turn is None: self._turn = [_round(_mac(self.raw, f"marley/turn/{n}")) for n in range(3)]
         out = [float(x) for x in v]
         for signs, order in self._turn: out = _spread([out[i] * s for i, s in zip(order, signs)])
+        if blur:
+            size = sum(x * x for x in out) ** .5 * BLUR; rough = [_dice.gauss(0, 1) for _ in range(SIZE)]; by = size / sum(x * x for x in rough) ** .5
+            out = [x + y * by for x, y in zip(out, rough)]
         return [round(x, 7) for x in out]
 
 

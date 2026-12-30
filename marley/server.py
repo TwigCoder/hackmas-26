@@ -36,7 +36,7 @@ from .accounts import COOKIE, LASTS, Accounts
 from .pulse import Pulse
 from .sealed import Rings, Sealed
 from .vault import SECRETS, Key, Locked, from_secret
-from . import ownai, proof, ahead, ai, alert, doorstep, family, fit, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
+from . import left, outbox, ownai, proof, ahead, ai, alert, doorstep, family, fit, lessons, mailbox, money, remind, ics, know, letters, meals, meet, papers, receipts, solve, wake, welcome
 
 ROOT = Path(os.environ.get("MARLEY_ROOT", Path.home() / "marley-state")).resolve()
 HOME = Path(__file__).resolve().parent.parent
@@ -241,6 +241,7 @@ class Homes:
                 m.practice.furnish_home(m)
             if trial: m.owner, m.brain.mine = own, own.brain.mine  # their own key works there too, and is never written down there
             if trial: family.start(m, own.journal.get("name", ""), a if (a := own.journal.get("ai")) is not None else not own.journal.get("welcomed"))
+            if not spare: left.back(m, path, self.accounts.master)
             self.rooms[name] = m
             if not spare: self.greet(who, headers, m)
             return m
@@ -296,8 +297,29 @@ class Homes:
             try:
                 n = len(alert.get(m)["log"]); m.tick(); ahead.tick(m); mailbox.check(m, 0); alert.tick(m); alert.put(m, woke=time.time()); sent += max(0, len(alert.get(m)["log"]) - n)
             except Exception: traceback.print_exc()
-        self.wake.set(homes); print(f"A round: {len(homes)} home{'s' * (len(homes) != 1)}, {sent} sent. Next: {(self.wake.had or {}).get(wake.NEXT, 'nothing due')}", flush=True)
+            try: outbox.tick(m)
+            except Exception: traceback.print_exc()
+        sent += self.left_out(); self.wake.set(homes, self.next_left); print(f"A round: {len(homes)} home{'s' * (len(homes) != 1)}, {sent} sent. Next: {(self.wake.had or {}).get(wake.NEXT, 'nothing due')}", flush=True)
         return {"homes": len(homes), "sent": sent, "alarms": self.wake.had}
+
+    # -- homes only their person can open, which leave their reminders out if asked to
+    next_left: tuple = ()
+    def put_out(self) -> None:
+        for name, m in list(self.rooms.items()):
+            if name.startswith("homes/") and self.accounts.locked(name[6:]):
+                try: left.drop(self.root / name) if self.accounts.away(name[6:]) else left.keep(m, self.root / name, self.accounts.master)
+                except Exception: traceback.print_exc()
+
+    def left_out(self) -> int:
+        """Sends what's due from the homes that are shut."""
+        n, times = 0, []
+        for f in (self.root / "homes").glob(f"*/{left.FILE}"):
+            if not self.mail: break
+            if f"homes/{f.parent.name}" in self.rooms:  # open, so it does its own
+                d = left._read(f.parent, self.accounts.master); times += [r["at"] for r in (d or {}).get("rows", [])[:1]]; continue
+            k, t = left.send(f.parent, self.accounts.master, self.mail)
+            n += k; times += [t] if t else []
+        self.next_left = tuple(times); return n
 
     def slow_down(self, headers) -> bool:
         """More than anyone could click, but enough to stop a loop."""
@@ -360,7 +382,7 @@ class Homes:
                     if name.startswith("homes/"): m.tick(); ahead.tick(m); mailbox.tick(m)
                 except Exception:
                     traceback.print_exc()
-            try: self.doze(); self.wake.set(self.written_to())
+            try: self.put_out(); self.left_out(); self.doze(); self.wake.set(self.written_to(), self.next_left)
             except Exception: traceback.print_exc()
 
 
@@ -419,6 +441,13 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         if not re.fullmatch(r"UklGR[A-Za-z0-9+/]+={0,2}", sound): raise Refused("I couldn’t use that recording. Try typing it.")
         try: return 200, {"said": m.brain.hear(sound)}
         except ai.Away: raise Refused("I couldn’t listen just now. Try again in a minute, or type it.")
+    if path == "/api/look":  # a photo, only when they've asked the AI to read it. It isn't kept
+        picture, kind = str(b.get("data", "")), str(b.get("kind", ""))
+        if kind not in ("image/jpeg", "image/png", "image/webp", "application/pdf") or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", picture): raise Refused("I couldn’t use that picture. Try another photo.")
+        try: words = m.brain.look(picture, kind)
+        except ai.Away: raise Refused("The AI couldn’t look at that just now. Try again in a minute." if m.brain.on else "Turn the AI on in Settings first.")
+        if not words: raise Refused("The AI couldn’t find any words in that. Try again closer up, in good light.")
+        return 200, {"text": words}
     if path == "/api/ask":
         return 200, solve.answer(m, str(b["question"])[:900], [])
     if path == "/api/solve":
@@ -469,6 +498,8 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
         return 200, {}
     if path == "/api/revise":
         return 200, letters.revise(m, str(b.get("subject", ""))[:200], str(b.get("body", ""))[:8000], str(b.get("change", ""))[:300])
+    if path == "/api/send": return 200, {"at": (r := outbox.add(m, str(b.get("to", "")), str(b.get("subject", "")), str(b.get("body", ""))))["at"], "id": r["id"], "wait": outbox.HOLD, **left.now(room)}
+    if path == "/api/unsend": outbox.stop(m, str(b.get("id", ""))); return 200, left.now(room)
     if path == "/api/contact":
         return 200, letters.contact(m, str(b.get("name", "")), str(b.get("paper", ""))[:60])
     if path == "/api/fullname":
@@ -582,7 +613,8 @@ def account(room: Homes, headers, do: str, b: dict) -> tuple[dict, str | None]:
     if do == "password": a.change(token, b.get("old"), b.get("password")); return {}, None
     if do == "only":
         on = b.get("on") is True; room.get(headers)
-        return {"code": a.only_me(token, on)}, None
+        code = a.only_me(token, on); m = room.get(headers); m.journal.set("leave", on and b.get("leave") is True); room.put_out(); return {"code": code}, None
+    if do == "leave": m = room.get(headers); m.journal.set("leave", b.get("on") is True); room.put_out(); return {}, None
     if do == "others": a.leave_others(token); return {}, None
     raise Refused("I don’t know how to do that.")
 
@@ -626,7 +658,7 @@ def handler(room):
         def api(self, method: str, path: str):
             try:
                 size = int(self.headers.get("Content-Length") or 0)
-                if size > (9_000_000 if path == "/api/give" else 2_000_000 if path in ("/api/solve", "/api/hear") else 200_000):
+                if size > (9_000_000 if path in ("/api/give", "/api/look") else 2_000_000 if path in ("/api/solve", "/api/hear") else 200_000):
                     self.close_connection = True
                     return self.json(413, {"error": "That's too long."})
                 raw = self.rfile.read(size) if size else b"{}"

@@ -35,8 +35,8 @@ Every letter and nearly everything you type goes to the AI first. It decides wha
 | Ask before it plans | It decides which questions would change the plan, skips what it already knows, and fills in its best guess for the rest. | It gets five questions at most. |
 | Make the plan | It writes the menu, the shopping list with amounts, the to-dos and the invitation, using what it knows about the people coming. | The day and time come from your real calendar and the forecast. Every dish is checked against allergies. Steps like "choose a recipe" are thrown out, because that's its job. |
 | Work out who pays | It reads your warranty, card benefits and lease together and finds the lines that settle it. | The lines have to be word for word. The amount and the deadline are calculated in code. |
-| Write for you | It writes letters, replies and claims with your details in them, and rewrites them if you want them shorter or firmer. | It leaves gaps for anything it doesn't know, and you're the one who sends it. |
-| Decide what can't wait | When you say "message me if my landlord writes", it judges each new email against that. | It can only email you, and 12 times a day at most. |
+| Write for you | It writes letters, replies and claims with your details in them, and rewrites them if you want them shorter or firmer. | It leaves gaps for anything it doesn't know. Nothing is sent until you press Send, and you get 10 minutes to stop it. |
+| Decide what can't wait | When you say "message me if my landlord writes", it judges each new email against that. | It emails only you for this, and 12 times a day at most. |
 | Learn from you | When you say why something was wrong, it turns that into a rule. It checks the rule before it does something similar. | You can read and delete every rule in Settings. |
 
 The instructions it's given and most of the checks are in `marley/ai.py`.
@@ -53,6 +53,8 @@ Everything goes in one box at the top. You can type, talk, paste, or drop in a f
 | A bank statement (CSV, OFX or Quicken) | Spending by category, regular payments and anything that went up in price |
 | A receipt | What you bought. It's matched to your bank statement so nothing gets counted twice, and it ticks off your shopping list |
 | A syllabus | Every quiz, homework and exam. You can then ask for a study plan |
+| Something handwritten | The same as a letter. You choose whether to send the photo to Gemini |
+| A letter in Spanish, French, Japanese and so on | The same, put into English first. If a number in the translation isn't in the original, nothing is added until you've checked |
 | An email, forwarded to Marley's address | The same as a letter. Scams and adverts are kept out, and you can see why |
 
 **Things you say**
@@ -64,7 +66,7 @@ Everything goes in one box at the top. You can type, talk, paste, or drop in a f
 | "Plan Priya's birthday on the 23rd" | Asks a few questions, then makes the menu, the shopping list, the to-dos and an invitation for you to send |
 | "Plan a picnic next week, the first day it won't rain" | Checks the forecast and your calendar, picks a day and tells you why |
 | "Plan the dinners" | A week of meals that avoid what your family can't eat |
-| "Cancel my gym membership" | Writes the letter with your details in it, and looks up where to send it |
+| "Cancel my gym membership" | Writes the letter with your details in it, looks up where to send it, and sends it if you say so |
 | "I dropped my phone, the repair is $290, who pays?" | Tells you which papers to add, reads them, works out who covers it and writes the claim |
 | "What's my share of the rent?" | Works it out from what you've added. The sums are done in code, not by the AI |
 | "Message me if my landlord writes" | Keeps an eye out and emails you when it happens |
@@ -73,7 +75,7 @@ Everything goes in one box at the top. You can type, talk, paste, or drop in a f
 
 It warns you about rain on a match, two things at the same time, a subscription that went up, or something you still need to pack. If a friend writes to say they can't make it, it takes the plan off your calendar along with the to-dos that went with it. In the mornings it can email you what's on that day, and you can reply "done" or "later".
 
-Marley can't pay bills or move money, and it only ever sends email to you. Anything for someone else is written for you to send.
+Marley can't pay bills or move money. It never writes to anyone else unless you press Send, and then the email waits 10 minutes so you can stop it. You're copied in, and replies go to you (`outbox.py`).
 
 ## How a request works
 
@@ -111,7 +113,7 @@ Pinecone does the searching, but it can't read what it's searching. Every home h
 | Field | What it is | What it's for |
 |---|---|---|
 | `box` | The words, encrypted with AES-256-GCM | Only the home's key can open it |
-| `meaning` | A dense vector, turned by a secret rotation. All the distances stay the same, so search still works | Finding things by meaning |
+| `meaning` | A dense vector, turned by a secret rotation, with a little random noise added. The distances stay almost the same, so search still works | Finding things by meaning |
 | `terms` | A sparse vector, with its word numbers swapped for secret ones | Finding related words |
 | `words` | Each word turned into a code that only the home's key can make | Finding exact words, names and policy numbers |
 
@@ -137,21 +139,21 @@ Marley also uses Pinecone to:
 
 ## Who can read your data
 
-Each home has a random 256-bit key. The key is stored only in locked copies, and each copy opens with something different: your password, the sign-in on your device, a recovery code you're shown once, or the server's own key. The server's copy is what lets Marley send reminders while you're away. If you'd rather not have it, turn on **Only let my password open it** in Settings. You'll stop getting email, and if you lose both your password and your recovery code, nobody can get your data back.
+Each home has a random 256-bit key. The key is stored only in locked copies, and each copy opens with something different: your password, the sign-in on your device, a recovery code you're shown once, or the server's own key. The server's copy is what lets Marley send reminders while you're away. If you'd rather not have it, turn on **Only let my password open it** in Settings. Marley can't read new mail while you're away then. You can still have reminders: only the text of those is left where the server can reach it (`left.py`). If you lose both your password and your recovery code, nobody can get your data back.
 
 There are limits to this:
 
 - Someone in control of the running server could read a home while it's open.
-- Pinecone's models and Gemini see the words while they're working on them. On Gemini's free plan, Google may use what's sent to improve its products, so Marley asks you before using it.
-- The rotation isn't encryption. It protects against someone who only has the database, but with enough examples of text and matching vectors they could work it out.
+- Pinecone's models and Gemini see words while they're working on them. Email addresses, links, phone numbers and account numbers are taken out before anything goes to Pinecone's models. Gemini sees the whole text. On its free plan, Google may use what's sent to improve its products, so Marley asks you before using it.
+- Rotating a vector and adding noise isn't as strong as encrypting it. To undo it, somebody would need to already know a lot of that one home's sentences. In my test, 500 known sentences recovered vectors that were 77% like the originals, and 1,100 got to 93%. Without the noise, 1,100 recovered them exactly.
 - Pinecone can see how many sentences a home has and when they change.
 - Your own copy (`./scripts/try.sh mine`) and the command-line tools aren't encrypted.
 
-Photos are read in your browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/), so the picture itself is never uploaded. Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), places from [OpenStreetMap](https://www.openstreetmap.org/copyright), and general facts from Wikipedia. They only get your town, the kind of place or business you're after, or the subject of your question.
+Photos are read in your browser by [Tesseract](https://github.com/naptha/tesseract.js) and [PDF.js](https://mozilla.github.io/pdf.js/), so the picture isn't uploaded. If it's handwriting, or too faint to read, you can choose to send that one photo to Gemini. Marley doesn't keep it. Weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), places from [OpenStreetMap](https://www.openstreetmap.org/copyright), and general facts from Wikipedia. They only get your town, the kind of place or business you're after, or the subject of your question.
 
 ## Tests
 
-1,177 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
+1,221 automated tests pass. These were measured on December 28, on real Sprites unless it says otherwise:
 
 | Test | Result |
 |---|---|
@@ -181,7 +183,8 @@ What hasn't been tested:
 - The same goes for the Claude and OpenAI connectors. Only Gemini has been run live.
 - Gemini has been run live through the Fly.io connector. Pasting in your own key uses the same code and Google's documented address, but I've only tested that part against a stand-in.
 - The bank files in the tests copy the layouts of twelve banks and cards, but they aren't real exports.
-- It isn't good at handwriting, and it only works in English.
+- Reading handwriting, other languages and sending letters were added on December 30, and have only been run against stand-ins for Gemini and AgentMail so far.
+- Handwriting and other languages need Gemini turned on. Marley's own screens and answers are in English.
 
 ## Put it on your own Sprite
 
@@ -225,5 +228,6 @@ If your AgentMail key only opens one inbox, put that address in a file called `i
 | `marley/papers.py`, `marley/solve.py`, `marley/whole.py` | Answering questions |
 | `marley/sealed.py`, `marley/vault.py`, `marley/mind.py` | Encryption, and everything sent to Pinecone |
 | `marley/wake.py`, `marley/alert.py`, `marley/mailbox.py` | Waking up, deciding what's worth an email, and mail |
+| `marley/outbox.py`, `marley/left.py`, `marley/tongue.py` | Sending letters for you, reminders for a locked home, and other languages |
 | `marley/ahead.py`, `marley/ties.py`, `marley/fit.py` | Warnings, things that move together, and picking days |
 | `web/` | The page, in plain JavaScript |

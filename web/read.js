@@ -1,6 +1,6 @@
 'use strict';
-/* Reads photos and PDFs here, in the browser. The picture never leaves this device:
-   Marley is only given the words, after you've had a chance to correct them. */
+/* Reads photos and PDFs here, in the browser, so the picture doesn't leave this device.
+   Handwriting is too hard for it. Then people can choose to send that one photo to the AI (byAI in start.js). */
 const Reader = (() => {
   let engine = null, telling = () => {};
   function script(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(Error('The part that reads photos didn’t load. Check your connection and try again.')); document.head.append(s); }); }
@@ -78,6 +78,6 @@ const Reader = (() => {
   }
   return { can: f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|hei[cf])$/i.test(f.name) || f.type === 'application/pdf' || /\.pdf$/i.test(f.name),
     async read(file, tell, most = 12) { telling = tell || (() => {}); telling(.02); const r = /pdf$/i.test(file.type || file.name) ? await pdf(file, most) : await photo(file);
-      if (r.text.replace(/[^a-z0-9]/gi, '').length < 12 || r.sure < 40) throw Error('I couldn’t make out the words. Try again closer up, in good light, with the page flat.');
+      if (r.text.replace(/[^a-z0-9]/gi, '').length < 12 || r.sure < 40) throw Object.assign(Error('I couldn’t make out the words. Try again closer up, in good light, with the page flat.'), { unread: true });
       return r; } };
 })();

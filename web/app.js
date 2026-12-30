@@ -397,7 +397,7 @@ function drawApps() {
 function draw() {
   if (!S || signing) return;
   if (wants()) return void drawStart();
-  drawNav(); drawNeeds(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawAside(); drawPlan(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
+  drawNav(); drawNeeds(); drawOut(); drawChain(); drawToday(); drawCalendar(); drawLists(); drawMoney(); drawPlugs(); drawTrust(); drawLessons(); drawFoot(); drawApps(); drawStart(); drawPapers(); drawAside(); drawPlan(); drawBrief(); drawDid(); drawScan(); drawAi(); drawMail(); drawFirst(); drawTown(); drawInstall(); drawCoach();
   document.body.classList.toggle('stopped', !!S.stopped);
   $('stop').textContent = S.stopped ? 'Resume' : 'Pause'; $('stop').setAttribute('aria-label', S.stopped ? 'Resume Marley' : 'Pause Marley'); $('paused').hidden = !S.stopped;
 }
@@ -413,7 +413,7 @@ let lost = false;
 function read(file) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(Error('That file couldn’t be opened.')); r.readAsDataURL(file); }); }
 async function shrink(file) {
   // Phone photos are far bigger than reading a letter needs.
-  if (!/^image\//.test(file.type) || file.size < 1.5e6) return [await read(file), file.type];
+  if (!/^image\//.test(file.type) || file.size < 1.5e6 && /jpeg|png|webp/.test(file.type)) return [await read(file), file.type];
   try {
     const b = await createImageBitmap(file), k = Math.min(1, 2200 / Math.max(b.width, b.height)), c = el('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) });
     c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);

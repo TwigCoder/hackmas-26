@@ -14,7 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import ownai, ahead, ai, alert, doorstep, errors, family, fit, lessons, mailbox, guard, plain, planner, reader, recipes, trust, welcome
-from . import know, meals, meet, money, receipts, remind, letters, papers, say, ties
+from . import know, meals, meet, money, receipts, remind, letters, papers, say, ties, tongue, outbox
 from .apps import desk, gateway
 from .apps.desk import Desk
 from .apps.discord import Discord
@@ -236,6 +236,7 @@ class Marley:
     def _propose(self, goal: str = "", recipe: str = "", params: dict | None = None, commands: list[str] | None = None,
                 check: str = "", folder: str = "", origin: str = "you", work=None, hold: bool = False, straight: bool = False) -> dict:
         goal = goal.strip()
+        if origin == "you" and not recipe and not work: goal = self.plainly(goal)
         if origin == "you": goal = alert.LATER.sub("Remind me ", goal)  # "message me at 5 to call mom"
         typed, goal = goal, goal[:1].upper() + goal[1:]
         if (hit := re.match(r"(?i)(?:i want |give me |set |make |change |keep |put )*(?:me |up )?(?:my |our |the |an? )(?:monthly )?((?!set |make |change |keep |put |give )[a-z][a-z ]{2,20}?) budget\b.*\d", goal.strip())) and hit[1].lower().strip() not in ("monthly", "spending", "total", "overall", "whole", "home", "family", "household"):
@@ -372,10 +373,18 @@ class Marley:
         return p
 
     def _taken(self, name, text, data, kind, keep, first, mail, real=False) -> dict:
-        self.letter = None
+        self.letter = self.foreign = None
         p = self._give(name, text, data, kind, mail, real)
         if p.get("receipt") or not p.get("id"): return p
         gist = p.pop("gist", "")
+        if self.foreign:
+            lang, wrong, first = self.foreign; told = lang if lang != "another language" else "another language"
+            gist = f"This is in {told}, and I need the AI to read it. {'Turn it on in Settings and add it again.' if not self.brain.on else 'It’s busy, so add it again in a minute.'}" if wrong is None else f"{gist} Translated from {told}.".strip()
+            p["language"] = lang
+            if wrong is None:
+                for c in p["changes"]: c["unsure"] = f"It’s in {told}, so I may have this wrong."
+            elif wrong:
+                for c in p["changes"]: c["unsure"] = f"The translation has {' and '.join(wrong[:3])} in it, and I can’t find that in the original. Check it before you add it."
         if self.letter and keep and not p.get("scam"):  # a scam never answers a question later
             had = self.journal.names("papers/")
             kept = papers.keep(self, *self.letter)
@@ -393,6 +402,13 @@ class Marley:
             if clear := [c["n"] for c in p["changes"] if not c.get("unsure") and not c["flags"]]:
                 return self.commit(p["id"], clear, by="marley")
         return p
+
+    def plainly(self, said: str) -> str:
+        """What was typed, in English if it wasn't. If that can't be done, or a figure changed on the way, it's left as it was."""
+        if len(said) > 1500 or not self.brain.on or not tongue.which(said): return said
+        try: got = self.brain.english(said)
+        except ai.Away: return said
+        return " ".join(got.split()) if got and not tongue.added(said, got) else said
 
     def doubt(self, p: dict) -> None:
         """What I'd rather you looked at before it's added."""
@@ -454,6 +470,14 @@ class Marley:
             subject, body = m["subject"] or subject, re.sub(r"<(style|script).*?</\1>|<[^>]+>", " ", part.get_content(), flags=re.S | re.I) if part else text
         elif not subject or subject == "Pasted":
             subject = reader.subject_of(text, now.date(), self.us)
+        self.foreign = None
+        if lang := tongue.which(body):
+            if not self.brain.on: self.foreign = (lang, None, body)
+            else:
+                try:
+                    if said := self.brain.english(f"{subject}\n\n{body}" if tongue.which(subject) and subject not in body else body):
+                        self.foreign, body = (lang, tongue.added(body, said), body), said; subject = reader.subject_of(body, now.date(), self.us) if tongue.which(subject) or subject in self.foreign[2] else subject
+                except ai.Away: self.foreign = (lang, None, body)
         self.letter = (subject, body)
         body, sly = ai.orders(body)
         if self.model:
@@ -804,4 +828,4 @@ class Marley:
                 "recipes": [{k: r.get(k) for k in ("id", "name", "say", "ask")} for r in self.recipes() if not r.get("needs") or any(n in self.apps for n in r["needs"])], "routines": [{**{k: v for k, v in r.items() if k != "seen"}, "next": self.next_time(r, now)} for r in self.routines()],
                 "now": now.isoformat(timespec="seconds"), "stopped": self.journal.get("stopped"), "trust": self.trust.table([l for l in every if l["run"] not in hide]),
                 "desk": {k: self.apps["desk"].list(k) for k in ("task", "event", "note", "item", "bill", "person")}, "money": money.summary(self), "reminders": [r for r in remind.due(self) if not (r["kind"] in ("event", "person") and r["stage"] != "late" and (r["ref"], r["day"]) in told)], "connections": self.connections(),
-                **soon, "ties": ties.goes_with(self), "post": mailbox.state(self), "aside": doorstep.state(self), "alerts": alert.state(self), "facts": know.state(self), "plan": self.plan_state(), "meets": meet.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}
+                **soon, "ties": ties.goes_with(self), "post": mailbox.state(self), "outbox": outbox.state(self), "leave": bool(self.journal.get("leave")), "aside": doorstep.state(self), "alerts": alert.state(self), "facts": know.state(self), "plan": self.plan_state(), "meets": meet.state(self), "first": self.journal.get("first") is not False, "rules": self.rules(), "lessons": lessons.all_(self), "regrets": self.mind.all("regret")[-20:]}

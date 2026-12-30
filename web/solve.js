@@ -43,6 +43,16 @@ function solved(f) {
 }
 const claim = f => act('claim', async () => { const s = f.solved, best = s.points.find(p => p.helps === 'yes'); const d = await api('draft', { kind: 'other', about: `A claim to ${best.title}, about this: ${f.question}\nTheir terms say: “${best.quote}”${s.sums ? `\n${s.sums}` : ''}\nAsk them to confirm what they need from me and when they will pay. Leave gaps in [brackets] for a policy or order number.` }); look = () => write('other', '', d); });
 
+// ---- letters going out for you
+const atTime = t => { const d = new Date(t * 1000); return clock(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`); };
+const unsend = id => act('unsend', async () => { await api('unsend', { id }); toast('Stopped. It hasn’t been sent.'); });
+function drawOut() {
+  const o = S.outbox || { rows: [] }, going = o.rows.filter(r => r.status === 'waiting');
+  keyed($('going'), going.map(r => [r.id, [r, busy], () => el('div', { class: 'kept' }, el('p', {}, el('b', {}, `Going out at ${atTime(r.at)}: `), `${r.subject}, to ${r.to}`), el('div', { class: 'go' }, el('button', { class: 'btn small', type: 'button', disabled: !!busy, 'aria-label': `Stop it: ${r.subject}`, onclick: () => unsend(r.id) }, 'Stop it')))]));
+  $('sentBox').hidden = !o.rows.length;
+  keyed($('sentList'), o.rows.map(r => [r.id, [r, busy], () => el('li', {}, el('span', {}, r.subject, el('small', {}, `${{ waiting: `Going out at ${atTime(r.at)}`, sent: `Sent ${onDay(r.at)}`, stopped: 'Stopped, not sent', failed: 'This may not have gone. Check your copy before you send it again' }[r.status]}, to ${r.to}`)), r.status === 'waiting' ? el('button', { class: 'act', type: 'button', disabled: !!busy, 'aria-label': `Stop it: ${r.subject}`, onclick: () => unsend(r.id) }, 'Stop it') : '')]));
+}
+
 // ---- mail that was kept out
 const settle = (id, act_, said) => act('aside', async () => { const r = await api('aside', { id, do: act_ }); if (said) toast(said); if (act_ === 'real' && r.id) await landed(r); });
 function drawAside() {

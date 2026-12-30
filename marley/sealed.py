@@ -24,13 +24,24 @@ import time
 from collections import OrderedDict
 
 from .memory import Memory, MemoryError_
-from .vault import Key, Wrong, canon, stems
+from .vault import BLUR, Key, Wrong, canon, stems
 
 SEARCH, VAULT = "marley-sealed", "marley-vault"
 DENSE, SPARSE = "llama-text-embed-v2", "pinecone-sparse-english-v0"
 WAYS = {"meaning": 1.0, "terms": .7, "words": .6}  # what each way of searching counts for
 BACKUP = ("ev-", "snap-")
 CODE = re.compile(r"\b(?=[A-Za-z0-9/-]*\d)(?:[A-Za-z]+[-/]?\d[\w/-]{2,}|\d{5,}[\w/-]*)\b")  # a policy or invoice number has to match exactly
+CLEAR = (1 + BLUR ** 2) ** .5  # what the noise on a kept vector takes off its score
+# Pinecone's models have to see words to work on them, but not these. They're still found exactly, by their keyed tags.
+HIDE = ((re.compile(r"[^\s@<>]+@[^\s@<>]+\.[a-zA-Z]{2,}"), "an email address"), (re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+"), "a link"), (re.compile(r"(?<![\w$£€.,])\+?\(?\d[\d ().-]{7,}\d(?![\w])(?<!\d{4}-\d\d-\d\d)"), "a number"), (CODE, "a number"))
+
+
+def hidden(text: str) -> str:
+    """The words without email addresses, links, phone numbers, and account or policy numbers."""
+    for find, put in HIDE: text = find.sub(put, text)
+    return text
+
+
 AWS = {"deployment_type": "managed", "cloud": "aws", "region": "us-east-1"}
 PLANS = {SEARCH: {"fields": {"meaning": {"type": "dense_vector", "dimension": 1024, "metric": "cosine"}, "terms": {"type": "sparse_vector"},
                              "words": {"type": "string", "full_text_search": {"stemming": False, "stop_words": False}}}},
@@ -65,10 +76,10 @@ class Sealed(Indexes):
         """Both kinds of vector for each text, already turned. A question asked twice is only sent once."""
         want = [t for t in dict.fromkeys(texts) if (asking, t) not in self.kept]
         for i in range(0, len(want), 90):
-            part = [{"text": (t or "-")[:6000]} for t in want[i:i + 90]]; how = "query" if asking else "passage"
+            part = [{"text": hidden(t or "-")[:6000]} for t in want[i:i + 90]]; how = "query" if asking else "passage"
             a = self.call("POST", "/embed", {"model": DENSE, "parameters": {"input_type": how, "truncate": "END", "dimension": 1024}, "inputs": part})["data"]
             b = self.call("POST", "/embed", {"model": SPARSE, "parameters": {"input_type": how, "truncate": "END"}, "inputs": part})["data"]
-            for t, x, y in zip(want[i:i + 90], a, b): self.kept[(asking, t)] = (self.key.turn(x["values"]), self.key.terms(y["sparse_indices"], y["sparse_values"]))
+            for t, x, y in zip(want[i:i + 90], a, b): self.kept[(asking, t)] = (self.key.turn(x["values"], blur=not asking), self.key.terms(y["sparse_indices"], y["sparse_values"]))
         out = [self.kept[(asking, t)] for t in texts]
         while len(self.kept) > 300: self.kept.popitem(last=False)
         return out
@@ -126,7 +137,7 @@ class Sealed(Indexes):
     def near(self, kind: str, text: str, top_k: int = 5) -> list[dict]:
         dense, _ = self.vectors([text], asking=True)[0]
         got = self.at(SEARCH, "search", {"score_by": [{"type": "dense_vector", "field": "meaning", "values": dense}], "filter": {"kind": {"$eq": self.key.tag("kind/" + kind)}}, "top_k": top_k, "include_fields": ["box"]})
-        return [{**x, "score": d.get("_score", 0)} for d in got.get("matches", []) if (x := self._open(d))]
+        return [{**x, "score": d.get("_score", 0) * CLEAR} for d in got.get("matches", []) if (x := self._open(d))]
 
     def like(self, kind: str, text: str, top_k: int = 14) -> list[dict]:
         """Three searches in one request: by meaning, by the words a model would expect, and by the exact words. Best of all three first."""
@@ -149,6 +160,7 @@ class Sealed(Indexes):
             out.append({**x, "_score": d.get("_score", 0), "near": (by.get("meaning") or {}).get("score", 0), "by": "code" if codes and found and _has(x, text) else "meaning" if by.get("meaning") and not by.get("words") else "both" if hit else ""})
         return out
 
+    def rerank(self, error: str, docs: list[dict]) -> list[float] | None: return super().rerank(hidden(error), [{**d, "error": hidden(d.get("error", ""))} for d in docs])
     def recall(self, *a, **k) -> list[dict]: return []  # lessons between projects are for the command line, never a home
 
     # -- what's really there, for the person whose it is

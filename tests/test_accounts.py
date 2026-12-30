@@ -1,6 +1,8 @@
 """Accounts: signing up, in and out, and what a stranger can't do."""
+import datetime as dt
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -105,3 +107,15 @@ def test_nothing_readable_on_disk(post, tmp_path):
 def test_a_home_with_an_account_is_never_swept(site):
     import os
     site("account/up", {"email": "pat@example.com", "password": WORD}); d = next((site.root / "homes").iterdir()); site.room.shut(f"homes/{d.name}"); os.utime(d, (0, 0)); site.room.sweep(); assert d.exists()
+
+
+def test_reminders_from_a_home_only_its_person_can_open(site, monkeypatch):
+    from marley import left, mailbox; from tests.test_mailbox import Post
+    site("account/up", {"email": "pat@example.com", "password": WORD}); k = dict(key=OTHER, cookie=site.held()); room, post = site.room, Post(); (d,) = [x for x in (room.root / "homes").iterdir()]; name = f"homes/{d.name}"
+    room.mail = post; m = room.rooms[name]; m.mail = post; mailbox.open_box(m); mailbox.put(m, to="pat@example.com")
+    soon = m.clock() + dt.timedelta(minutes=70); site("do", {"op": "create", "target": "desk:task", "fields": {"title": "Take the pill", "due": f"{soon:%Y-%m-%d}", "time": f"{soon:%H:%M}"}}, **k); assert not (d / left.FILE).exists()
+    assert site("account/only", {"on": True}, **k)[0] == 200 and not (d / left.FILE).exists(); assert site("account/leave", {"on": True}, **k)[0] == 200 and (d / left.FILE).exists() and site("state", **k)[1]["leave"]
+    room.shut(name); assert not room.accounts.away(d.name); real = time.time; monkeypatch.setattr(time, "time", lambda: real() + 71 * 60)
+    assert room.left_out() == 1 and [x["subject"] for x in post.sent] == ["Take the pill"] and name not in room.rooms and room.left_out() == 0
+    assert site("state", **k)[0] == 200 and room.rounds()["sent"] == 0 and len(post.sent) == 1
+    assert site("account/only", {"on": False}, **k)[0] == 200 and not (d / left.FILE).exists()

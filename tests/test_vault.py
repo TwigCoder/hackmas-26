@@ -49,3 +49,16 @@ def test_a_changed_event_is_noticed(tmp_path):
 def test_the_servers_key_lives_outside_the_data(tmp_path, monkeypatch):
     monkeypatch.delenv("MARLEY_MASTER_KEY", raising=False); monkeypatch.delenv("MARLEY_KEY_FILE", raising=False); root = tmp_path / "state"; root.mkdir(); k = master(root)
     assert master(root).raw == k.raw and not list(root.iterdir()) and (tmp_path / ".state-key").stat().st_mode & 0o777 == 0o600
+
+
+def test_kept_vectors_are_blurred_but_still_line_up():
+    r = random.Random(4); cos = lambda x, y: sum(p * q for p, q in zip(x, y)) / math.sqrt(sum(p * p for p in x) * sum(q * q for q in y)); v = lambda: [r.gauss(0, 1) for _ in range(1024)]; a = v(); k = Key.new()
+    assert k.turn(a, blur=True) != k.turn(a, blur=True) and .95 < cos(k.turn(a), k.turn(a, blur=True)) < .985
+    base = v(); docs = [[x + y * s for x, y in zip(base, v())] for s in (.4, .8, 1.2, 1.7, 2.4)]; ask = k.turn(base)  # nearer to further
+    for _ in range(20): got = [cos(ask, k.turn(d, blur=True)) for d in docs]; assert got == sorted(got, reverse=True)
+
+
+def test_what_pinecones_models_dont_get_to_see():
+    from marley.sealed import hidden
+    assert hidden("Call (217) 555-0142 or write to pat@home.example about policy QX-48213, account 0012345678.") == "Call a number or write to an email address about policy a number, account a number."
+    same = "Rent is $1,450.00 on January 14, 2027 at 3:30pm, room 204, by 2027-01-14 or 01/14/2027. Bring 2 lunches."; assert hidden(same) == same

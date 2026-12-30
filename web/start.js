@@ -168,8 +168,9 @@ function write(kind, about, ready) {
     const sent = () => { after.replaceChildren(el('span', { class: 'hint' }, 'Want a reminder if they don’t reply?'), el('button', { class: 'btn small', type: 'button', onclick: async () => { try { await api('do', { op: 'create', target: 'desk:task', fields: { title: v.chase, due: v.again } }); await refresh(); d.close(); toast(`I’ll remind you ${/^[A-Z][a-z]+day$/.test(dayName(v.again)) ? 'on ' : ''}${longDay(v.again)}.`); } catch (x) { fail(x.message); } } }, 'Remind me in 2 weeks')); };
     d.replaceChildren(el('form', { onsubmit: e => e.preventDefault() }, el('h2', { id: 'writeHead' }, 'Here’s a draft'),
       v.says ? el('p', { class: 'aside' }, `Your letter from ${v.from} says: “${v.says}”`) : v.from ? el('p', { class: 'hint' }, `I used details from your letter from ${v.from}.`) : '',
-      el('div', { class: 'fields' }, el('div', { class: 'f wide' }, el('label', { for: 'we' }, 'Send to'), to, where), el('div', { class: 'f wide' }, el('label', { for: 'ws' }, 'Subject'), sub), el('div', { class: 'f wide' }, el('label', { for: 'wb' }, 'Message'), body), signed.includes(' ') ? '' : el('div', { class: 'f wide' }, el('label', { for: 'wn' }, 'Sign it with your full name'), full)), gaps, S.ai.on ? changing(sub, body, look0, fail) : '', wrong,
-      el('div', { class: 'go' }, el('button', { class: 'btn main', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(body.value); toast('Copied.'); sent(); } catch { body.select(); fail('Your browser wouldn’t let me copy it. It’s selected, so you can copy it yourself.'); } } }, 'Copy'), el('button', { class: 'btn', type: 'button', onclick: () => { location.href = `mailto:${encodeURIComponent(to.value.trim())}?subject=${encodeURIComponent(sub.value)}&body=${encodeURIComponent(body.value.replace(/\n/g, '\r\n'))}`; sent(); } }, 'Open in email'), shut), after));
+      el('div', { class: 'fields' }, el('div', { class: 'f wide' }, el('label', { for: 'we' }, 'Send to'), to, where), el('div', { class: 'f wide' }, el('label', { for: 'ws' }, 'Subject'), sub), el('div', { class: 'f wide' }, el('label', { for: 'wb' }, 'Message'), body), signed.includes(' ') ? '' : el('div', { class: 'f wide' }, el('label', { for: 'wn' }, 'Sign it with your full name'), full)), S.outbox && S.outbox.can ? el('p', { class: 'hint' }, `If I send it, it comes from my address with a copy to ${S.post.to}. Replies go to you. You have 10 minutes to stop it.`) : S.post.there && !world ? el('p', { class: 'hint' }, 'I can send it for you once your email address is in Settings, under Mail.') : '', gaps, S.ai.on ? changing(sub, body, look0, fail) : '', wrong,
+      el('div', { class: 'go' }, S.outbox && S.outbox.can ? el('button', { class: 'btn main', type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; fail(''); try { const r = await api('send', { to: to.value.trim(), subject: sub.value, body: body.value }); await refresh(); d.close(); toast(`It goes out at ${atTime(r.at)}. You’ll get a copy.`, 'Stop it', () => unsend(r.id)); } catch (x) { b.disabled = false; fail(x.message); if (/address/.test(x.message)) to.focus(); } } }, 'Send it for me') : '',
+        el('button', { class: S.outbox && S.outbox.can ? 'btn' : 'btn main', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(body.value); toast('Copied.'); sent(); } catch { body.select(); fail('Your browser wouldn’t let me copy it. It’s selected, so you can copy it yourself.'); } } }, 'Copy'), el('button', { class: 'btn', type: 'button', onclick: () => { location.href = `mailto:${encodeURIComponent(to.value.trim())}?subject=${encodeURIComponent(sub.value)}&body=${encodeURIComponent(body.value.replace(/\n/g, '\r\n'))}`; sent(); } }, 'Open in email'), shut), after));
     d.scrollTop = 0;
   };
   d.onclick = e => { if (e.target === d) d.close(); }; ready ? edit(ready) : ask(); d.showModal();
@@ -194,7 +195,7 @@ function drawIdeas() {
 // ---- adding a letter
 const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 function handShow(head, note, busyNow) {
-  const d = $('hand'); $('handHead').textContent = head; $('handNote').textContent = note; $('handWrong').hidden = true; $('handBusy').hidden = !busyNow; $('handText').hidden = !!busyNow;
+  const d = $('hand'); $('handHead').textContent = head; $('handNote').textContent = note; $('handWrong').hidden = $('handEyes').hidden = true; $('handBusy').hidden = !busyNow; $('handText').hidden = !!busyNow;
   d.querySelector('.btn.main').hidden = !!busyNow; $('handFile').hidden = !!busyNow; $('handSnap').hidden = !!busyNow || !S.readers || !matchMedia('(pointer:coarse)').matches; if (!d.open) d.showModal();
 }
 function hand() {
@@ -211,8 +212,22 @@ async function check(file, note) {
   try {
     const r = await Reader.read(file, p => { if (mine === turnNo) $('handBar').value = p; }); if (mine !== turnNo) return;
     if (!r.seen) { $('hand').close(); return giveText(r.text); }
-    $('hand').close(); giveText(stops(r.text), '', { photo: true, sure: r.sure });
-  } catch (e) { if (mine !== turnNo) return; $('handText').value = ''; handShow('Add a letter', 'You can also paste the words in here.'); $('handWrong').textContent = e.message; $('handWrong').hidden = false; }
+    const use = () => { $('hand').close(); giveText(stops(r.text), '', { photo: true, sure: r.sure }); };
+    if (r.sure >= 72 || !S.hears) return use();
+    handShow('Some of this was hard to read', 'The AI is better at handwriting and faint print. It would mean sending this photo to Google. I don’t keep it.', false);
+    $('handText').value = stops(r.text); $('handEyes').hidden = false; $('handEyes').onclick = () => byAI(file); $('handEyes').focus();
+  } catch (e) {
+    if (mine !== turnNo) return; $('handText').value = ''; handShow('Add a letter', S.hears ? 'The AI can read handwriting and faint print. It would mean sending this photo to Google. I don’t keep it. You can also paste the words in here.' : 'You can also paste the words in here.');
+    $('handWrong').textContent = e.message; $('handWrong').hidden = false; if (S.hears && e.unread) { $('handEyes').hidden = false; $('handEyes').onclick = () => byAI(file); $('handEyes').focus(); }
+  }
+}
+// Handwriting. The photo only goes to the AI when somebody presses the button for it.
+async function byAI(file) {
+  const mine = ++turnNo; $('handSaid').textContent = 'The AI is reading it'; $('handBar').removeAttribute('value'); handShow('Reading your photo', 'This can take up to half a minute.', true);
+  try {
+    const [data, kind] = await shrink(file), r = await api('look', { data, kind }); if (mine !== turnNo) return;
+    $('hand').close(); giveText(r.text, '', { photo: true, sure: /\[\?\]/.test(r.text) ? 60 : 100 });
+  } catch (e) { if (mine !== turnNo) return; handShow('Add a letter', 'You can also paste the words in here.'); $('handWrong').textContent = e.message; $('handWrong').hidden = false; $('handEyes').hidden = false; $('handEyes').onclick = () => byAI(file); }
 }
 function wireHand() {
   $('scanFix').onclick = fixWords;

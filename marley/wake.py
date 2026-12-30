@@ -12,9 +12,10 @@ import os
 import secrets
 import subprocess
 import threading
+import time
 from pathlib import Path
 
-from . import alert
+from . import alert, outbox
 
 TOOL = os.environ.get("MARLEY_SPRITE_ENV", "/.sprite/bin/sprite-env")
 EVERY = 15
@@ -44,12 +45,14 @@ class Wake:
         try: return json.loads(got.stdout or "{}")
         except ValueError: return {}
 
-    def set(self, homes: list) -> None:
+    def set(self, homes: list, also: tuple = ()) -> None:
         """Puts the alarms where they need to be. Only touches the two that are Marley's."""
         if not self.can: return
         with self.lock:
             on = [m for m in homes if alert.ready(m)]; want = {}
             times = [t.replace(tzinfo=m.zone()).astimezone(dt.timezone.utc) if t.tzinfo is None else t.astimezone(dt.timezone.utc) for m in on if (t := alert.soonest(m))]
+            soon = time.time() + 5  # alarms ring on the minute, so it's the first one after
+            times += [dt.datetime.fromtimestamp(-(-max(t, soon) // 60) * 60, dt.timezone.utc) for t in [*also, *(r["at"] for m in homes for r in outbox.waiting(m))]]
             if times: t = min(times); want[NEXT] = f"{t.minute} {t.hour} {t.day} {t.month} *"
             if on: want[MAIL] = f"*/{EVERY} {hours([m.zone() or dt.timezone.utc for m in on], dt.datetime.now(dt.timezone.utc))} * * *"
             if want == self.had: return
