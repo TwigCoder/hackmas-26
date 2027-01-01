@@ -1,41 +1,58 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
 import time
 from pathlib import Path
 
 from .memory import MemoryError_
-from .sealed import SEARCH, VAULT, Rings
+from .sealed import SEARCH, VAULT, Indexes, Rings
 
 ASLEEP, KEEP = 12, 200
 
 
 class Pulse:
-    def __init__(self, root: Path, start: bool = True):
+    def __init__(self, root: Path, start: bool = True, url: str | None = None):
         self.file, self.lock, self.seen = root / "naps.json", threading.Lock(), (0.0, None)
         try:
             self.since, self.naps = (d := json.loads(self.file.read_text()))["since"], d["naps"]
         except (OSError, ValueError, KeyError, TypeError):
             d, self.since, self.naps = {}, time.time(), []
-        self.last, self.wrote = d.get("last") or time.time(), 0.0
+        self.last, self.wrote, self.url = d.get("last") or time.time(), 0.0, url
         self.beat()
         if start:
             threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
+        self.warm()
         while True:
             time.sleep(1)
-            self.beat()
+            if self.beat():
+                self.warm()
 
-    def beat(self) -> None:
+    def warm(self) -> None:
+        if self.url:
+            threading.Thread(target=self._warm, daemon=True).start()
+
+    def _warm(self) -> None:
+        # Pinecone takes about 15 seconds to answer its first read after a quiet spell.
+        for index in (VAULT, SEARCH):
+            with contextlib.suppress(MemoryError_):
+                Indexes(self.url, "keys").call(
+                    "POST", f"/indexes/{index}/namespaces/keys/documents/fetch", {"ids": ["warm"]}
+                )
+        Indexes.down.pop(self.url, None)
+
+    def beat(self) -> bool:
         with self.lock:
             now, was = time.time(), self.last
             self.last = now
-            if now - was >= ASLEEP:
+            woke = now - was >= ASLEEP
+            if woke:
                 self.naps = (self.naps + [[round(was, 1), round(now, 1)]])[-KEEP:]
             elif now - self.wrote < 8:
-                return
+                return False
             self.wrote = now
             part = self.file.with_suffix(".part")
             try:
@@ -43,6 +60,7 @@ class Pulse:
                 part.replace(self.file)
             except OSError:
                 pass
+            return woke
 
     def pinecone(self, url: str | None) -> dict | None:
         if not url:

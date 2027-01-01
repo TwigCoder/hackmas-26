@@ -379,7 +379,7 @@ def yours(m) -> list[dict]:
     for b in desk.list("bill"):
         if not b["paid"]:
             add(
-                f"{b['title']} costs {b['currency']}{b['amount']:,.2f}"
+                say.costs(b["title"], b["currency"], b["amount"])
                 + (f" every {b['every']}" if b["every"] else "")
                 + (f", due {day(b['due'])}" if b["due"] else "")
                 + ".",

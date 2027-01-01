@@ -83,7 +83,7 @@ def lines(m, q: str = "") -> list[dict]:
         )
     for b in [b for b in desk.list("bill") if not b["paid"]][:40]:
         add(
-            f"{b['title']} costs {b['currency']}{b['amount']:,.2f}"
+            say.costs(b["title"], b["currency"], b["amount"])
             + (f" every {b['every']}" if b.get("every") else "")
             + (
                 f", {'overdue since' if b['due'] < str(today) else 'due'} {say.day(b['due'], us)}"

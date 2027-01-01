@@ -254,9 +254,20 @@ def later(at: str) -> str:
     return f"{int(at[:2]) + 1:02d}:{at[3:]}" if at < "23:00" else "23:59"
 
 
+SYMBOL = re.compile(r"([£$€])|(?<=\d)\s?(euros?|eur|pounds|gbp|dollars?|usd)\b", re.I)
+WORDS = {"euro": "€", "eur": "€", "poun": "£", "gbp": "£", "doll": "$", "usd": "$"}
+
+
 def symbol_in(text: str, near: str = "") -> str:
-    m = re.search(r"[£$€]", near) or re.search(r"[£$€]", text)
-    return m.group(0) if m else ""
+    for part in (near, text):
+        if m := SYMBOL.search(part):
+            return m[1] or WORDS[m[2][:4].lower()]
+    return ""
+
+
+def costs(title: str, currency: str, amount: float) -> str:
+    title = re.sub(r"(?i)\s+(?:costs?|price)$", "", title) or title
+    return f"{title} costs {currency}{amount:,.2f}"
 
 
 def split(said: str) -> str:

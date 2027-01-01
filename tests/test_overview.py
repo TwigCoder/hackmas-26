@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from marley import journal, pulse
+from marley import journal, memory, pulse, say
 from marley.vault import Key, stems
 from tests.test_http import serve
 
@@ -100,3 +100,33 @@ def test_live_and_the_film(tmp_path):
             )
     finally:
         p.kill()
+
+
+def test_pinecone_is_warmed_when_the_sprite_wakes(tmp_path):
+    p = pulse.Pulse(tmp_path, start=False, url="http://pinecone")
+    assert not p.beat()
+    p.last -= pulse.ASLEEP + 5
+    assert p.beat()
+
+
+def test_a_slow_pinecone_holds_up_a_new_home_once(monkeypatch):
+    tries = []
+
+    def slow(*a, **k):
+        tries.append(k["timeout"])
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", slow)
+    m = memory.Memory("http://slow", "x")
+    m.quick = True
+    for _ in range(2):
+        with pytest.raises(memory.MemoryError_):
+            m.call("GET", "/")
+    assert tries == [3]
+    memory.Memory.down.pop("http://slow")
+
+
+def test_costs_keep_their_currency():
+    assert say.symbol_in("El coste es de 15 euros") == "€"
+    assert say.symbol_in("lift 20 pounds of sand for $5", "for $5") == "$"
+    assert say.costs("Museum trip cost", "€", 15) == "Museum trip costs €15.00"

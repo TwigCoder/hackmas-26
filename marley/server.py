@@ -168,7 +168,7 @@ class Homes:
         self.wake = wake.Wake(root, int(os.environ.get("PORT", "8080")))
         self.stir, self.quiet = threading.Event(), {}
         self.made: list[float] = []
-        self.pulse = Pulse(root)
+        self.pulse = Pulse(root, url=self.url)
         self.erased: dict[str, float] = {}
         self.busy: dict[str, list[float]] = {}
         threading.Thread(target=self.clock, daemon=True).start()
@@ -527,6 +527,7 @@ class Homes:
                     m.mail = self.mail
             if url != self.url:
                 self.url = url
+                self.pulse.url = url
                 self.accounts.rings = Rings(url) if url else None
                 for name in [n for n in self.rooms if n.startswith("homes/")]:
                     self.shut(name)

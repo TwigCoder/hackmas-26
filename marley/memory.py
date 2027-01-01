@@ -76,12 +76,14 @@ class Memory:
                 headers={"Content-Type": "application/json", "X-Pinecone-Api-Version": API_VERSION},
             )
             try:
-                with urllib.request.urlopen(req, timeout=5 if self.quick else 30) as r:
+                with urllib.request.urlopen(req, timeout=3 if self.quick else 30) as r:
                     status, text = r.status, r.read().decode()
             except urllib.error.HTTPError as e:
                 status, text = e.code, e.read().decode(errors="replace")
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
                 status, text = 0, str(e)
+                if self.quick and "timed out" in text:
+                    break
             if status in ok:
                 self.calls.append({"path": path, "ms": round((time.time() - started) * 1000)})
                 del self.calls[:-50]
@@ -91,7 +93,7 @@ class Memory:
             time.sleep(delay)
             delay *= 2
         if status in (0, 502, 503, 504):
-            self.down[self.base] = time.time() + 60
+            self.down[self.base] = time.time() + 20
         raise MemoryError_(f"Pinecone {method} {path} returned {status}: {text[:300]}")
 
     def _ns(self, op: str, body: dict) -> dict:
