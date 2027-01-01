@@ -179,6 +179,8 @@ def when(text: str, now: dt.datetime, us: bool = False) -> tuple[str, str, str]:
             d = now.date() + dt.timedelta(days=1)
         elif w in DAYS:
             d = now.date() + dt.timedelta(days=(DAYS.index(w) - now.weekday() - 1) % 7 + 1)
+            if re.match(r"(?i)next\b", m[0]) and (d - now.date()).days < 7 - now.weekday():
+                d += dt.timedelta(days=7)
         elif m.group(2):
             n, unit = WORDS.get(m.group(2).lower()) or int(m.group(2)), m.group(3).lower()
             d = (
@@ -511,12 +513,21 @@ ALWAYS = re.compile(
 )
 
 
-def move_once(world, row: dict, day: str, clock: str, now: dt.datetime, said: str, us) -> str:
+def move_once(
+    world,
+    row: dict,
+    day: str,
+    clock: str,
+    now: dt.datetime,
+    said: str,
+    us,
+    was: dt.date | None = None,
+) -> str:
     """Move one time of a repeating event and leave the rest."""
     if not row.get("every") or ALWAYS.search(said):
         return ""
     to, today = dt.date.fromisoformat(day), now.date()
-    near = say.days_of(row, today, max(today, to) + dt.timedelta(days=14))
+    near = [was] if was else say.days_of(row, today, max(today, to) + dt.timedelta(days=14))
     if not near:
         return ""
     was = min(near, key=lambda d: (abs((d - to).days), d))
@@ -1320,7 +1331,13 @@ def guess(goal: str, world: Rehearsal, now: dt.datetime, us: bool = False) -> st
             "It has a date to be done by",
         )
         return f"I'll remind you on {say.day(day, us)}."
-    parts = [t.strip() for t in re.split(r",|\band\b|&", g) if t.strip()]
+    parts = [
+        t.strip()
+        for t in re.split(
+            r",|\band\b|&", re.sub(r"(?i)^(?:please )?(?:also )?(?:add|buy|get)\s+", "", g)
+        )
+        if t.strip()
+    ]
     if (
         not day
         and not clock
@@ -1507,13 +1524,55 @@ def cleaned(typed: str, world: Rehearsal, today: dt.date) -> str | None:
     )
 
 
-CLEAR = re.compile(
+CLEARS = re.compile(
     r"(?i)\b(?:clear|cancel|free up|wipe|drop|delete|remove|empty)\s+(?:out\s+)?(?:(?:my|the)\s+(?:whole\s+)?(?:day|schedule|calendar|plans|afternoon|morning|evening)|everything|all (?:my|the) (?:plans|events|appointments)|all of (?:it|my plans))\b(?P<when>.*)$"
 )
 
 
+MOVES = re.compile(
+    r"(?i)^(?:please |can you )?(?:move|push|shift|switch|reschedule)\s+(?:everything|all (?:my |the )?(?:plans|events|appointments|stuff)|my (?:whole )?(?:day|schedule))\s*(?:on |for |from )?(?P<a>.*?)\s+(?:to|onto|until|till)\s+(?P<b>.+?)[.!]*$"
+)
+
+
+def moved(typed: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
+    m = MOVES.match(typed.strip()) if len(typed) < 160 else None
+    if not m:
+        return None
+    try:
+        left, a, at = when(tidy(m["a"] or "today"), now, us)
+        rest, b, to = when(tidy(m["b"]), now, us)
+    except Refused:
+        return None
+    if left.strip(" ,.") or rest.strip(" ,.") or at or to or not a or not b or a == b:
+        return None
+    gap, names = dt.date.fromisoformat(b) - dt.date.fromisoformat(a), []
+    for e in world.list("desk", "event"):
+        day = dt.date.fromisoformat(a)
+        if day not in say.days_of(e, day, day):
+            continue
+        if e.get("every"):
+            move_once(world, e, b, "", now, "", us, was=day)
+        else:
+            s, t = (dt.datetime.fromisoformat(e[k]) + gap for k in ("start", "end"))
+            world.change(
+                "update",
+                e["ref"],
+                {"start": f"{s:%Y-%m-%d %H:%M}", "end": f"{t:%Y-%m-%d %H:%M}"},
+                "You moved that day",
+            )
+        names.append(e["title"])
+    for t in world.list("desk", "task"):
+        if t["due"] == a and not t["done"] and not t.get("every"):
+            world.change("update", t["ref"], {"due": b}, "You moved that day")
+            names.append(t["title"])
+    if not names:
+        return f"There’s nothing on {say.day(a, us)} to move."
+    listed = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+    return f"Moved to {say.day(b, us)}: {listed}."
+
+
 def cleared(typed: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | None:
-    m = CLEAR.search(typed.strip()) if len(typed) < 160 else None
+    m = CLEARS.search(typed.strip()) if len(typed) < 160 else None
     if (
         not m
         or "everything" in m[0].lower()

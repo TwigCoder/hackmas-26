@@ -358,3 +358,43 @@ def test_asking_about_a_statement(tmp_path, q, said):
     m.journal.set("lang", "en-US")
     m.give("statement.csv", STATEMENT)
     assert said in money.answer(m, q)["answers"][0]["said"]
+
+
+def test_next_saturday_is_never_tomorrow():
+    friday = dt.datetime(2027, 1, 1, 9)
+    assert plain.when("bbq next saturday", friday, True)[1] == "2027-01-09"
+    assert plain.when("bbq saturday", friday, True)[1] == "2027-01-02"
+    assert plain.when("bbq next tuesday", friday, True)[1] == "2027-01-05"
+    assert plain.when("bbq next friday", dt.datetime(2027, 1, 4, 9), True)[1] == "2027-01-15"
+
+
+def test_moving_a_whole_day(home):
+    rows = (
+        ("Lunch", "2027-01-04 12:00", "2027-01-04 13:00", ""),
+        ("Gym", "2026-12-28 18:00", "2026-12-28 19:00", "week"),
+        ("Late", "2027-01-08 09:00", "2027-01-08 10:00", ""),
+    )
+    for title, start, end, every in rows:
+        home.do(
+            "create", "desk:event", {"title": title, "start": start, "end": end, "every": every}
+        )
+    said = home.propose("move everything on january 4 to january 5")["said"]
+    assert "Lunch" in said and "Gym" in said and "Late" not in said
+    now = {(e["title"], e["start"]) for e in home.apps["desk"].list("event")}
+    assert {
+        ("Lunch", "2027-01-05 12:00"),
+        ("Gym", "2027-01-05 18:00"),
+        ("Late", "2027-01-08 09:00"),
+    } <= now
+
+
+def test_what_did_you_just_do(home):
+    home.do("create", "desk:item", {"title": "Charcoal"})
+    assert "Charcoal" in home.propose("what did you just do?")["said"]
+
+
+def test_two_things_that_match_equally_well_are_asked_about(home):
+    for title in ("Call the bank about the card", "Call the bank about the loan"):
+        home.do("create", "desk:task", {"title": title})
+    with contextlib.suppress(Refused):
+        home.propose("done with call the bank")

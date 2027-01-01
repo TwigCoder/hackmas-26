@@ -512,6 +512,7 @@ def week(now: dt.datetime) -> str:
         + ", ".join(f"{d + dt.timedelta(days=n):%a %Y-%m-%d}" for n in range(14))
         + "."
         + (" Next week starts tomorrow." if d.weekday() == 6 else "")
+        + f" 'Next' before a day of the week means the one in the week from {d + dt.timedelta(days=7 - d.weekday()):%a %Y-%m-%d}."
         + (
             lambda s: (
                 f" This weekend is {s} and {s + dt.timedelta(days=1)}, starting the evening of {s - dt.timedelta(days=1)}."
@@ -2080,7 +2081,7 @@ class Brain:
             step == "add"
             and kind == "event"
             and day
-            and re.search(r"(?i)\b(?:mov|push|shift|switch|reschedul|postpon)", said)
+            and re.search(r"(?i)\b(?:mov|push|shift|switch|swap|reschedul|postpon)", said)
             and not any("skip" in c["fields"] for c in world.changes if c["op"] == "update")
         ):
             same = [
@@ -2204,6 +2205,24 @@ class Brain:
         elif kind == "bill":
             title = re.sub(r"(?i)^owe ", "Pay ", title)
         found = ""
+        if (
+            step == "add"
+            and kind == "event"
+            and not at
+            and re.search(r"(?i)\b(?:mov|push|shift|switch|swap|reschedul|postpon|instead)", said)
+        ):
+            same = next(
+                (
+                    r
+                    for r in names.values()
+                    if r.get("every")
+                    and r.get("title", "").lower() == title.lower()
+                    and not r.get("allday")
+                ),
+                None,
+            )
+            if same:
+                at, till = same["start"][11:], same["end"][11:]
         if (
             kind == "event"
             and not at

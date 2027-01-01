@@ -213,6 +213,8 @@ def agenda(m, q: str) -> dict | None:
             d = today + dt.timedelta(
                 days=(say.DAYS.index(hit.group(2).lower()) - today.weekday()) % 7
             )
+            if re.match(r"(?i)(?:on )?next ", hit[0]) and (d - today).days < 7 - today.weekday():
+                d += dt.timedelta(days=7)
             span, name = (d, d), f"on {say.day(d, m.us)}"
     part = re.search(r"\b(morning|afternoon|evening|night|tonight)\b", q, re.I)
     free = re.search(r"\b(?:free|busy|available)\b", q, re.I)

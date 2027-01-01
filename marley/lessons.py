@@ -60,6 +60,23 @@ def _mark(kind: str, f: dict) -> list[str]:
     ]
 
 
+def latest(m) -> str:
+    done = [x for x in m.journal.links().values() if x["status"] == "done"]
+    if not done:
+        return "I haven’t done anything yet."
+    run = [x for x in done if x.get("run") == done[-1].get("run")]
+    verb = {"create": "added", "update": "changed", "remove": "took off"}
+    names: dict[str, list[str]] = {}
+    for x in run:
+        names.setdefault(verb.get(x["op"], "changed"), []).append(_name(x))
+    said = [
+        f"{v} {', '.join(n[:5][:-1]) + ' and ' + n[:5][-1] if len(n[:5]) > 1 else n[0]}"
+        + (f", plus {len(n) - 5} more" if len(n) > 5 else "")
+        for v, n in names.items()
+    ]
+    return f"Last, I {', and '.join(said)}. Say undo to take it back."
+
+
 def amend(m, _id: str, why: str) -> dict:
     why = " ".join(why.split())[:400]
     if len(why) < 3:

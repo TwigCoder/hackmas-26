@@ -489,6 +489,17 @@ class Marley:
                 "changes": [],
                 "said": f"I keep one budget for the whole month, not a separate one for {hit[1].lower().strip()}. To set it, say something like “my budget is {money.symbol(self)}2,800”.",
             }
+        if origin == "you" and re.match(
+            r"(?i)what (?:did you|have you|did marley) (?:just )?(?:do|done|add|added|change|changed)\W*$|what (?:just )?(?:changed|happened)\W*$",
+            typed.strip(),
+        ):
+            return {
+                "id": "",
+                "status": "empty",
+                "goal": goal,
+                "changes": [],
+                "said": lessons.latest(self),
+            }
         if origin == "you" and (
             hit := re.match(
                 r"(?i)(?:please )?(?:(?:change|set) my name to|my name is|my name['’]s) ([^\W\d_][\w'’-]{1,20}(?: [^\W\d_][\w'’-]{1,20})?)[.!]?$",
@@ -540,6 +551,7 @@ class Marley:
                 and (
                     did := plain.cleaned(typed, world, self.clock().date())
                     or plain.cleared(typed, world, self.clock(), self.us)
+                    or plain.moved(typed, world, self.clock(), self.us)
                     or plain.PAPERS.match(typed)
                     and plain.renewal(plain.tidy(typed), world, self.clock(), self.us)
                 )
