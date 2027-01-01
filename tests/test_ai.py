@@ -659,3 +659,8 @@ def test_an_age_gives_the_birth_year(home):
 )
 def test_times_however_the_model_writes_them(v):
     assert ai._time(v) == "20:00"
+
+
+def test_a_bill_with_its_amount_left_out(home):
+    p = read(home, entry("bill", "Trip", "2027-01-08", quote="The cost is £12.50, to be paid by"))
+    assert [(c["kind"], c["fields"]["amount"]) for c in p["changes"]] == [("bill", 12.5)]

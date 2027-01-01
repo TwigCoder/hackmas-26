@@ -983,6 +983,11 @@ class Brain:
                 amount = round(float(x.get("amount") or 0), 2)
             except (TypeError, ValueError):
                 amount = 0
+            if kind == "bill" and f"{amount:.2f}".rstrip("0").rstrip(".") not in figures:
+                found = [
+                    x_[2].replace(",", "") + (x_[3] or "") for x_ in reader.MONEY.finditer(quote)
+                ]
+                amount = float(found[0]) if len(found) == 1 else amount
             repeat = _often(x.get("repeat"))
             if (
                 kind == "task"
