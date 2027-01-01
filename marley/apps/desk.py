@@ -16,6 +16,7 @@ SHAPE = {
         "due": "",
         "time": "",
         "every": "",
+        "until": "",
         "notes": "",
         "alert": "",
     },

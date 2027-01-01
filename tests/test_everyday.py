@@ -4,7 +4,7 @@ import datetime as dt
 import pytest
 from test_agent import m, on
 
-from marley import money, papers, plain
+from marley import meals, money, papers, plain
 from marley.world import Refused
 
 
@@ -279,3 +279,18 @@ def test_a_week_off_covers_every_class_that_week_and_no_other(home):
 def test_a_habit_drops_the_word_add(home):
     _, ((_, _, fields),) = got(home, "add a 30 min walk every day")
     assert fields["title"].lower() == "30 min walk" and fields["every"] == "day"
+
+
+def test_one_vegetarian_dinner_is_not_all_of_them():
+    assert meals.wants("plan dinners for 3 days, one vegetarian")["like"] == "One vegetarian"
+    assert meals.wants("plan vegetarian dinners for 3 days")["like"] == "Vegetarian"
+
+
+def test_clearing_a_day_named_first(home):
+    for title, day in (("Work", "2026-12-29"), ("Gym", "2026-12-30")):
+        home.do(
+            "create", "desk:event", {"title": title, "start": f"{day} 09:00", "end": f"{day} 10:00"}
+        )
+    said = home.propose("im sick tomorrow clear my day")["said"]
+    assert said.startswith("Wednesday, December 30") or "30 December" in said
+    assert "Gym" in said and "Work" not in said

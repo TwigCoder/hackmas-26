@@ -389,8 +389,14 @@ class Marley:
             raise Refused("I couldn’t change it just now. Try again in a minute.") from None
         learned = [x for w, f in [*know.catch(said), *self.heard] if (x := know.add(self, w, f))]
         if not world.changes:
+            reply = got["reply"]
+            if not learned and re.search(
+                r"(?i)\b(?:removed|changed|moved|added|updated|swapped|made|set|kept|taken)\b",
+                reply,
+            ):
+                reply = "The plan is already like that, so nothing changed."
             return {
-                "said": got["reply"] or "I couldn’t see what to change.",
+                "said": reply or "I couldn’t see what to change.",
                 "learned": learned,
                 "changed": 0,
             }
@@ -1513,10 +1519,9 @@ class Marley:
             ticked = False
             for flag in ("done", "paid"):
                 if now and fields == {flag: True} and now.get("every"):
-                    fields, ticked = (
-                        {"due": say.next_due(now["due"], now["every"], self.clock().date())},
-                        flag == "paid",
-                    )
+                    due = say.next_due(now["due"], now["every"], self.clock().date())
+                    if flag == "paid" or not now.get("until") or due <= now["until"]:
+                        fields, ticked = {"due": due}, flag == "paid"
             w.change(op, target, fields, "You did this")
             if now and target.startswith("desk:bill/") and (fields == {"paid": True} or ticked):
                 money.paid(w, {**now, "ref": target}, self.clock().date())

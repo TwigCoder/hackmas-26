@@ -256,6 +256,8 @@ def test_changing_it_in_words(m):
     )
     m.undo(r["links"])
     assert "Lunch: Mapo tofu" in names()
+    b.ask = lambda *a, **k: {"reply": "I removed the balloons.", "steps": []}
+    assert m.revise("no balloons")["said"] == "The plan is already like that, so nothing changed."
     m.journal.drop("plan")
     with pytest.raises(Refused):
         m.revise("x")

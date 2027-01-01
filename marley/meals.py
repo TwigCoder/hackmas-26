@@ -14,6 +14,7 @@ WANTS = re.compile(
 SPAN = re.compile(
     r"(?i)\b(?:week|weekly|(?P<n>\d|two|three|four|five|six|seven) days?|weekdays?|weekend|today|tonight|tomorrow|meal[- ]?prep|each day|every day)\b"
 )
+SOME = re.compile(r"(?i)(?:one|two|three|some|a few|a couple)\b")
 COOK = r"chinese|italian|indian|mexican|thai|japanese|korean|vietnamese|greek|mediterranean|french|spanish|american|middle eastern|turkish|lebanese|ethiopian|caribbean|southern|vegan|vegetarian|keto|high[- ]protein|healthy|cheap|quick"
 AT = {"breakfast": ("08:00", "08:30"), "lunch": ("12:30", "13:00"), "dinner": ("18:30", "19:15")}
 MORE = {
@@ -90,7 +91,11 @@ def wants(typed: str) -> dict | None:
     }
     if re.search("tomorrow", w):
         out["from"] = 1
-    if x := re.search(rf"(?i)\b(?:{COOK})\b(?:(?:,| and| or)? (?:{COOK})\b)*", typed):
+    if (
+        x := re.search(
+            rf"(?i)\b(?:one|two|three|some|a few|a couple)(?: of them| meals?)? (?:{COOK})\b", typed
+        )
+    ) or (x := re.search(rf"(?i)\b(?:{COOK})\b(?:(?:,| and| or)? (?:{COOK})\b)*", typed)):
         out["like"] = x[0][:1].upper() + x[0][1:]
     if x := re.search(r"(?i)\bfor (\d{1,2}|two|three|four|five|six|just me|me)\b(?! days)", typed):
         out["people"] = {
@@ -451,7 +456,7 @@ def plan(m, a: dict, typed: str = "") -> dict:
     cost = got.get("cost") if isinstance(got.get("cost"), (int, float)) else 0
     cap = re.sub(r"\D", "", str(a.get("spend") or ""))
     word = "no one two three four five six seven".split()[len(seen)]
-    said = f"{word.capitalize()} {a['like'].lower() + ' ' if a.get('like') and len(str(a['like'])) < 24 and ',' not in a['like'] else ''}{meal if len(seen) == 1 else 'breakfasts' if meal == 'breakfast' else 'lunches' if meal == 'lunch' else 'dinners'}, for {a.get('people') or 1}."
+    said = f"{word.capitalize()} {a['like'].lower() + ' ' if a.get('like') and not SOME.match(a['like']) and len(str(a['like'])) < 24 and ',' not in a['like'] else ''}{meal if len(seen) == 1 else 'breakfasts' if meal == 'breakfast' else 'lunches' if meal == 'lunch' else 'dinners'}, for {a.get('people') or 1}."
     said = re.sub(
         r"\b(chinese|italian|indian|mexican|thai|japanese|korean|vietnamese|greek|french|spanish|american|turkish|lebanese|ethiopian|caribbean|mediterranean)\b",
         lambda x: x[0].capitalize(),
@@ -539,9 +544,13 @@ def answered(m, goal: str, a: dict, remember: bool) -> dict:
     if remember:
         m.journal.set(
             f"prefs/{meal}",
-            {k: a[k] for k in ("people", "days", "like", "avoid", "mins", "spend") if a.get(k)},
+            {
+                k: a[k]
+                for k in ("people", "days", "like", "avoid", "mins", "spend")
+                if a.get(k) and not (k == "like" and SOME.match(a[k]))
+            },
         )
-        if a.get("like"):
+        if a.get("like") and not SOME.match(a["like"]):
             learned.append(know.add(m, know.YOU, f"Likes {a['like']} for {meal}"))
         if a.get("avoid"):
             learned.append(know.add(m, know.YOU, f"Leaves out {a['avoid']} when eating"))

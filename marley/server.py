@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import gzip
 import hashlib
 import hmac
@@ -269,8 +270,9 @@ class Homes:
             self.clear_guest(who)
         with self.lock:
             self.here[name] = time.time()
-            if not world and (mark := self.root / name / GUEST).exists():
-                mark.touch()
+            if not world:
+                with contextlib.suppress(FileNotFoundError):
+                    os.utime(self.root / name / GUEST)
             if name in self.rooms:
                 self.rooms.move_to_end(name)
                 if not spare:
@@ -512,13 +514,12 @@ class Homes:
         return self.hours
 
     def stale(self, who: str) -> bool:
-        mark = self.root / "homes" / who / GUEST
-        return bool(
-            self.hours
-            and mark.exists()
-            and time.time() - mark.stat().st_mtime > self.hours * 3600
-            and self.accounts.away(who)
-        )
+        try:
+            seen = (self.root / "homes" / who / GUEST).stat().st_mtime
+        except FileNotFoundError:
+            return False
+        old = time.time() - seen > self.hours * 3600
+        return bool(self.hours and old and self.accounts.away(who))
 
     def clear_guests(self) -> None:
         for d in list((self.root / "homes").iterdir()):
@@ -548,7 +549,7 @@ class Homes:
             if name.startswith("homes/") and m:
                 self.accounts.unring(name[6:], m.journal.key)
             shutil.rmtree(self.root / name, ignore_errors=True)
-        self.accounts.drop(name.rsplit("/", 1)[1]) if name.startswith("homes/") else None
+            self.accounts.drop(name.rsplit("/", 1)[1]) if name.startswith("homes/") else None
 
     def post(self):
         c = next((c for p, c in self.connected.items() if "agentmail" in p), None)
@@ -838,7 +839,7 @@ def answer(m: Marley, room, method: str, path: str, b: dict):
     if path == "/api/ai":
         m.journal.set("ai", bool(b.get("on")))
         return 200, {}
-    if path == "/api/revise":
+    if path == "/api/rewrite":
         return 200, letters.revise(
             m,
             str(b.get("subject", ""))[:200],

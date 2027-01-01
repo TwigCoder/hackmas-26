@@ -484,6 +484,9 @@ def month_end(text: str, now: dt.datetime) -> str:
 def tick(world: Rehearsal, row: dict, now: dt.datetime, us: bool) -> str:
     if row.get("every"):
         due = say.next_due(row["due"], row["every"], now.date())
+        if row.get("until") and due > row["until"]:
+            world.change("update", row["ref"], {"done": True}, "You said it's done")
+            return "Ticked off. That was the last one."
         world.change("update", row["ref"], {"due": due}, "You said it's done")
         if row["kind"] == "bill":
             record(world, row, now.date())
@@ -1518,7 +1521,9 @@ def cleared(typed: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | N
     ):
         return None
     try:
-        _, day, _ = when(tidy(m["when"] + " " if m["when"].strip(" .!") else "today"), now, us)
+        _, day, _ = when(tidy(m["when"]) or "", now, us) if m["when"].strip(" .!") else ("", "", "")
+        if not day:
+            _, day, _ = when(tidy(typed[: m.start()]) or "", now, us)
     except Refused:
         return None
     if not day and re.match(r"(?i)[\s,.!]*(?:please|thanks|today)?[\s.!]*$", m["when"]):

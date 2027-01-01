@@ -742,3 +742,50 @@ def test_changing_your_name(home):
     home.brain.engine = None
     home.propose("call me tomorrow")
     assert home.journal.get("name") == "Dee"
+
+
+@pytest.mark.parametrize(
+    "said, every",
+    [
+        ("dentist tuesday at 3", ""),
+        ("yoga tuesday at 3 every week", "week"),
+        ("yoga tuesdays at 3", "week"),
+        ("work mon wed fri 9 to 5", "week"),
+        ("yoga tue/thu at 3", "week"),
+    ],
+)
+def test_it_repeats_only_when_you_say_so(home, said, every):
+    k = {"kind": "event", "title": "X", "date": "2026-12-29", "time": "15:00", "repeat": "week"}
+    typed(home, said, **k)
+    assert (home.apps["desk"].list("event")[0].get("every") or "") == every
+
+
+def test_medicine_stops_when_the_course_does(home):
+    dose = step(kind="task", title="Take amoxicillin", date="2026-12-26", repeat="day")
+    home.use({"intent": "do", "reply": "", "question": "", "steps": [dose, dict(dose)]})
+    p = home.propose(goal="doctor said take amoxicillin twice a day for 10 days")
+    home.commit(p["id"], [c["n"] for c in p["changes"]])
+    (t,) = home.apps["desk"].list("task")
+    assert t["title"] == "Take amoxicillin, twice a day"
+    assert (t["due"], t["until"]) == ("2026-12-26", "2027-01-04")
+    home.do("update", t["ref"], {"due": "2027-01-04"})
+    home.clock = lambda: dt.datetime(2027, 1, 4, 20)
+    home.do("update", t["ref"], {"done": True})
+    assert home.apps["desk"].read(t["ref"])["done"]
+
+
+def test_an_amount_to_pay_someone_is_kept(home):
+    typed(
+        home,
+        "pay the babysitter 60 on saturday",
+        kind="task",
+        title="Pay the babysitter",
+        date="2027-01-02",
+        amount=60,
+    )
+    assert home.apps["desk"].list("task")[0]["title"] == "Pay the babysitter £60"
+
+
+def test_an_eightieth(home):
+    typed(home, "grandma's 80th is march 3", kind="person", title="Grandma", date="0000-03-03")
+    assert home.apps["desk"].list("person")[0]["birthday"] == "1947-03-03"

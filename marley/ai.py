@@ -266,6 +266,17 @@ def _date(v) -> dt.date | None:
         return None
 
 
+DOSE = re.compile(r"(?i)\b(?:twice|two times|three times|four times|\d times) a day\b")
+_DAY = r"(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*"
+REPEATS = re.compile(
+    r"(?i)\b(?:every|everyday|each|daily|nightly|weekly|bi-?weekly|fortnight\w*|monthly|quarterly|yearly|annual\w*"
+    r"|weekdays?|weekends|weeknights?|per|always|regular\w*|recurring|repeat\w*|twice|once|until|til|till|through"
+    r"|semester|season|term|mwf|tth|from now on|(?:mon|tues|wednes|thurs|fri|satur|sun)days"
+    r"|a (?:day|week|month|year)|(?:mornings|evenings|nights|afternoons))\b"
+    rf"|\b{_DAY}\.?(?:\s*(?:,|and|&|/|\+)\s*|\s+){_DAY}\b"
+)
+
+
 def _often(v) -> str:
     v = str(v or "").strip().lower()
     return v if say.ALLOWED.fullmatch(v) else ""
@@ -2033,6 +2044,8 @@ class Brain:
             f"You said: {_clean(said, 90)}",
         )
         repeat, until = _often(x.get("repeat")), _date(x.get("until"))
+        if kind != "bill" and not REPEATS.search(said) and repeat != (row or {}).get("every"):
+            repeat = ""
         try:
             amount = round(float(x.get("amount") or 0), 2)
         except (TypeError, ValueError):
@@ -2261,11 +2274,12 @@ class Brain:
                 "birthday": b[2] if b[1] == "0000" or int(b[1]) >= self.m.clock().year else b[0],
             }
             age = re.search(
-                r"(?i)\bturn(?:s|ing) (\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th) birthday", said
+                r"(?i)\bturn(?:s|ing) (\d{1,2})\b|(?:\w['’]s |\bmy )(\d{1,2})(?:st|nd|rd|th)\b|\b(\d{1,2})(?:st|nd|rd|th) birthday",
+                said,
             )
             if age and len(f["birthday"]) == 5 and name.lower() in said.lower():
                 today = self.m.clock().date()
-                year = today.year + (b[2] < f"{today:%m-%d}") - int(age[1] or age[2])
+                year = today.year + (b[2] < f"{today:%m-%d}") - int(age[1] or age[2] or age[3])
                 if b[2] != "02-29" or year % 4 == 0:
                     f["birthday"] = f"{year}-{b[2]}"
         elif kind == "item":
@@ -2276,14 +2290,39 @@ class Brain:
         elif kind == "note":
             f = {"title": title[:60], "text": title}
         else:
+            if (
+                amount
+                and re.match(r"(?i)(?:pay|give|send|lend|return|repay)\b", title)
+                and not re.search(r"\d", title)
+            ):
+                title += f" {say.symbol_in(said, said) or ('$' if self.m.us else '£')}{amount:g}"
+            if (
+                (times := DOSE.search(said))
+                and repeat == "day"
+                and not re.search("(?i) a day", title)
+            ):
+                title += f", {times[0].lower()}"
+            due = day or (
+                _date(say.next_due("", repeat, self.m.clock().date())) if repeat else None
+            )
+            if (
+                repeat == "day"
+                and not until
+                and due
+                and (n := re.search(r"(?i)\bfor (\d{1,3}) (day|week)s\b", said))
+            ):
+                until = due + dt.timedelta(
+                    days=int(n[1]) * (7 if n[2].lower() == "week" else 1) - 1
+                )
             f = {
                 "title": title,
-                "due": str(
-                    day or (say.next_due("", repeat, self.m.clock().date()) if repeat else "")
-                ),
+                "due": str(due or ""),
                 "time": at,
                 "every": repeat,
+                **({"until": str(until)} if repeat and until and due and until > due else {}),
             }
+            if any(c["op"] == "create" and c["fields"] == f for c in world.changes):
+                return 1
         world.change(
             "create",
             f"desk:{kind if kind in ('event', 'bill', 'person', 'item', 'note') else 'task'}",

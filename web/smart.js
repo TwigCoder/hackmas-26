@@ -12,7 +12,7 @@ function changing(sub, body, look0, fail) {
     const t = b.textContent;
     b.textContent = 'Changing';
     try {
-      const v = await api('revise', { subject: sub.value, body: body.value, change: how });
+      const v = await api('rewrite', { subject: sub.value, body: body.value, change: how });
       was = [sub.value, body.value];
       sub.value = v.subject;
       body.value = v.body;
