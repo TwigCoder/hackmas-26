@@ -254,6 +254,11 @@ def _clean(v, n: int = 200) -> str:
     return re.sub(r"\s+", " ", str(v or "")).strip()[:n]
 
 
+def _brief(v, n: int) -> str:
+    v = re.split(r"(?<=[.!?])\s", _clean(v, 400))[0].rstrip(".")
+    return v if len(v) <= n else v[:n].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+
+
 def _date(v) -> dt.date | None:
     try:
         return dt.date.fromisoformat(str(v or "")[:10])
@@ -805,7 +810,7 @@ class Brain:
                 "- title: up to 7 words, as they would write it on a wall calendar, naming who or what it is for, without their own name. Not 'Letter from school'. For buy, only the thing itself.\n"
                 "- time and end_time: exactly as the letter gives them, even in another time zone. minutes: how long it lasts, if it says so.\n"
                 "- quote: the exact words in the letter this came from, copied letter for letter, one sentence at most.\n"
-                "- note: what they must do or know before or on the day, in up to two short sentences, or empty. Anything about not eating, drinking or taking medicine always goes first. Then arriving early, what to wear, and what it costs to miss or cancel it.\n"
+                "- note: what they must do or know before or on the day, in up to two short sentences, or empty. Anything about not eating, drinking or taking medicine always goes first. Then arriving early, what to wear, and what it costs to miss or cancel it. Things to bring don't go here: each one is its own buy entry, even a card or a list.\n"
                 "- place: the venue or address, wherever in the letter it is.\n"
                 "- When something is only needed in one case, start the title with it, like If moving out, give notice.\n"
                 "- The last day to cancel a booking for free is a task called Last day to cancel, then what it is.\n"
@@ -1085,7 +1090,7 @@ class Brain:
                 )
             elif kind == "buy":
                 if (
-                    (note := _clean(x.get("note"), 40).rstrip("."))
+                    (note := _brief(x.get("note"), 70))
                     and grounded(note, text)
                     and re.search(r"(?i)\b(no|not|without|free|only|size|must)\b", note)
                     and note.lower() not in title.lower()
@@ -2167,6 +2172,11 @@ class Brain:
         title = title[:1].upper() + title[1:]
         if kind == "event" and not day:
             kind = "task"
+        if kind == "bill" and (who := re.search(r"(?i)\b(\w+(?: \w+)?) owes (?:me|us)\b", said)):
+            kind = "task"
+            title = f"Get {say.symbol_in(said, said) or ('$' if self.m.us else '£')}{amount:g} back from {who[1]}"
+        elif kind == "bill":
+            title = re.sub(r"(?i)^owe ", "Pay ", title)
         found = ""
         if (
             kind == "event"

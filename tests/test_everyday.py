@@ -274,3 +274,8 @@ def test_a_week_off_covers_every_class_that_week_and_no_other(home):
     home.clock = lambda: dt.datetime(2027, 1, 1, 9)
     r, changes = got(home, "no yoga this week")
     assert not changes and "next on Monday, January 4" in r["said"]
+
+
+def test_a_habit_drops_the_word_add(home):
+    _, ((_, _, fields),) = got(home, "add a 30 min walk every day")
+    assert fields["title"].lower() == "30 min walk" and fields["every"] == "day"

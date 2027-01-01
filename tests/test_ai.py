@@ -717,3 +717,28 @@ def test_not_eating_beforehand_is_never_lost(home):
     assert c["fields"]["notes"] == (
         "Do not eat or drink anything except water for 8 hours before your visit. Arrive 15 minutes early"
     )
+
+
+def test_a_long_note_ends_on_a_whole_word():
+    note = "Do not include any peanut butter in the lunch because of an allergy in the class this year."
+    assert (
+        ai._brief(note, 70)
+        == "Do not include any peanut butter in the lunch because of an allergy…"
+    )
+    assert ai._brief("No nuts. Thank you.", 70) == "No nuts"
+
+
+def test_money_someone_owes_you_is_not_a_bill(home):
+    typed(
+        home, "my roommate owes me $40 for groceries", kind="bill", title="Roommate owes", amount=40
+    )
+    assert not home.apps["desk"].list("bill")
+    assert [t["title"] for t in home.apps["desk"].list("task")] == ["Get $40 back from my roommate"]
+
+
+def test_changing_your_name(home):
+    assert home.propose("change my name to Dee")["said"] == "I’ll call you Dee."
+    assert home.journal.get("name") == "Dee"
+    home.brain.engine = None
+    home.propose("call me tomorrow")
+    assert home.journal.get("name") == "Dee"

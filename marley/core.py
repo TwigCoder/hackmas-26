@@ -483,6 +483,21 @@ class Marley:
                 "changes": [],
                 "said": f"I keep one budget for the whole month, not a separate one for {hit[1].lower().strip()}. To set it, say something like “my budget is {money.symbol(self)}2,800”.",
             }
+        if origin == "you" and (
+            hit := re.match(
+                r"(?i)(?:please )?(?:(?:change|set) my name to|my name is|my name['’]s) ([^\W\d_][\w'’-]{1,20}(?: [^\W\d_][\w'’-]{1,20})?)[.!]?$",
+                typed.strip(),
+            )
+        ):
+            name = hit[1][0].upper() + hit[1][1:]
+            self.journal.set("name", name)
+            return {
+                "id": "",
+                "status": "empty",
+                "goal": goal,
+                "changes": [],
+                "said": f"I’ll call you {name}.",
+            }
         if hit := re.match(
             r"(?:i want |give me |set |make |change |keep |put )*(?:me |up )?(?:my |our |the |an? )?(?:monthly |spending )*budget (?:is |to |at |of |= ?)*[£$€]?\s?(\d[\d,]*(?:\.\d+)?)\b",
             plain.tidy(typed),

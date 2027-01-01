@@ -1885,7 +1885,10 @@ def understand(
             if first and first < now.date():
                 first = say.following(first, "month", n)
         what = re.sub(
-            r"^(?:please\s+)?(?:remind me\s+(?:to|about)|remember to|to)\s+", "", what, flags=re.I
+            r"^(?:please\s+)?(?:remind me\s+(?:to|about)|remember to|to|add(?:\s+an?)?(?=\s+\S+\s+\S))\s+",
+            "",
+            what,
+            flags=re.I,
         ).strip(" ,")
         what = re.sub(r"(?i)\s+(?:at |in the )?(?:night|morning|afternoon|evening)$", "", what)
         if len(what) > 2:
