@@ -398,3 +398,12 @@ def test_two_things_that_match_equally_well_are_asked_about(home):
         home.do("create", "desk:task", {"title": title})
     with contextlib.suppress(Refused):
         home.propose("done with call the bank")
+
+
+def test_what_did_you_just_do_after_ticking_off(home):
+    ref = (
+        home.do("create", "desk:item", {"title": "Limes"})
+        and home.apps["desk"].list("item")[-1]["ref"]
+    )
+    home.do("update", ref, {"got": True})
+    assert home.propose("what did you do")["said"].startswith("Last, I ticked off Limes.")

@@ -64,11 +64,17 @@ def latest(m) -> str:
     done = [x for x in m.journal.links().values() if x["status"] == "done"]
     if not done:
         return "I haven’t done anything yet."
-    run = [x for x in done if x.get("run") == done[-1].get("run")]
+    last = str(done[-1].get("run") or "")
+    run = [x for x in done if x.get("run") == last] if last.startswith("p-") else done[-1:]
     verb = {"create": "added", "update": "changed", "remove": "took off"}
     names: dict[str, list[str]] = {}
     for x in run:
-        names.setdefault(verb.get(x["op"], "changed"), []).append(_name(x))
+        row = (m.apps["desk"].read(x["ref"]) or {}) if x["app"] == "desk" and x.get("ref") else {}
+        now = row.get("title") or row.get("name")
+        done_ = x["op"] == "update" and any(row.get(k) for k in ("got", "done", "paid"))
+        names.setdefault("ticked off" if done_ else verb.get(x["op"], "changed"), []).append(
+            now or _name(x)
+        )
     said = [
         f"{v} {', '.join(n[:5][:-1]) + ' and ' + n[:5][-1] if len(n[:5]) > 1 else n[0]}"
         + (f", plus {len(n) - 5} more" if len(n) > 5 else "")

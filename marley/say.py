@@ -346,7 +346,9 @@ def told(changes: list[dict], us: bool) -> str:
                 + (f" at {clock(f['time'])}" if f.get("time") else "")
             )
         elif "skip" in f:
-            out.append(f"No {name[:1].lower() + name[1:]} on {day(f['skip'][-1], us)}")
+            own = re.match(r"[A-Z]\w*['’]s ", name)
+            what = name if own else name[:1].lower() + name[1:]
+            out.append(f"No {what} on {day(f['skip'][-1], us)}")
         elif "start" in f:
             out.append(f"{name} is now {when(x)}")
         elif any(f.get(k) for k in ("done", "got", "paid")):
