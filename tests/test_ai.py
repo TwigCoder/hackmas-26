@@ -578,3 +578,84 @@ def test_which_model_wins():
         == "Gemini"
         and ai.engine({"pinecone": {"gateway_base_url": "http://x"}}) is None
     )
+
+
+def typed(home, said, **k):
+    home.use({"intent": "do", "reply": "", "question": "", "steps": [step(**k)]})
+    p = home.propose(goal=said)
+    if p["status"] == "waiting":
+        home.commit(p["id"], [c["n"] for c in p["changes"]])
+    return p
+
+
+def practice(home):
+    typed(
+        home,
+        "soccer practice every tuesday 5 to 6:30",
+        kind="event",
+        title="Soccer practice",
+        date="2026-12-29",
+        time="17:00",
+        end_time="18:30",
+        repeat="week",
+    )
+
+
+@pytest.mark.parametrize("as_", ["change", "add"])
+def test_moving_one_practice_leaves_the_others(home, as_):
+    practice(home)
+    typed(
+        home,
+        "move tuesday's practice to wednesday at 4",
+        step=as_,
+        id="e1",
+        kind="event",
+        title="Soccer practice",
+        date="2026-12-30",
+        time="16:00",
+    )
+    rows = {e["start"]: e for e in home.apps["desk"].list("event")}
+    assert set(rows) == {"2026-12-29 17:00", "2026-12-30 16:00"}
+    assert rows["2026-12-29 17:00"]["skip"] == ["2026-12-29"]
+    assert rows["2026-12-30 16:00"]["end"] == "2026-12-30 17:30"
+
+
+def test_moving_it_for_good_moves_them_all(home):
+    practice(home)
+    typed(
+        home,
+        "move practice to wednesdays at 4 from now on",
+        step="change",
+        id="e1",
+        kind="event",
+        title="Soccer practice",
+        date="2026-12-30",
+        time="16:00",
+    )
+    assert [e["start"] for e in home.apps["desk"].list("event")] == ["2026-12-30 16:00"]
+
+
+def test_a_trip_with_a_time_and_no_end_time(home):
+    typed(
+        home,
+        "flight to denver jan 22 6:45am back on the 25th",
+        kind="event",
+        title="Flight to Denver",
+        date="2027-01-22",
+        time="06:45",
+        end_date="2027-01-25",
+    )
+    (e,) = home.apps["desk"].list("event")
+    assert (e["start"], e["end"]) == ("2027-01-22 06:45", "2027-01-25 23:59")
+
+
+def test_an_age_gives_the_birth_year(home):
+    typed(home, "my daughter mia turns 7 on feb 12", kind="person", title="Mia", date="0000-02-12")
+    assert home.apps["desk"].list("person")[0]["birthday"] == "2020-02-12"
+
+
+@pytest.mark.parametrize(
+    "v", ["20:00", "20-00", "20.00", "2000", "8pm", "2027-01-02T20:00", "20:00:00Z"]
+)
+def test_times_however_the_model_writes_them(v):
+    assert ai._time(v) == "20:00"

@@ -151,7 +151,7 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 
 ## Tests
 
-1,229 automated tests pass. These were measured on real Sprites, apart from the receipts:
+1,243 automated tests pass. These were measured on real Sprites, apart from the receipts:
 
 | Test | Result |
 |---|---|

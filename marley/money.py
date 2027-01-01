@@ -44,7 +44,7 @@ KNOWN = [
         ),
         (
             "Getting around",
-            r"uber|lyft|taxi|gas station|shell|chevron|exxon|mobil\b|bp\b|esso|texaco|fuel|petrol|parking|transit|metro|mta|bart|tfl|train|rail|bus\b|toll|car wash|auto|tires?|mechanic|dmv|gas for",
+            r"uber|lyft|taxi|gas station|shell|chevron|exxon|mobil\b|bp\b|esso|texaco|fuel|petrol|parking|transit|metro|mta|bart|tfl|train|rail|bus\b|toll|car wash|auto|tires?|mechanic|dmv|gas for|gas$",
         ),
         (
             "Bills",

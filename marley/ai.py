@@ -10,6 +10,7 @@ import time
 
 from . import ahead, fit, know, reader, say
 from .apps.gateway import Http, Unreachable
+from .plain import move_once as once
 from .world import Refused, Rehearsal
 
 MODELS = [
@@ -248,10 +249,12 @@ def _often(v) -> str:
 
 
 def _time(v) -> str:
-    v = str(v or "").strip()
+    v = re.sub(r"^\d{4}-\d\d-\d\d[T ]|Z$", "", str(v or "").strip())
     if x := re.fullmatch(r"(?i)(0?[1-9]|1[0-2])(?:[:.]([0-5]\d))?\s*([ap])\.?m\.?", v):
         return f"{int(x[1]) % 12 + 12 * (x[3].lower() == 'p'):02d}:{x[2] or '00'}"
-    m = re.fullmatch(r"([01]?\d|2[0-3])[:.h]([0-5]\d)(?::\d\d)?", v)
+    m = re.fullmatch(r"([01]?\d|2[0-3])[:.h-]([0-5]\d)(?::\d\d)?", v) or re.fullmatch(
+        r"([01]\d|2[0-3])([0-5]\d)", v
+    )
     return f"{int(m[1]):02d}:{m[2]}" if m else ""
 
 
@@ -1006,7 +1009,7 @@ class Brain:
                 f = {
                     "title": title,
                     "start": f"{day} {at or '00:00'}",
-                    "end": f"{end} {(till if till > at or end > day else say.later(at)) if at else '23:59'}",
+                    "end": f"{end} {(till if till > at or (till and end > day) else '23:59' if end > day else say.later(at)) if at else '23:59'}",
                 }
                 if target == "desk":
                     f |= {} if at else {"allday": True}
@@ -2018,6 +2021,20 @@ class Brain:
                 if row["kind"] in ("item", "note"):
                     return 0
                 step, row = "add", None
+        if (
+            step == "add"
+            and kind == "event"
+            and day
+            and re.search(r"(?i)\b(?:mov|push|shift|switch|reschedul|postpon)", said)
+            and not any("skip" in c["fields"] for c in world.changes if c["op"] == "update")
+        ):
+            same = [
+                r
+                for r in names.values()
+                if r.get("every") and r.get("title", "").lower() == title.lower()
+            ]
+            if same and once(world, same[0], str(day), at, self.m.clock(), said, self.m.us):
+                return 1
         if step in ("finish", "remove", "change", "skip"):
             if not row:
                 return 0
@@ -2050,6 +2067,12 @@ class Brain:
                 if title and title.lower() != (row.get("title") or row.get("name") or "").lower()
                 else {}
             )
+            if (
+                k == "event"
+                and day
+                and once(world, row, str(day), at, self.m.clock(), said, self.m.us)
+            ):
+                return 1
             if k == "event" and (day or at):
                 start = f"{day or row['start'][:10]} {at or row['start'][11:]}"
                 gap = (
@@ -2135,7 +2158,7 @@ class Brain:
             f = {
                 "title": title,
                 "start": f"{day} {at or '00:00'}",
-                "end": f"{end} {(till if till > at or end > day else say.later(at)) if at else '23:59'}",
+                "end": f"{end} {(till if till > at or (till and end > day) else '23:59' if end > day else say.later(at)) if at else '23:59'}",
                 **({} if at else {"allday": True}),
             }
             if repeat:
@@ -2189,10 +2212,19 @@ class Brain:
                 dt.date.fromisoformat(f"2028-{b[2]}")
             except ValueError:
                 return 0
+            name = re.sub(r"(?:'s|’s)?\s+birthday$", "", title, flags=re.I)
             f = {
-                "name": re.sub(r"(?:'s|’s)?\s+birthday$", "", title, flags=re.I),
+                "name": name,
                 "birthday": b[2] if b[1] == "0000" or int(b[1]) >= self.m.clock().year else b[0],
             }
+            age = re.search(
+                r"(?i)\bturn(?:s|ing) (\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th) birthday", said
+            )
+            if age and len(f["birthday"]) == 5 and name.lower() in said.lower():
+                today = self.m.clock().date()
+                year = today.year + (b[2] < f"{today:%m-%d}") - int(age[1] or age[2])
+                if b[2] != "02-29" or year % 4 == 0:
+                    f["birthday"] = f"{year}-{b[2]}"
         elif kind == "item":
             if _onlist(world, title):
                 x["had"] = True

@@ -227,6 +227,7 @@ def when(text: str, now: dt.datetime, us: bool = False) -> tuple[str, str, str]:
         )
         clock = clock or (usual if f"{day} {usual}" > f"{now:%Y-%m-%d %H:%M}" else "")
         text = text[: p.start()] + " " + text[p.end() :]
+    text = re.sub(r"(?i)\b(for|on|at|by)\s+(?=(?:for|on|at|by|with)\b)", "", text)
     return re.sub(r"\s+", " ", text).strip(" ,.;-"), day, clock
 
 
@@ -501,6 +502,68 @@ OFF = re.compile(
 )
 
 
+ALWAYS = re.compile(
+    r"(?i)\b(?:every|each|always|from now on|going forward|permanent\w*|weekly|for good|all"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)days)\b"
+)
+
+
+def move_once(world, row: dict, day: str, clock: str, now: dt.datetime, said: str, us) -> str:
+    """Move one time of a repeating event and leave the rest."""
+    if not row.get("every") or ALWAYS.search(said):
+        return ""
+    to, today = dt.date.fromisoformat(day), now.date()
+    near = say.days_of(row, today, max(today, to) + dt.timedelta(days=14))
+    if not near:
+        return ""
+    was = min(near, key=lambda d: (abs((d - to).days), d))
+    a, b = (dt.datetime.fromisoformat(row[k]) for k in ("start", "end"))
+    start = dt.datetime.fromisoformat(f"{day} {clock or row['start'][11:]}")
+    why = "You asked me to move it"
+    world.change("update", row["ref"], {"skip": [*(row.get("skip") or []), str(was)]}, why)
+    world.change(
+        "create",
+        "desk:event",
+        {
+            "title": row["title"],
+            "start": f"{start:%Y-%m-%d %H:%M}",
+            "end": f"{start + (b - a):%Y-%m-%d %H:%M}",
+            **({"allday": True} if row.get("allday") and not clock else {}),
+            **({"place": row["place"]} if row.get("place") else {}),
+        },
+        why,
+    )
+    at = "" if row.get("allday") and not clock else f" at {say.clock(f'{start:%H:%M}')}"
+    return f"{row['title']} moves from {say.day(was, us)} to {say.day(to, us)}{at}. The other days stay as they were."
+
+
+def skip_week(world, row: dict, a: dt.date, today: dt.date, us: bool) -> str:
+    end, off = a + dt.timedelta(days=6 - a.weekday()), []
+    same = [
+        e
+        for e in world.list("desk", "event")
+        if e.get("every") and e["title"].lower() == row["title"].lower()
+    ]
+    for e in same:
+        if days := [str(d) for d in say.days_of(e, a, end)]:
+            off += days
+            world.change(
+                "update",
+                e["ref"],
+                {"skip": [*(e.get("skip") or []), *days]},
+                "You asked me to skip it",
+            )
+    if off:
+        on = [say.day(dt.date.fromisoformat(d), us) for d in sorted(off)]
+        listed = ", ".join(on[:-1]) + " and " + on[-1] if len(on) > 1 else on[0]
+        return f"{row['title']} is off on {listed}. The other days stay."
+    nxt = min(
+        (d for e in same for d in say.days_of(e, today, today + dt.timedelta(days=62))),
+        default=None,
+    )
+    return f"{row['title']} isn’t on then." + (f" It’s next on {say.day(nxt, us)}." if nxt else "")
+
+
 def shapes(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -> str | None:
     """Handle repeats, skips and moves."""
     names, today = "|".join(DAYS), now.date()
@@ -638,6 +701,8 @@ def shapes(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) 
             if day or not g.lower().startswith("cancel")
             else None
         )
+        if row and not day and re.search(r"(?i)\b(?:this|next) week\b", g):
+            return skip_week(world, row, a, today, us)
         days = say.days_of(row, a, a if day else a + dt.timedelta(days=62)) if row else []
         if days:
             world.change(
@@ -1094,6 +1159,9 @@ def alter(g: str, world: Rehearsal, now: dt.datetime, us: bool, calendar: str) -
             if day or clock
             else None
         )
+        if row and row["kind"] == "event" and calendar == "desk" and day:
+            if said := move_once(world, row, day, clock, now, g, us):
+                return said
         if not (day or clock):
             return None
         if not row:
@@ -1819,6 +1887,7 @@ def understand(
         what = re.sub(
             r"^(?:please\s+)?(?:remind me\s+(?:to|about)|remember to|to)\s+", "", what, flags=re.I
         ).strip(" ,")
+        what = re.sub(r"(?i)\s+(?:at |in the )?(?:night|morning|afternoon|evening)$", "", what)
         if len(what) > 2:
             clock = clock or hint
             first = first or now.date()

@@ -4,7 +4,7 @@ import datetime as dt
 import pytest
 from test_agent import m, on
 
-from marley import papers
+from marley import money, papers, plain
 from marley.world import Refused
 
 
@@ -253,3 +253,24 @@ def test_not_worth_asking_the_ai(home, said):
     brain = on(home)
     home.propose(said)
     assert not brain.seen
+
+
+def test_gas_is_for_the_car_and_titles_have_no_loose_words():
+    assert money.group_of("gas") == "Getting around"
+    assert money.group_of("NORTHSIDE GAS AND ELECTRIC") == "Bills"
+    got = plain.when("plan tacos for friday for 5 people", dt.datetime(2027, 1, 1, 9), True)
+    assert got[:2] == ("plan tacos for 5 people", "2027-01-08")
+
+
+def test_a_week_off_covers_every_class_that_week_and_no_other(home):
+    for day in ("2026-12-28", "2026-12-30"):
+        home.do(
+            "create",
+            "desk:event",
+            {"title": "Yoga", "start": f"{day} 07:00", "end": f"{day} 08:00", "every": "week"},
+        )
+    _, changes = got(home, "no yoga next week")
+    assert [c[2]["skip"] for c in changes] == [["2027-01-04"], ["2027-01-06"]]
+    home.clock = lambda: dt.datetime(2027, 1, 1, 9)
+    r, changes = got(home, "no yoga this week")
+    assert not changes and "next on Monday, January 4" in r["said"]
