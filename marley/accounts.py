@@ -61,6 +61,7 @@ class Accounts:
             root / "accounts.db", check_same_thread=False, isolation_level=None
         )
         self.lock, self.slow = threading.RLock(), threading.BoundedSemaphore(2)
+        self.gone: set[str] = set()
         (root / "accounts.db").chmod(0o600)
         self.db.executescript("""PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS account (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, salt BLOB NOT NULL, hash BLOB NOT NULL, home TEXT UNIQUE NOT NULL, made REAL NOT NULL);
@@ -69,7 +70,8 @@ class Accounts:
             CREATE TABLE IF NOT EXISTS sent (account INTEGER NOT NULL, at REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS miss (email TEXT NOT NULL, at REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS lock (home TEXT NOT NULL, by TEXT NOT NULL, box BLOB NOT NULL, PRIMARY KEY (home, by));
-            PRAGMA secure_delete=ON;""")
+            PRAGMA secure_delete=ON;
+            DELETE FROM lock WHERE by = 'ring' AND home NOT IN (SELECT home FROM lock WHERE by != 'ring');""")
         self.master, self.rings = (
             master(root),
             None,
@@ -149,6 +151,10 @@ class Accounts:
                 )
             if old and old != where:
                 self.rings.drop_ring(old)
+            if key.tag("gone") in self.gone:
+                self.rings.drop_ring(where)
+                with self.lock:
+                    self.db.execute("DELETE FROM lock WHERE home = ? AND by = 'ring'", (home,))
         except MemoryError_ as e:
             print(f"The spare box wasn't kept: {str(e)[:120]}", flush=True)
 
@@ -160,6 +166,7 @@ class Accounts:
             return ""
 
     def unring(self, home: str, key: Key) -> None:
+        self.gone.add(key.tag("gone"))
         if self.rings and (w := self._where(home, key)):
             self.rings.drop_ring(w)
 
@@ -171,7 +178,8 @@ class Accounts:
             got = self.rings.ring(by) if self.rings else None
         except MemoryError_:
             return None
-        return (got["home"], Key(base64.b64decode(got["key"]))) if got else None
+        key = Key(base64.b64decode(got["key"])) if got else None
+        return (got["home"], key) if key and key.tag("gone") not in self.gone else None
 
     def only_me(self, token: str, on: bool) -> str:
         home, _ = self.home(token)

@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from marley import accounts, server
+from marley.vault import Key
 from marley.world import Refused
 
 GUEST, OTHER = "a" * 32, "b" * 32
@@ -332,3 +333,42 @@ def test_reminders_from_a_home_only_its_person_can_open(site, monkeypatch):
     )
     assert site("state", **k)[0] == 200 and room.rounds()["sent"] == 0 and len(post.sent) == 1
     assert site("account/only", {"on": False}, **k)[0] == 200 and not (d / left.FILE).exists()
+
+
+class Shelf:
+    def __init__(self):
+        self.kept = {}
+
+    def put_ring(self, by, ring):
+        self.kept[by.tag("where")] = ring
+        return by.tag("where")
+
+    def ring(self, by):
+        return self.kept.get(by.tag("where"))
+
+    def drop_ring(self, where):
+        self.dropped = where
+
+
+def test_a_deleted_home_cant_be_signed_in_to_while_the_backup_catches_up(tmp_path):
+    a = accounts.Accounts(tmp_path)
+    a.rings = Shelf()
+    key = Key.new()
+    a._keep("h1", "away", a.master, key)
+    a.make("pat@example.com", "three blue kettles", "h1", key)
+    a.unring("h1", key)
+    a.drop("h1")
+    assert a.rings.kept
+    with pytest.raises(Refused):
+        a.enter("pat@example.com", "three blue kettles")
+
+
+def test_a_backup_key_that_arrives_late_is_thrown_away(tmp_path):
+    a = accounts.Accounts(tmp_path)
+    a.rings = Shelf()
+    key = Key.new()
+    a.unring("h1", key)
+    a.drop("h1")
+    a.guest_ring("h1", "someone", key)
+    assert a.rings.dropped in a.rings.kept
+    assert not a._one("SELECT 1 FROM lock WHERE home = 'h1'")
