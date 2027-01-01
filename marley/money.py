@@ -36,15 +36,15 @@ KNOWN = [
         ),
         (
             "Groceries",
-            r"grocer|supermarket|market\b|trader joe|whole foods|safeway|kroger|albertsons|publix|aldi|lidl|tesco|sainsbury|asda|morrisons|waitrose|co-?op\b|ocado|wegmans|h-?e-?b\b|costco|instacart|food lion|stop ?& ?shop|sprouts|milk|bread|food shop",
+            r"grocer|supermarket|market\b|trader joe|whole foods|safeway|kroger|albertsons|publix|aldi|lidl|tesco|sainsbury|asda|morrisons|waitrose|co-?op\b|ocado|wegmans|h-?e-?b\b|costco|instacart|food lion|stop ?& ?shop|sprouts|schnucks|meijer|jewel|hy-?vee|county market|food 4 less|winco|ralphs|vons|harris teeter|piggly|winn-?dixie|giant (?:food|eagle)|shoprite|market basket|hannaford|fresh thyme|save-?a-?lot|sam'?s club|bj'?s whole|h mart|99 ranch|iceland|milk|bread|food shop",
         ),
         (
             "Eating out",
-            r"restaurant|cafe|café|coffee|starbucks|dunkin|mcdonald|chipotle|subway\b|pizza|taco|burger|sushi|grill|diner|bakery|bar\b|pub\b|doordash|uber ?eats|grubhub|deliveroo|just ?eat|nando|pret\b|greggs|lunch|dinner|breakfast|brunch|takeout|takeaway|drinks|kitchen|thai|bistro",
+            r"restaurant|cafe|café|coffee|starbucks|dunkin|mcdonald|chipotle|subway\b|pizza|taco|burger|sushi|grill|diner|bakery|bar\b|pub\b|doordash|uber ?eats|grubhub|deliveroo|just ?eat|nando|pret\b|greggs|lunch|dinner|breakfast|brunch|takeout|takeaway|drinks|kitchen|thai|bistro|panera|chick-?fil|wendy|taco bell|domino|papa john|panda express|five guys|culver|dairy queen|jimmy john|popeyes|kfc|arby|ihop|denny|noodles|potbelly|raising cane|sonic drive|boba|ramen|bbq|steak",
         ),
         (
             "Getting around",
-            r"uber|lyft|taxi|gas station|shell|chevron|exxon|mobil\b|bp\b|esso|texaco|fuel|petrol|parking|transit|metro|mta|bart|tfl|train|rail|bus\b|toll|car wash|auto|tires?|mechanic|dmv|gas for|gas$",
+            r"uber|lyft|taxi|gas station|shell|chevron|exxon|mobil\b|bp\b|esso|texaco|fuel|petrol|parking|transit|metro|mta|bart|tfl|train|rail|bus\b|toll|car wash|speedway|casey'?s|circle k|marathon petro|sunoco|citgo|conoco|phillips 66|valero|quiktrip|wawa|amtrak|e-?zpass|i-?pass|zipcar|jiffy lube|auto|tires?|mechanic|dmv|gas for|gas$",
         ),
         (
             "Bills",
@@ -72,7 +72,7 @@ KNOWN = [
         ),
         (
             "Shopping",
-            r"amazon|amzn|target|walmart|ebay|etsy|best buy|macy|nordstrom|gap\b|old navy|nike|h&m|zara|primark|tj ?maxx|sephora|clothes|shoes|shop|store",
+            r"amazon|amzn|kohl|marshalls|ross\b|dollar (?:tree|general)|five below|costume|michaels|hobby lobby|uniqlo|shein|temu|target|walmart|ebay|etsy|best buy|macy|nordstrom|gap\b|old navy|nike|h&m|zara|primark|tj ?maxx|sephora|clothes|shoes|shop|store",
         ),
     )
 ]
@@ -272,8 +272,46 @@ MONTHS = (
 )
 
 
+WAS = re.compile(
+    r"(?i)^how much (?:was|were|did i pay for|have i paid for|on) (.+?) (?:in \w+|last (?:month|week)|this (?:month|week|year))\W*$"
+)
+ROSE = re.compile(
+    r"(?i)^(?:did|has|is) (?:my |our |the )?(.+?) (?:go(?:ne)? up|going up|increased?|get(?:ting)? more expensive|rise|risen|cost(?:ing)? more)\b"
+)
+
+
+def rose(m, q: str) -> dict | None:
+    hit = ROSE.match(q.strip())
+    what = hit[1].lower() if hit else ""
+    rows = [r for r in payments(m) if what and what in r["title"].lower()][::-1]
+    if len({r["date"][:7] for r in rows}) < 2:
+        return None
+    s, last = symbol(m), rows[-1]
+    before = next((r for r in reversed(rows) if r["amount"] != last["amount"]), None)
+    name = last["title"]
+
+    def month_(r):
+        return f"{dt.date.fromisoformat(r['date']):%B}"
+
+    if not before:
+        said = f"No. {name} has been {s}{last['amount']:,.2f} every time since {month_(rows[0])}."
+    else:
+        new = next(r for r in rows if r["date"] > before["date"])
+        up = last["amount"] > before["amount"]
+        said = f"{'Yes' if up else 'No, it went down'}. {name} went from {s}{before['amount']:,.2f} in {month_(before)} to {s}{last['amount']:,.2f} in {month_(new)}."
+    return {
+        "question": q,
+        "answers": [{"said": said, "kind": "money", "title": "Spending", "ref": "", "score": 1}],
+        "related": [],
+        "how": "yours",
+        "papers": 1,
+    }
+
+
 def answer(m, q: str) -> dict | None:
     """Answer a question about spending."""
+    if got := rose(m, q):
+        return got
     if re.search(r"(?i)\bbudget\b", q) and not re.search(
         r"(?i)\b(?:can i|should|afford|for (?:the|my|our|a))\b", q
     ):
@@ -314,7 +352,8 @@ def answer(m, q: str) -> dict | None:
             "how": "yours",
             "papers": 1,
         }
-    if not ASK.search(q) or re.search(
+    was = WAS.match(q.strip())
+    if not (ASK.search(q) or was) or re.search(
         r"\b(?:can|should|spend (?:time|the day|the night|christmas))\b", q, re.I
     ):
         return None
@@ -350,7 +389,9 @@ def answer(m, q: str) -> dict | None:
     rows = [r for r in payments(m) if a <= r["date"] < b and r["group"] != MOVED]
     s = symbol(m)
     of = re.search(
-        r"\b(?:on|at|for)\s+(?!average)(.+?)(?:\s+(?:in|last|this|so far)\b.*)?[?.!]*$", q, re.I
+        r"\b(?:on|at|for|was|were)\s+(?!average)(.+?)(?:\s+(?:in|last|this|so far)\b.*)?[?.!]*$",
+        q,
+        re.I,
     )
     if of and not re.match(r"(?:this|last|average)\b", of.group(1), re.I):
         want = re.sub(r"^(?:my|our|the)\s+", "", of.group(1).lower()).strip()
@@ -378,6 +419,8 @@ def answer(m, q: str) -> dict | None:
             rows, want = [r for r in rows if r["group"] == group], group.lower()
         else:
             rows = []
+        if was and not ASK.search(q) and not rows and not group:
+            return None
         text = (
             f"You spent {s}{sum(r['amount'] for r in rows):,.2f} on {want} {name}."
             if rows

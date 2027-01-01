@@ -1328,6 +1328,7 @@ class Brain:
             f"{week(now)} {'Prices are in dollars.' if m.us else ''} You keep this person's calendar, to-dos, bills, shopping list and birthdays. Work out what they want from what they typed, however messy.\n"
             "- intent: 'do' when something should be added, changed or taken off their lists. 'ask' when they want to know something, or when something of theirs broke, was lost, stolen or cancelled and they may be owed money. 'write' when they want a letter or message written. 'chat' for anything else. If they want something written but haven't said what about, use question to ask.\n"
             "- For 'do', list every separate thing as its own step. add: something new. change: use the id of the one they mean and give only what is different. finish: done, bought or paid. skip: leave out one time of something that repeats, with that day's date. remove: only when they clearly want it gone, all of it.\n"
+            "- In your reply, write money, times and numbers as figures, like $7.28, never as words.\n"
             "- 'Tuesdays' means every week. Something on two days of the week is two steps, one for each day, both repeating. A stretch of days, like a holiday, is one event with end_date.\n"
             "- kinds: event has a set time or place to be. task is something to remember to do. bill is money owed to someone. item is something to buy. person is a birthday, with the date as YYYY-MM-DD if they gave the year or 0000-MM-DD if not, and the title only who it is, like Grandma.\n"
             "- Never add advice, tips or ideas as notes or items, and never reword what's already on their lists. 'I'm broke this week' is a fact about them, not a change.\n"
@@ -2350,7 +2351,7 @@ class Brain:
             "- known: true only if the lines really answer it. Nearly related is not an answer, and neither is the same thing about a different bill, person or place.\n"
             "- answer: one or two short sentences that answer first. If a line gives a rule or a condition that matters, include it. Don't start it with yes or no, that is what verdict is for.\n"
             "- verdict: for a question that can be answered yes or no, which one it is, taken from the question exactly as it was asked. 'Can the dog come in?' with a line saying to keep pets out is no. 'Do I need to pay?' with a line giving a price is yes. Use neither for any other question, or when it depends.\n"
-            "- lines: the numbers of the lines you used. Copy dates, times and amounts exactly. Speak to the person as you, and name the company or school instead of saying us or we. Never add advice or facts from anywhere else.",
+            "- lines: the numbers of the lines you used. Write money, times and numbers as figures, like $15.49, never as words. Copy dates, times and amounts exactly. Speak to the person as you, and name the company or school instead of saying us or we. Never add advice or facts from anywhere else.",
             f"Question: {question[:400]}\n<<<\n" + "\n".join(lines) + "\n>>>",
             obj(
                 {

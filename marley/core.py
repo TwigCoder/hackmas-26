@@ -683,7 +683,11 @@ class Marley:
                             "fields": asks,
                         },
                     }
-            if origin == "you" and not recipe and (each := say.split(typed)):
+            if (
+                origin == "you"
+                and not recipe
+                and (each := say.split(typed) or say.tip(typed, self.us))
+            ):
                 return {"id": "", "status": "empty", "goal": typed, "changes": [], "said": each}
             simple = not recipe and (
                 not self.model or len(goal) < 90 and " and " not in goal and "\n" not in goal

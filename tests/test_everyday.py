@@ -4,7 +4,7 @@ import datetime as dt
 import pytest
 from test_agent import m, on
 
-from marley import meals, money, papers, plain, say
+from marley import core, meals, money, papers, plain, say
 from marley.world import Refused
 
 
@@ -310,3 +310,51 @@ def test_when_a_holiday_is(home):
     home.clock = lambda: dt.datetime(2027, 1, 1, 9)
     assert "November" in papers.exact(home, "when is thanksgiving?")["answers"][0]["said"]
     assert papers.exact(home, "when is the dentist?") is None
+
+
+def test_a_tip():
+    assert say.tip("whats 15% tip on 48.50", True) == "$7.28, so $55.78 with the tip."
+    assert say.tip("20% of $80", True) == "$16.00."
+    assert not say.tip("remind me to pay 15% on friday", True)
+
+
+@pytest.mark.parametrize(
+    "shop, group",
+    [
+        ("SCHNUCKS #112 URBANA IL", "Groceries"),
+        ("COUNTY MARKET 334", "Groceries"),
+        ("CULVER'S OF CHAMPAIGN", "Eating out"),
+        ("CASEY'S 2231", "Getting around"),
+        ("DOLLAR GENERAL 8812", "Shopping"),
+        ("MEIJER 214", "Groceries"),
+    ],
+)
+def test_more_shops(shop, group):
+    assert money.group_of(shop) == group
+
+
+STATEMENT = """Date,Description,Amount
+12/03/2026,NETFLIX.COM,-15.49
+11/03/2026,NETFLIX.COM,-15.49
+10/03/2026,NETFLIX.COM,-13.99
+12/05/2026,SCHNUCKS #112 URBANA IL,-82.14
+11/01/2026,GREEN ST PROPERTIES RENT,-1450.00
+12/01/2026,GREEN ST PROPERTIES RENT,-1450.00
+"""
+
+
+@pytest.mark.parametrize(
+    "q, said",
+    [
+        ("did netflix go up", "Yes. Netflix went from $13.99 in October to $15.49 in November."),
+        ("has my rent gone up", "No. Green St Properties Rent has been $1,450.00 every time"),
+        ("how much on groceries in december", "$82.14"),
+        ("how much was rent in november", "$1,450.00"),
+    ],
+)
+def test_asking_about_a_statement(tmp_path, q, said):
+    m = core.Marley(tmp_path / "s", connected={})
+    m.clock = lambda: dt.datetime(2026, 12, 29, 9)
+    m.journal.set("lang", "en-US")
+    m.give("statement.csv", STATEMENT)
+    assert said in money.answer(m, q)["answers"][0]["said"]

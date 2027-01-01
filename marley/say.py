@@ -374,3 +374,15 @@ def told(changes: list[dict], us: bool) -> str:
         )
     said = ". ".join(o[:1].upper() + o[1:] for o in out)
     return said + "." if said else ""
+
+
+def tip(said: str, us: bool) -> str:
+    m = re.search(
+        r"(?i)^(?:what(?:['’]?s| is| would)?|how much is|calculate|work out)?\s*(?:be )?(?:a |an )?(\d{1,2})\s?(?:%|percent)( tip)?\s+(?:on|of|for)\s+(?:a |an )?([£$€])?\s?([\d,]+(?:\.\d\d?)?)\b[^\d]*$",
+        said.strip(" ?.!"),
+    )
+    if not m:
+        return ""
+    s, total = m[3] or ("$" if us else "£"), float(m[4].replace(",", ""))
+    part = round(total * int(m[1]) / 100 + 1e-9, 2)
+    return f"{s}{part:,.2f}" + (f", so {s}{total + part:,.2f} with the tip." if m[2] else ".")
