@@ -342,7 +342,7 @@ function lockRows() {
         el(
           'p',
           {},
-          el('b', {}, 'Everything here is encrypted with your own key.'),
+          el('b', {}, 'Everything here is encrypted with a secret key I made for your home.'),
           ' ',
           !a.email
             ? 'Create an account and your password opens it on any device.'
@@ -448,12 +448,16 @@ function lockRows() {
                     el('p', {}, seen_.yours),
                     el('h3', {}, 'What Pinecone holds'),
                     el('p', { class: 'raw' }, seen_.box + '…'),
-                    el('p', { class: 'raw' }, `words ${seen_.words}`),
-                    el('p', { class: 'raw' }, `meaning ${seen_.meaning.join(', ')}…`),
+                    el('p', { class: 'raw' }, `Each word, as a code: ${seen_.words}`),
+                    el(
+                      'p',
+                      { class: 'raw' },
+                      `Its meaning, as scrambled numbers: ${seen_.meaning.join(', ')}…`
+                    ),
                     el(
                       'p',
                       { class: 'hint' },
-                      `I just fetched that from Pinecone and opened it with your key. ${seen_.other ? '' : 'A different key couldn’t open it. '}${seen_.count.toLocaleString()} pieces of yours are there, all locked.`
+                      `I just got this from Pinecone and unlocked it with your home’s secret key. I made that key when you started, and I use it for you. ${seen_.other ? '' : 'No other key can unlock it. '}Pinecone has ${seen_.count.toLocaleString()} ${seen_.count === 1 ? 'piece' : 'pieces'} of yours, all locked.`
                     ),
                     plain_('Close', () => {
                       seen_ = null;

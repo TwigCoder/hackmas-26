@@ -1385,9 +1385,8 @@
                 <div>
                   <dt>Start without an account</dt>
                   <dd>
-                    You can try it without signing up. That home has its own key and is deleted a day
-                    after you last open it. Add an email and password to keep it and open it on your
-                    other devices.
+                    You can try it without signing up. That home is deleted a day after you last
+                    open it. Add an email and password to keep it and open it on your other devices.
                   </dd>
                 </div>
                 <div>
@@ -1401,8 +1400,9 @@
                 <div>
                   <dt>Encryption</dt>
                   <dd>
-                    Everything in your home is encrypted, and every home has a different key. If you
-                    want, you can make it so that only your password opens your home.
+                    Everything in your home is encrypted. Marley makes a different secret key for
+                    every home and uses it for you, so there’s nothing to set up. If you want, you
+                    can make it so that only your password opens your home.
                   </dd>
                 </div>
                 <div>
@@ -1620,15 +1620,19 @@ journal.append("<b>done</b>", link, {…})</pre>
               <span class="when">8:12 pm, a moment later</span>
               <h3>The letter gets encrypted and sent to Pinecone</h3>
               <p>
-                Every home has its own secret key. Before a sentence goes to Pinecone, Marley
-                encrypts the text and replaces each word with a code that only that key can produce.
-                It also scrambles the vector by rotating it in a secret way. It also adds a little
-                random noise. The distances stay almost the same, so Pinecone can still find the
-                closest match.
+                When you start a home, Marley makes a secret key for it, like a very long random
+                password. It uses the key for you, so you never have to see it or type it in.
+              </p>
+              <p>
+                Before a sentence goes to Pinecone, Marley encrypts the text with that key and
+                replaces each word with a code that only that key can produce. It also scrambles the
+                vector by rotating it in a secret way and adding a little random noise. The
+                distances stay almost the same, so Pinecone can still find the closest match.
               </p>
               <p>So Pinecone can search the letters, but it can’t read what’s stored.</p>
               <p>
-                You can try it with your own sentence here. It runs the same steps as
+                You can try it with your own sentence here. This page makes a key for you to play
+                with, separate from any real home. It runs the same steps as
                 <a href="https://github.com/TwigCoder/hackmas-26/blob/main/marley/vault.py"
                   ><code>vault.py</code></a
                 >
@@ -1641,15 +1645,15 @@ journal.append("<b>done</b>", link, {…})</pre>
                 ><textarea id="line" maxlength="300">
 Leo’s class is now nut-free, so no peanut butter in lunch boxes, please.</textarea>
                 <dl>
-                  <dt>_id</dt>
+                  <dt>Name</dt>
                   <dd><code id="l-id"></code></dd>
-                  <dt>box</dt>
+                  <dt>Text</dt>
                   <dd><code id="l-box"></code></dd>
-                  <dt>words</dt>
+                  <dt>Words</dt>
                   <dd><div class="tags" id="l-words"></div></dd>
                 </dl>
                 <div class="go">
-                  <button class="btn small" id="l-open" type="button">Open it with this key</button
+                  <button class="btn small" id="l-open" type="button">Unlock it with its key</button
                   ><button class="btn small" id="l-wrong" type="button">
                     Try another home’s key</button
                   ><button class="act" id="l-new" type="button">Make a new key</button>
@@ -1848,12 +1852,13 @@ sprite-env automation create <b>marley-mail</b> \
                 <img
                   src="shot-pinecone.png"
                   width="1212"
-                  height="770"
-                  alt="A sentence as you see it, above the same sentence as Pinecone holds it: encrypted text, five keyed word tags and the first few numbers of a vector."
+                  height="886"
+                  alt="A sentence as you see it, above the same sentence as Pinecone holds it: encrypted text, each word as a code, and its meaning as scrambled numbers."
                 />
                 <figcaption>
                   There’s a button in Settings called “See what Pinecone holds”. It loads one of
-                  your sentences and shows you both versions.
+                  your sentences from Pinecone and shows you both versions. The key it mentions is
+                  the one Marley made for that home.
                 </figcaption>
               </figure>
               <pre tabindex="0">password ─scrypt→ <b>where it is</b>, and what opens it
@@ -1948,8 +1953,8 @@ sprite-env automation create <b>marley-mail</b> \
             <text class="t" x="20" y="190">Your browser</text>
             <text x="20" y="232">Reads photos and PDFs</text>
             <text x="20" y="262">Works without a signal</text>
-            <text class="s" x="20" y="308">Only words are sent,</text>
-            <text class="s" x="20" y="332">never the picture</text>
+            <text class="s" x="20" y="308">Sends words. Photos</text>
+            <text class="s" x="20" y="332">only if you agree</text>
             <text class="t o" x="316" y="102">Fly.io Sprite</text>
             <g stroke="#3b4e7c" fill="#1f2f54">
               <rect x="316" y="126" width="302" height="62" />
