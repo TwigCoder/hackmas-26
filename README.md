@@ -4,6 +4,10 @@ Marley is an AI agent that runs a household's paperwork. You take a photo of a s
 
 It does the work first and then shows you what it did. If something is wrong, you say so in your own words and it fixes it. If you don't want it at all, you press Undo.
 
+![Marley's Today screen, with a list of things that need you: a book that's overdue, a birthday on Sunday, and two things at the same time](web/app-today.png)
+
+[Watch the film](web/film.mp4) (with sound), or run it yourself below.
+
 I built it for [Fly.io Hack-mas 2026](https://fly.io/hackmas/). It runs on one Fly.io Sprite and uses Pinecone for its memory. In *A Christmas Carol*, Jacob Marley was the bookkeeper who came back with a chain of everything he'd done, which seemed like the right name for something that keeps a history of every change.
 
 ## Try it
@@ -20,7 +24,7 @@ Open the link it prints. The first page has three things on it:
 2. **The tour.** You spend about five minutes sorting out a busy week for a family called the Parkers. Their home is separate from yours and is deleted when you finish.
 3. **Your own home.** It starts empty. Paste in a real letter, or type `take the trash out every Tuesday`.
 
-You don't have to sign up. If you add an email and password later, you can open your home on another device.
+You don't have to sign up. On the site, a home without an account has its own key and is deleted a day after you last open it. Add an email and password to keep it and open it on another device. On your own computer it's kept either way.
 
 The first thing it asks for is an AI. Paste in a Gemini key ([Google gives you one for free](https://aistudio.google.com/apikey)) and everything on this page works. If you skip it, Marley falls back to simple rules, which are fine for reminders and tidy letters but can't plan anything.
 
@@ -151,7 +155,7 @@ Photos are read in your browser by [Tesseract](https://github.com/naptha/tessera
 
 ## Tests
 
-1,244 automated tests pass. These were measured on real Sprites, apart from the receipts:
+1,247 automated tests pass. These were measured on real Sprites, apart from the receipts:
 
 | Test | Result |
 |---|---|

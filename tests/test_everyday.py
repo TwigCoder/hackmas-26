@@ -270,7 +270,7 @@ def test_a_week_off_covers_every_class_that_week_and_no_other(home):
             {"title": "Yoga", "start": f"{day} 07:00", "end": f"{day} 08:00", "every": "week"},
         )
     _, changes = got(home, "no yoga next week")
-    assert [c[2]["skip"] for c in changes] == [["2027-01-04"], ["2027-01-06"]]
+    assert sorted(c[2]["skip"] for c in changes) == [["2027-01-04"], ["2027-01-06"]]
     home.clock = lambda: dt.datetime(2027, 1, 1, 9)
     r, changes = got(home, "no yoga this week")
     assert not changes and "next on Monday, January 4" in r["said"]

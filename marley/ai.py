@@ -26,7 +26,8 @@ A_DAY, EVERYONE = (
     int(os.environ.get("MARLEY_AI_DAY", "60")),
     int(os.environ.get("MARLEY_AI_ALL", "1000")),
 )
-A_MINUTE = int(os.environ.get("MARLEY_AI_MINUTE", "12"))
+AT_ONCE = 6
+A_MINUTE = int(os.environ.get("MARLEY_AI_MINUTE", "20"))
 
 
 class Away(RuntimeError):
@@ -76,6 +77,7 @@ class Gemini:
         self.http, self.rest, self.form, self.lock = http, {}, 0, threading.Lock()
         self.used: list[float] = []
         self.homes: dict[int, float] = {}
+        self.line = threading.BoundedSemaphore(AT_ONCE)
 
     FORMS = (
         lambda s: {
@@ -92,16 +94,29 @@ class Gemini:
     ) -> dict:
         """Ask Gemini, trying the next model when one is busy."""
         deep = "until" in schema.get("properties", {})
-        now, trouble, wait = time.time(), "", 40 if deep else 25 if sound or len(text) > 200 else 12
+        now, wait = time.time(), 40 if deep else 25 if sound or len(text) > 200 else 12
         with self.lock:
             self.used = [t for t in self.used if t > now - 86400]
             if len(self.used) >= EVERYONE:
                 raise Away("The day's allowance is used up")
             self.used.append(now)
-        form = self.form
-        for model in [*MODELS, MODELS[0]]:
-            if self.rest.get(model, 0) > time.time() or time.time() - now > wait:
+        if not self.line.acquire(timeout=wait):
+            raise Away("Everything was busy a moment ago")
+        try:
+            return self._ask(system, text, schema, sound, kind, deep, now, wait)
+        finally:
+            self.line.release()
+
+    def _ask(self, system, text, schema, sound, kind, deep, now, wait) -> dict:
+        form, trouble = self.form, ""
+        for n, model in enumerate([*MODELS, *MODELS]):
+            left = self.rest.get(model, 0) - time.time()
+            if n >= len(MODELS) and 0 < left <= 2:
+                time.sleep(left)
+            elif left > 0:
                 continue
+            if time.time() - now > wait:
+                break
             while True:
                 body = {
                     "systemInstruction": {"parts": [{"text": system}]},
@@ -173,6 +188,9 @@ class Gemini:
         raise Away(trouble or "Everything was busy a moment ago")
 
 
+FAST = re.compile(
+    r"(?i)[^.!?\n]*\b(?:(?:do not|don['’]t|must not|avoid|stop|nothing to|no) (?:eat|eating|food|drink)|fast(?:ing)? (?:for|from|before)|empty stomach)[^.!?\n]*[.!?]?"
+)
 UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 
 
@@ -787,7 +805,9 @@ class Brain:
                 "- title: up to 7 words, as they would write it on a wall calendar, naming who or what it is for, without their own name. Not 'Letter from school'. For buy, only the thing itself.\n"
                 "- time and end_time: exactly as the letter gives them, even in another time zone. minutes: how long it lasts, if it says so.\n"
                 "- quote: the exact words in the letter this came from, copied letter for letter, one sentence at most.\n"
-                "- note: something short worth knowing on the day, such as arriving early or what it costs to miss it, or empty.\n"
+                "- note: what they must do or know before or on the day, in up to two short sentences, or empty. Anything about not eating, drinking or taking medicine always goes first. Then arriving early, what to wear, and what it costs to miss or cancel it.\n"
+                "- place: the venue or address, wherever in the letter it is.\n"
+                "- When something is only needed in one case, start the title with it, like If moving out, give notice.\n"
                 "- The last day to cancel a booking for free is a task called Last day to cancel, then what it is.\n"
                 "- A free trial is a task to cancel it if they don't want it, dated the day before they'd be charged.\n"
                 "- When there is a last day to change their mind, cancel or object, that is a task too. If it is given as days before or after a date in the letter, work the day out.\n"
@@ -879,6 +899,10 @@ class Brain:
             return {"found": {}, "past": [], "about": about, "gist": warn, "scam": True}
         advert = False
         spoken = {d for x_ in reader.DATES.finditer(text) if (d := reader.date_of(x_, today, us))}
+        fasting = FAST.search(text)
+        alone = [x.get("kind") for x in got.get("entries") or [] if isinstance(x, dict)].count(
+            "event"
+        ) == 1
         for x in (got.get("entries") or [])[:30]:
             if not isinstance(x, dict):
                 continue
@@ -1026,7 +1050,11 @@ class Brain:
                         )
                     if p := _clean(x.get("place"), 120):
                         f["place"] = p
-                    if (note := _clean(x.get("note"), 200)) and grounded(note, text):
+                    note = _clean(x.get("note"), 240)
+                    note = note if grounded(note, text) else ""
+                    if alone and fasting and not FAST.search(note):
+                        note = f"{_clean(fasting[0], 200)} {note}".strip()
+                    if note:
                         f["notes"] = note
                 key, app = ("event", title.lower(), str(day)), f"{target}:event"
             elif kind == "bill" and day:

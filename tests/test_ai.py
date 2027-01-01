@@ -1,5 +1,8 @@
 import datetime as dt
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -664,3 +667,53 @@ def test_times_however_the_model_writes_them(v):
 def test_a_bill_with_its_amount_left_out(home):
     p = read(home, entry("bill", "Trip", "2027-01-08", quote="The cost is £12.50, to be paid by"))
     assert [(c["kind"], c["fields"]["amount"]) for c in p["changes"]] == [("bill", 12.5)]
+
+
+def test_a_short_hiccup_is_tried_again(home):
+    hiccup = Unreachable("bridge stream limit exceeded", 502)
+    engine = ai.Gemini(Fake(*[hiccup] * len(ai.MODELS), {"n": "2"}))
+    assert engine.ask("s", "t", ai.obj({"n": ai.txt()})) == {"n": "2"}
+
+
+def test_only_a_few_requests_go_out_together():
+    now, most, lock = [0], [0], threading.Lock()
+
+    def slow(*a, **k):
+        with lock:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+        time.sleep(0.05)
+        with lock:
+            now[0] -= 1
+        return {"candidates": [{"content": {"parts": [{"text": '{"n": "1"}'}]}}]}
+
+    engine = ai.Gemini(slow)
+    with ThreadPoolExecutor(20) as pool:
+        got = list(pool.map(lambda _: engine.ask("s", "t", ai.obj({"n": ai.txt()})), range(20)))
+    assert len(got) == 20 and most[0] <= ai.AT_ONCE
+
+
+def test_not_eating_beforehand_is_never_lost(home):
+    text = (
+        "Your appointment with Dr. Okafor is on Tue Jan 19 at 8:20 AM. Arrive 15 minutes early. "
+        "Do not eat or drink anything except water for 8 hours before your visit."
+    )
+    home.use(
+        {
+            "about": "Appointment",
+            "gist": "",
+            "entries": [
+                entry(
+                    title="Dr Okafor",
+                    date="2027-01-19",
+                    time="08:20",
+                    quote="Your appointment with Dr. Okafor is on Tue Jan 19 at 8:20 AM",
+                    note="Arrive 15 minutes early",
+                )
+            ],
+        }
+    )
+    (c,) = home.give("Reminder", text)["changes"]
+    assert c["fields"]["notes"] == (
+        "Do not eat or drink anything except water for 8 hours before your visit. Arrive 15 minutes early"
+    )
