@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'marley-20',
+const CACHE = 'marley-21',
   FILES = [
     '/',
     'style.css',

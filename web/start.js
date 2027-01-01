@@ -1216,23 +1216,25 @@ function drawYours() {
     on &&
     !signedIn() &&
     !store.get('kept') &&
-    new Set(S.links.filter((l) => !told0(l)).map((l) => l.run)).size >= 3;
+    (guest() || new Set(S.links.filter((l) => !told0(l)).map((l) => l.run)).size >= 3);
   keyed(
     $('back'),
     lasting && view === 'today'
       ? [
           [
             'b',
-            busy,
+            [busy, guest()],
             () =>
               el(
                 'div',
                 { class: 'back' },
-                el('h2', {}, 'Create your account'),
+                el('h2', {}, guest() ? 'Keep what you add' : 'Create your account'),
                 el(
                   'p',
                   {},
-                  'Right now this only opens in this browser. With an email and password you can open it on any device.'
+                  guest()
+                    ? 'This home is a scratchpad. It’s deleted a day after you last open it. Create an account to keep it and open it on any device.'
+                    : 'Right now this only opens in this browser. With an email and password you can open it on any device.'
                 ),
                 el(
                   'div',
@@ -1258,7 +1260,25 @@ function drawYours() {
               ),
           ],
         ]
-      : []
+      : on && guest() && view === 'today'
+        ? [
+            [
+              'g',
+              busy,
+              () =>
+                el(
+                  'p',
+                  { class: 'hint keepit' },
+                  'This home is deleted a day after you last open it. ',
+                  el(
+                    'button',
+                    { class: 'act', type: 'button', onclick: () => openSign('up') },
+                    'Keep it'
+                  )
+                ),
+            ],
+          ]
+        : []
   );
   keyed($('yourList'), [
     ...(on ? accountRows() : []),

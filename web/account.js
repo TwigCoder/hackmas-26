@@ -6,6 +6,7 @@ const newKey = () => {
   store.set('visitor', me);
 };
 const signedIn = () => !!(S && S.account && S.account.email);
+const guest = () => !!(S && S.account && S.account.guest);
 function forgetHere() {
   try {
     localStorage.clear();
@@ -267,11 +268,17 @@ function accountRows() {
       );
   if (!a.email)
     return [
-      row('up', '', () =>
+      row('up', a.guest, () =>
         el(
           'li',
           { class: 'acc' },
-          el('p', {}, 'You don’t have an account yet, so this only opens in this browser.'),
+          el(
+            'p',
+            {},
+            guest()
+              ? 'You don’t have an account, so this home is deleted a day after you last open it.'
+              : 'You don’t have an account yet, so this only opens in this browser.'
+          ),
           el(
             'div',
             { class: 'go' },

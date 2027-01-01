@@ -424,7 +424,9 @@ async function cameBack() {
   await act('tour', async () => {
     await api('tour', { what: 'over' });
   });
-  if (how === 'done') toast('Your page is ready.');
+  store.set('kept', '');
+  draw();
+  if (how === 'done') toast('This is your own home now. Add anything you like.');
 }
 const took = () => ({
   letters: S.proposals.filter((p) => p.letter).length,
@@ -645,7 +647,7 @@ function drawTour() {
             ? [
                 head(
                   'That’s the end of the tour',
-                  `Marley read ${words(took().letters, 'letter')} and did ${words(took().did, 'thing')} along the way. Next you can start your own home, which will be empty.`
+                  `Marley read ${words(took().letters, 'letter')} and did ${words(took().did, 'thing')} along the way. This family’s home is deleted when you finish, with anything you added to it. Yours starts empty.`
                 ),
                 el(
                   'div',

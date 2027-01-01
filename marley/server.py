@@ -77,6 +77,7 @@ EXAMPLE = {
 }
 VISITORS = 60
 HOMES = 2000
+GUEST = "guest"
 READERS = HOME / "web" / "readers"
 
 
@@ -168,6 +169,8 @@ class Homes:
         self.wake = wake.Wake(root, int(os.environ.get("PORT", "8080")))
         self.stir, self.quiet = threading.Event(), {}
         self.made: list[float] = []
+        self.clearing = threading.Lock()
+        self.hours = int(os.environ.get("MARLEY_GUEST_HOURS") or (24 if self.wake.can else 0))
         self.pulse = Pulse(root, url=self.url)
         self.erased: dict[str, float] = {}
         self.busy: dict[str, list[float]] = {}
@@ -197,6 +200,7 @@ class Homes:
     def account(self, headers) -> dict:
         got = self.accounts.home(self.token(headers))
         return {
+            "guest": 0 if got else self.guest(self.who(headers)[0]),
             "email": got[1] if got else "",
             "only": bool(got and self.accounts.locked(got[0]) and not self.accounts.away(got[0])),
             "devices": self.accounts.devices(got[1]) if got else 0,
@@ -261,8 +265,12 @@ class Homes:
             if trial and name not in self.rooms
             else None
         )
+        if not world:
+            self.clear_guest(who)
         with self.lock:
             self.here[name] = time.time()
+            if not world and (mark := self.root / name / GUEST).exists():
+                mark.touch()
             if name in self.rooms:
                 self.rooms.move_to_end(name)
                 if not spare:
@@ -309,6 +317,8 @@ class Homes:
                     print(f"Couldn't look for a copy of this home: {str(e)[:160]}", flush=True)
                 finally:
                     cloud.quick = False
+            if new and not spare and self.hours and not getattr(m, "back", False):
+                (path / GUEST).touch()
             m.set_zone(headers.get("X-Marley-Zone", ""))
             m.journal.set("lang", headers.get("X-Marley-Lang", "")[:12])
             if pretend:
@@ -491,9 +501,42 @@ class Homes:
             self.busy[who] = [t for t in self.busy.get(who, []) if t > now - 60] + [now]
             return len(self.busy[who]) > 120
 
+    def guest(self, who: str) -> int:
+        """Hours a home without an account is kept after its last visit, or 0 for good."""
+        mark, m = self.root / "homes" / who / GUEST, self.rooms.get(f"homes/{who}")
+        if not mark.exists():
+            return 0
+        if self.accounts.taken(who) or (m and mailbox.get(m).get("to")):
+            mark.unlink(missing_ok=True)
+            return 0
+        return self.hours
+
+    def stale(self, who: str) -> bool:
+        mark = self.root / "homes" / who / GUEST
+        return bool(
+            self.hours
+            and mark.exists()
+            and time.time() - mark.stat().st_mtime > self.hours * 3600
+            and self.accounts.away(who)
+        )
+
+    def clear_guests(self) -> None:
+        for d in list((self.root / "homes").iterdir()):
+            self.clear_guest(d.name)
+
+    def clear_guest(self, who: str) -> None:
+        if not self.stale(who):
+            return
+        with self.clearing:
+            if self.stale(who):
+                m = self.own(who)
+                if self.guest(who):
+                    self.remove(f"homes/{who}", m)
+
     def erase(self, headers) -> None:
-        name = self.folder(*self.who(headers))
-        m = self.get(headers)
+        self.remove(self.folder(*self.who(headers)), self.get(headers))
+
+    def remove(self, name: str, m: Marley) -> None:
         mailbox.close(m)
         with self.lock:
             m = self.rooms.get(name)
@@ -575,6 +618,7 @@ class Homes:
                 self.put_out()
                 self.left_out()
                 self.doze()
+                self.clear_guests()
                 self.wake.set(self.written_to(), self.next_left)
             except Exception:
                 traceback.print_exc()

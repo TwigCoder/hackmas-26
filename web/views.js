@@ -947,7 +947,7 @@ function drawMoney() {
     have = Object.keys(M.months),
     any = have.length > 0;
   monthOn =
-    monthOn && (have.includes(monthOn) || monthOn === this_)
+    monthOn && have.includes(monthOn)
       ? monthOn
       : have.includes(this_) || !any
         ? this_
