@@ -6,7 +6,7 @@ import hashlib
 import re
 import time
 
-from . import ahead, money, reader, receipts, say
+from . import ahead, money, plain, reader, receipts, say
 from .ai import Away
 from .mind import similar
 from .world import Refused
@@ -487,6 +487,27 @@ def _who(s: str) -> str:
 def exact(m, q: str) -> dict | None:
     """Answer questions that need no search."""
     desk, today, out = m.apps["desk"], m.clock().date(), None
+    if x := re.match(r"(?i)(?:when(?:['’]?s| is)|what (?:day|date) is) (.{3,30}?)\??$", q.strip()):
+        left, day, _ = (
+            plain.when(f"on {x[1]}", m.clock(), m.us)
+            if plain.FEASTS.search(f"on {x[1]}")
+            else ("x", "", "")
+        )
+        if day and not left:
+            return {
+                "question": q,
+                "answers": [
+                    {
+                        "said": f"{x[1][:1].upper() + x[1][1:]} is {say.day(day, m.us)}.",
+                        "kind": "",
+                        "title": "",
+                        "ref": "",
+                    }
+                ],
+                "related": [],
+                "how": "yours",
+                "papers": 0,
+            }
     if x := re.match(r"how old (?:is|will|does) (.+?)(?: (?:be|turn|now).*)?\??$", q, re.I):
         who = next(
             (

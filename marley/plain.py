@@ -1592,6 +1592,44 @@ def several(goal: str, world: Rehearsal, now: dt.datetime, us: bool) -> str | No
         return None
 
 
+PAPERS = re.compile(
+    r"(?i)^(?:my|our|the|\w+['’]s)?\s*(?:\w+ ){0,2}(?:passport|visa|licen[cs]e|registration|insurance|warranty|membership|permit|green card|certificat\w+|id|lease)\s+(?:expires?|runs? out|(?:is|are) (?:up|due) for renewal|needs? renewing)\b(?!.*\b(?:and|also|then|remind)\b)"
+)
+
+
+def renewal(g: str, world: Rehearsal, now: dt.datetime, us: bool) -> str:
+    m = re.match(
+        r"(?:my|our|the)?\s*(.+?)\s+(?:expires?|runs? out|renews?|(?:is|are) (?:up|due) for renewal|needs? renewing|ends?)\s+(?:on\s+|in\s+)?(.+)$",
+        g,
+        re.I,
+    )
+    if (
+        m
+        and (d := DATES.search(m.group(2)))
+        and (day := date_of(d, now.date(), us))
+        and day > now.date()
+    ):
+        what = m.group(1)
+        early = 180 if re.search(r"passport|visa", what, re.I) else 30
+        start = max(now.date(), day - dt.timedelta(days=early))
+        world.change(
+            "create",
+            "desk:task",
+            {
+                "title": f"Renew {what}",
+                "due": start.isoformat(),
+                "notes": f"Runs out on {say.day(day, us, year=True)}",
+            },
+            "You told me when it runs out",
+        )
+        return (
+            f"I'll remind you on {say.day(start, us, year=start.year != now.year)}, which leaves {'six months' if early == 180 else 'a month'} to sort it out."
+            if start > now.date()
+            else "That's close, so I've made it due today."
+        )
+    return ""
+
+
 def understand(
     goal: str, world: Rehearsal, now: dt.datetime | None = None, us: bool = False
 ) -> str | None:
@@ -1828,35 +1866,8 @@ def understand(
                 "You told me about it",
             )
             return "I'll keep it with your bills. I never pay anything myself."
-    m = re.match(
-        r"(?:my|our|the)?\s*(.+?)\s+(?:expires?|runs? out|renews?|(?:is|are) (?:up|due) for renewal|needs? renewing|ends?)\s+(?:on\s+|in\s+)?(.+)$",
-        g,
-        re.I,
-    )
-    if (
-        m
-        and (d := DATES.search(m.group(2)))
-        and (day := date_of(d, now.date(), us))
-        and day > now.date()
-    ):
-        what = m.group(1)
-        early = 180 if re.search(r"passport|visa", what, re.I) else 30
-        start = max(now.date(), day - dt.timedelta(days=early))
-        world.change(
-            "create",
-            "desk:task",
-            {
-                "title": f"Renew {what}",
-                "due": start.isoformat(),
-                "notes": f"Runs out on {say.day(day, us, year=True)}",
-            },
-            "You told me when it runs out",
-        )
-        return (
-            f"I'll remind you on {say.day(start, us, year=start.year != now.year)}, which leaves {'six months' if early == 180 else 'a month'} to sort it out."
-            if start > now.date()
-            else "That's close, so I've made it due today."
-        )
+    if did := renewal(g, world, now, us):
+        return did
     if (again := say.repeats(g, now.date())) and not re.search(
         r"\bbill\b.*[£$€]|birthday", g, re.I
     ):

@@ -789,3 +789,19 @@ def test_an_amount_to_pay_someone_is_kept(home):
 def test_an_eightieth(home):
     typed(home, "grandma's 80th is march 3", kind="person", title="Grandma", date="0000-03-03")
     assert home.apps["desk"].list("person")[0]["birthday"] == "1947-03-03"
+
+
+def test_cancelled_this_week_leaves_next_week_alone(home):
+    k = {
+        "kind": "event",
+        "title": "Soccer",
+        "date": "2026-12-30",
+        "time": "17:30",
+        "repeat": "week",
+    }
+    typed(home, "soccer every wednesday at 5:30", **k)
+    r = typed(
+        home, "soccer is cancelled this week", step="skip", id="e1", kind="event", title="Soccer"
+    )
+    assert "isn’t on this week" in r["said"] and "30" in r["said"]
+    assert not home.apps["desk"].list("event")[0].get("skip")

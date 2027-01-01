@@ -4,7 +4,7 @@ import datetime as dt
 import pytest
 from test_agent import m, on
 
-from marley import meals, money, papers, plain
+from marley import meals, money, papers, plain, say
 from marley.world import Refused
 
 
@@ -294,3 +294,19 @@ def test_clearing_a_day_named_first(home):
     said = home.propose("im sick tomorrow clear my day")["said"]
     assert said.startswith("Wednesday, December 30") or "30 December" in said
     assert "Gym" in said and "Work" not in said
+
+
+def test_a_passport_is_remembered_six_months_early(home):
+    r, ((_, _, task),) = got(home, "my passport expires on May 3, 2029")
+    assert task["due"] == "2028-11-04" and "2029" in task["notes"]
+    assert "2028" in r["said"] and "six months" in r["said"]
+
+
+def test_a_date_years_away_says_which_year():
+    assert say.day("2035-05-03", True) == "Thursday, May 3, 2035"
+
+
+def test_when_a_holiday_is(home):
+    home.clock = lambda: dt.datetime(2027, 1, 1, 9)
+    assert "November" in papers.exact(home, "when is thanksgiving?")["answers"][0]["said"]
+    assert papers.exact(home, "when is the dentist?") is None

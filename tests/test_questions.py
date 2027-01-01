@@ -81,7 +81,7 @@ def on(m, q):
             "how many days until mia's birthday",
             "41 days. Mia’s birthday is on Saturday, February 6.",
         ),
-        ("how many days until christmas", "363 days. That’s Saturday, December 25."),
+        ("how many days until christmas", "363 days. That’s Saturday, December 25, 2027."),
         ("how many weeks until march 20?", "11 weeks and 6 days. That’s Saturday, March 20."),
         ("how long until the bake sale", "Bake sale is tomorrow."),
         (

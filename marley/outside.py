@@ -316,6 +316,11 @@ def wiki(subject: str, get=None) -> list[dict]:
     ]
 
 
+ASKED = re.compile(
+    r"(?i)^(?:how (?:tall|big|old|far|long|deep|high|heavy|many|much|fast)|what|who|when|where|which)\s+(?:is|are|was|were|did|does|do)?\s*(?:the\s+)?"
+)
+
+
 def answer(m, q: str) -> dict | None:
     if m.made_up or not m.brain.on:
         return None
@@ -327,6 +332,9 @@ def answer(m, q: str) -> dict | None:
             return None
         rows = wiki(ask)
         got = m.brain.from_outside(q, rows) if rows else None
+        if not got and (plain := ASKED.sub("", q).strip(" ?")) and plain.lower() != ask.lower():
+            rows = wiki(plain)
+            got = m.brain.from_outside(q, rows) if rows else None
     except (Away, OSError, ValueError, KeyError):
         return None
     if not got:

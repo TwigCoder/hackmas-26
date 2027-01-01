@@ -1402,6 +1402,9 @@ class Brain:
                 "ideas": False,
                 "reply": "That's already on the list.",
             }
+        none = [x["none"] for x in got.get("steps") or [] if isinstance(x, dict) and x.get("none")]
+        if not made and none:
+            return {"intent": "chat", "made": 0, "ideas": False, "reply": none[0]}
         q = _clean(got.get("question"), 300)
         self.m.heard = facts(got, said)
         out = {
@@ -2094,6 +2097,15 @@ class Brain:
                 if k != "event" or not row.get("every"):
                     return 0
                 now = self.m.clock().date()
+                sunday = now + dt.timedelta(days=6 - now.weekday())
+                if re.search(r"(?i)\bthis week\b", said) and not (
+                    day and day <= sunday or say.days_of(row, now, sunday)
+                ):
+                    nxt = next(iter(say.days_of(row, now, now + dt.timedelta(days=62))), None)
+                    x["none"] = f"{row['title']} isn’t on this week." + (
+                        f" It’s next on {say.day(nxt, self.m.us)}." if nxt else ""
+                    )
+                    return 0
                 days = say.days_of(row, day or now, day or now + dt.timedelta(days=62))
                 if not days:
                     return 0

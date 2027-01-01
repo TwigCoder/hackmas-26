@@ -8,8 +8,13 @@ from zoneinfo import ZoneInfo
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
-def day(iso: str | dt.date, us: bool = False, year: bool = False) -> str:
+today = dt.date.today
+
+
+def day(iso: str | dt.date, us: bool = False, year: bool | None = None) -> str:
     d = iso if isinstance(iso, dt.date) else dt.date.fromisoformat(iso[:10])
+    if year is None:
+        year = abs((d - today()).days) > 330
     y = f", {d.year}" if us else f" {d.year}"
     return (f"{d:%A}, {d:%B} {d.day}" if us else f"{d:%A} {d.day} {d:%B}") + (y if year else "")
 
@@ -331,7 +336,7 @@ def told(changes: list[dict], us: bool) -> str:
             )
         elif c["op"] == "create" and c["kind"] == "person":
             out.append(
-                f"{name}'s birthday, {day('2028-' + f['birthday'][-5:], us).split(' ', 1)[1]}"
+                f"{name}'s birthday, {day('2028-' + f['birthday'][-5:], us, False).split(' ', 1)[1]}"
             )
         elif c["op"] == "create":
             out.append(

@@ -540,6 +540,8 @@ class Marley:
                 and (
                     did := plain.cleaned(typed, world, self.clock().date())
                     or plain.cleared(typed, world, self.clock(), self.us)
+                    or plain.PAPERS.match(typed)
+                    and plain.renewal(plain.tidy(typed), world, self.clock(), self.us)
                 )
             ):
                 if not world.changes:

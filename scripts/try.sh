@@ -22,5 +22,5 @@ else
 fi
 ( for _ in $(seq 50); do curl -fs "http://localhost:$PORT/healthz" >/dev/null 2>&1 && break; sleep 0.2; done
   echo "Open $URL"
-  if command -v open >/dev/null; then open "$URL"; fi ) &
+  [ "$(uname)" = Darwin ] && open "$URL" ) &
 exec "$PY" -m marley serve
